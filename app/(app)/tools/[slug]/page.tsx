@@ -1,0 +1,176 @@
+'use client';
+
+import { useQuery } from 'convex/react';
+import Link from 'next/link';
+import { useParams, useSearchParams } from 'next/navigation';
+import type { ComponentType } from 'react';
+import { useState } from 'react';
+import { useViewer } from '@/components/shell/viewer';
+import { ActionsTab } from '@/components/tools/ActionsTab';
+import { AgentChoices } from '@/components/tools/AgentChoices';
+import { HistoryTab } from '@/components/tools/HistoryTab';
+import { OpenInBrowser } from '@/components/tools/OpenInBrowser';
+import { OwnAccount } from '@/components/tools/OwnAccount';
+import { PeopleTab } from '@/components/tools/PeopleTab';
+import { RequestDialog } from '@/components/tools/RequestDialog';
+import { SettingsTab } from '@/components/tools/SettingsTab';
+import { TurnOnButton, waitingFor } from '@/components/tools/ToolRows';
+import { UsageTab } from '@/components/tools/UsageTab';
+import type { ToolDetails } from '@/components/tools/WhyChain';
+import { WhyChain } from '@/components/tools/WhyChain';
+import { Button, ButtonLink } from '@/components/ui/Button';
+import { ToolMark } from '@/components/ui/marks';
+import { Hint } from '@/components/ui/Message';
+import { Missing, Page, PageLoading, Section } from '@/components/ui/Page';
+import { Empty } from '@/components/ui/Rows';
+import { Status } from '@/components/ui/Status';
+import { api } from '@/convex/_generated/api';
+import type { Level } from '@/convex/lib/access';
+import { doingWords, firstName } from '@/lib/words';
+
+type Tab = { key: string; label: string; view: ComponentType<{ tool: ToolDetails }> };
+
+const forYou: Tab = { key: 'you', label: 'For you', view: ForYou };
+const tabs: Tab[] = [
+  forYou,
+  { key: 'people', label: 'People', view: PeopleTab },
+  { key: 'actions', label: 'Actions', view: ActionsTab },
+  { key: 'usage', label: 'Usage', view: UsageTab },
+  { key: 'history', label: 'History', view: HistoryTab },
+  { key: 'settings', label: 'Settings', view: SettingsTab },
+];
+
+export default function ToolPage() {
+  const { slug } = useParams<{ slug: string }>();
+  const { me } = useViewer();
+  const wanted = useSearchParams().get('tab');
+  const tool = useQuery(api.tools.get, { slug });
+
+  if (tool === undefined) return <PageLoading title="Tool" />;
+  if (tool === null) {
+    return <Missing title="This tool isn’t here">It may be paused, renamed or not turned on yet.</Missing>;
+  }
+  const current = (tool.canManage && tabs.find((tab) => tab.key === wanted)) || forYou;
+
+  return (
+    <Page
+      back={{ href: '/', label: 'Tools' }}
+      mark={<ToolMark slug={tool.slug} name={tool.name} size="large" />}
+      title={tool.name}
+      intro={
+        <>
+          {tool.description} {tool.owner.id === me.id ? 'You decide' : `${tool.owner.name} decides`} who gets it.
+        </>
+      }
+      actions={tool.level && <OpenInBrowser tool={tool} label="Open in browser" look="primary" />}
+    >
+      {tool.status !== 'active' && (
+        <Hint>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span>
+              {tool.status === 'draft' ? 'This tool is new. An admin turns it on.' : 'This tool is paused.'} Nobody can
+              use it right now.
+            </span>
+            <TurnOnIfAllowed tool={tool} />
+          </div>
+        </Hint>
+      )}
+      {tool.canManage && (
+        <nav aria-label={tool.name} className="-mb-3 overflow-x-auto border-b border-line max-md:-mx-4 max-md:px-4">
+          <ul className="flex gap-5">
+            {tabs.map((tab) => (
+              <li key={tab.key}>
+                <Link
+                  href={tab === forYou ? `/tools/${slug}` : `/tools/${slug}?tab=${tab.key}`}
+                  aria-current={tab === current ? 'page' : undefined}
+                  className="-mb-px flex min-h-9 items-center border-b-2 border-transparent font-medium whitespace-nowrap text-soft transition-colors hover:text-ink focus-visible:-outline-offset-2 aria-[current=page]:border-ink aria-[current=page]:text-ink max-md:min-h-11"
+                >
+                  {tab.label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      )}
+      <current.view key={tool.id} tool={tool} />
+    </Page>
+  );
+}
+
+function TurnOnIfAllowed({ tool }: { tool: ToolDetails }) {
+  const { me } = useViewer();
+  return me.isAdmin || (tool.canManage && tool.status === 'paused') ? (
+    <TurnOnButton toolId={tool.id} name={tool.name} />
+  ) : null;
+}
+
+function ForYou({ tool }: { tool: ToolDetails }) {
+  const { me } = useViewer();
+  if (!tool.level) return <Locked tool={tool} />;
+  const canAskForMore = tool.level === 'look' && tool.actions.some((action) => action.level === 'change');
+  return (
+    <>
+      <OwnAccount tool={tool} />
+      <Section title="Why you have it">
+        <WhyChain tool={tool} personName={me.name} />
+      </Section>
+      <Section title="What your agents may do" note="This applies to every agent you connect. Only you can change it.">
+        {tool.actions.length > 0 ? (
+          <AgentChoices tool={tool} />
+        ) : (
+          <Empty>Agents can’t do anything here yet. You can open the tool in the browser.</Empty>
+        )}
+        {canAskForMore && (
+          <div className="mt-3">
+            <AskButton tool={tool} label="Ask to change things too" />
+          </div>
+        )}
+      </Section>
+    </>
+  );
+}
+
+function Locked({ tool }: { tool: ToolDetails }) {
+  const titles = (level: Level) =>
+    tool.actions.filter((action) => action.enabled && action.level === level).map((action) => action.title);
+  const all = [...titles('look'), ...titles('change')];
+  if (tool.status !== 'active') return null;
+  return (
+    <Section title="Not open to you">
+      <div className="grid gap-3 border-y border-line py-4">
+        {tool.request?.status === 'declined' && (
+          <p>
+            <Status tone="no">{firstName(tool.request.decidedBy ?? 'The owner')} declined</Status>
+            <span aria-hidden="true"> · </span>“{tool.request.note}”
+          </p>
+        )}
+        {all.length > 0 && <p className="max-w-prose">People use it to {doingWords(all, 'change')}.</p>}
+        <p className="max-w-prose text-soft">
+          Say what you need it for and {firstName(tool.owner.name ?? 'the owner')} decides. You get it in the browser
+          and for your agents together.
+        </p>
+        <AskButton tool={tool} label={tool.request?.status === 'declined' ? 'Ask again' : 'Request access'} />
+      </div>
+    </Section>
+  );
+}
+
+function AskButton({ tool, label }: { tool: ToolDetails; label: string }) {
+  const [asking, setAsking] = useState(false);
+  if (tool.request?.status === 'waiting') {
+    return (
+      <div className="flex flex-wrap items-center gap-3">
+        <Status tone="wait">{waitingFor(tool.owner.name, tool.request.escalated)}</Status>
+        <ButtonLink href={`/requests/${tool.request.id}`}>See your request</ButtonLink>
+      </div>
+    );
+  }
+  return (
+    <>
+      <Button className="justify-self-start" onClick={() => setAsking(true)}>
+        {label}
+      </Button>
+      {asking && <RequestDialog tool={tool} owner={tool.owner.name ?? 'The owner'} onClose={() => setAsking(false)} />}
+    </>
+  );
+}
