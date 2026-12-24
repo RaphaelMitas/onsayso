@@ -16,3 +16,7 @@ export async function work<Job>(steps: {
   await steps.report(outcome);
   return { job, outcome };
 }
+
+export function logLine({ tool, action }: { tool: string; action: string }, outcome: Outcome) {
+  return `${tool} ${action}: ${outcome.ok ? 'done' : outcome.problem}`;
+}

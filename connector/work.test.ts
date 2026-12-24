@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { Outcome } from '../convex/lib/outcome';
-import { work } from './work';
+import { logLine, work } from './work';
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -30,4 +30,12 @@ test('a job that arrives late after a reconnect never runs, and the gateway hear
   const { perform, report } = await claimedAfter(11_000);
   expect(perform).not.toHaveBeenCalled();
   expect(report).toHaveBeenCalledWith({ ok: false, problem: expect.stringContaining('nothing happened') });
+});
+
+test('the log names the tool and the action, never the person', () => {
+  const job = { tool: 'dock', action: 'restart_dock', person: 'mira@rackline.example' };
+  expect(logLine(job, { ok: true, text: 'Restarted' })).toBe('dock restart_dock: done');
+  expect(logLine(job, { ok: false, problem: 'The tool did not answer.' })).toBe(
+    'dock restart_dock: The tool did not answer.',
+  );
 });
