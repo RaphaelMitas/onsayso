@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { api, internal } from '@/convex/_generated/api';
 import { newCompanyWithAgents } from './agent';
 
@@ -17,6 +17,8 @@ describe('starting the demo over', () => {
     await expect(as('jonas').mutation(api.connectors.revoke, { connectorId: office.id })).rejects.toThrow(
       'The demo needs this connector',
     );
+    await expect(as('tomasz').action(api.tickets.createToolKey, { toolId: dock })).rejects.toThrow('The demo needs');
+    expect((await t.run(async (ctx) => await ctx.db.get('tools', dock)))?.keyHash).toBe('dock');
   });
 
   test('someone who is paused can start over, and shows as paused before', async () => {
@@ -50,4 +52,88 @@ test('the scripted agent can run again after it finished', async () => {
   await as('selin').mutation(api.checks.decide, { checkId: id, go: true, remember: false });
   await runScheduled();
   expect((await call('wait_for', { id })).text).toContain('Ride 88213 was already refunded in full.');
+});
+
+describe('the scripted agent while it waits', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  async function waitingAgent() {
+    const company = await newCompanyWithAgents();
+    const { t, as, personId, waitingRequest } = company;
+    const say = async () => await as('mira').action(api.demoAgent.say, {});
+    const scene = async () => await as('mira').query(api.demoAgent.scene, {});
+    const pass = async (ms: number) => await vi.advanceTimersByTimeAsync(ms);
+    const open = async (level: 'look' | 'change' = 'change') =>
+      await as('selin').mutation(api.requests.decide, {
+        requestId: await waitingRequest(),
+        decision: { type: 'open', subject: { type: 'person', id: await personId('mira') }, level },
+      });
+    const checks = async () => await t.run(async (ctx) => await ctx.db.query('checks').take(10));
+    const requests = async () => await t.run(async (ctx) => await ctx.db.query('requests').take(10));
+    return { ...company, say, scene, pass, open, checks, requests };
+  }
+
+  test('carries on by itself after the yes, once, however often it was told to', async () => {
+    const { as, say, scene, pass, open, checks, waitingCheck, lastCalls } = await waitingAgent();
+    expect((await scene())?.request).toMatchObject({ status: 'waiting', agent: 'Claude' });
+    await say();
+    await pass(3000);
+    await say();
+    await pass(3000);
+    expect(await checks()).toHaveLength(0);
+    await open();
+    await pass(1500);
+    expect(await checks()).toHaveLength(1);
+    const { id, confirmLabel } = await waitingCheck('mira');
+    expect(confirmLabel).toBe('Refund €14.20 to Jule Peters');
+    await as('mira').mutation(api.checks.decide, { checkId: id, go: true, remember: false });
+    await pass(5000);
+    expect(await checks()).toHaveLength(1);
+    expect((await scene())?.check).toMatchObject({ status: 'done' });
+    expect((await lastCalls())[0]).toMatchObject({ agent: 'Scripted agent', status: 'done' });
+  });
+
+  test('stops when the owner opens less, and does not ask again by itself', async () => {
+    const { say, pass, open, checks, requests } = await waitingAgent();
+    await say();
+    await open('look');
+    await pass(5000);
+    expect(await checks()).toHaveLength(0);
+    expect(await requests()).toHaveLength(1);
+  });
+
+  test('gives up after five minutes', async () => {
+    const { say, pass, open, checks } = await waitingAgent();
+    await say();
+    await pass(5 * 60_000 + 2000);
+    await open();
+    await pass(5000);
+    expect(await checks()).toHaveLength(0);
+  });
+
+  test('starting over ends it', async () => {
+    const { as, say, pass, open, checks, scene } = await waitingAgent();
+    await say();
+    await pass(2000);
+    await as('jonas').mutation(api.demo.startOver, { confirm: true });
+    await open();
+    await pass(5000);
+    expect(await checks()).toHaveLength(0);
+    expect(await scene()).toMatchObject({ hasStarted: false, isOpen: true });
+  });
+
+  test('finishes the refund when nobody has to be asked first', async () => {
+    const { as, say, pass, open, actionId, lastCalls } = await waitingAgent();
+    const refund = await actionId('billing', 'create_refund');
+    await as('selin').mutation(api.tools.updateAction, { actionId: refund, check: 'run' });
+    await say();
+    await open();
+    await pass(2000);
+    expect((await lastCalls())[0]).toMatchObject({ agent: 'Scripted agent', status: 'done' });
+  });
 });

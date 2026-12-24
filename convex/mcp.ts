@@ -15,13 +15,13 @@ import { carryOut } from './calls';
 import type { Agent } from './lib/gateway';
 import { appLink } from './lib/links';
 import { limits } from './lib/limits';
+import { waitForAnswer } from './lib/waitForAnswer';
 import { identify } from './mcpAuth';
 
 type Session = { ctx: ActionCtx; personId: Id<'people'>; person: string; company: string; agent: Agent };
 type Reply = { content: { type: 'text'; text: string }[]; isError?: boolean };
 
 const WAIT_MS = 25_000;
-const POLL_MS = 1000;
 
 const reply = (text: string): Reply => ({ content: [{ type: 'text', text }] });
 const problem = (text: string): Reply => ({ ...reply(text), isError: true });
@@ -128,19 +128,12 @@ async function run({ ctx, personId, person, agent }: Session, name: string, inpu
 }
 
 async function wait({ ctx, personId }: Session, id: string) {
-  const until = Date.now() + WAIT_MS;
-  for (;;) {
-    const progress = await ctx.runQuery(internal.mcpData.progress, { personId, id });
-    if (progress.type === 'missing') return problem(`There is nothing to wait for with the id "${id}".`);
-    if (progress.type === 'waiting') {
-      if (Date.now() < until) {
-        await new Promise((resolve) => setTimeout(resolve, POLL_MS));
-        continue;
-      }
-      return reply(`Still waiting. ${progress.text} Call wait_for again, or go on and come back later.`);
-    }
-    return progress.ok ? reply(progress.text) : problem(progress.text);
+  const progress = await waitForAnswer(() => ctx.runQuery(internal.mcpData.progress, { personId, id }), WAIT_MS);
+  if (progress.type === 'missing') return problem(`There is nothing to wait for with the id "${id}".`);
+  if (progress.type === 'waiting') {
+    return reply(`Still waiting. ${progress.text} Call wait_for again, or go on and come back later.`);
   }
+  return progress.ok ? reply(progress.text) : problem(progress.text);
 }
 
 async function callTool(session: Session, name: string, input: unknown) {

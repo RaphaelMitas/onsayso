@@ -1,15 +1,16 @@
 import { v } from 'convex/values';
 import { internal } from './_generated/api';
-import { action, internalMutation, internalQuery } from './_generated/server';
+import { action, env, internalMutation, internalQuery } from './_generated/server';
 import type { Doc } from './_generated/dataModel';
 import type { MutationCtx } from './_generated/server';
 import type { Level } from './lib/access';
 import { levelOn } from './lib/access';
+import { DEMO_DOCK } from './lib/demoCompany';
 import { browser, countCall, recordCall } from './lib/gateway';
 import { appLink } from './lib/links';
 import { refuse } from './lib/refuse';
 import { hashOf, newSecret } from './lib/secrets';
-import { log, requirePerson, requireToolRunner } from './lib/viewer';
+import { log, personWith, requirePerson, requireToolRunner } from './lib/viewer';
 
 const TICKET_MS = 60_000;
 
@@ -62,7 +63,8 @@ export const createToolKey = action({
 export const saveToolKey = internalMutation({
   args: { toolId: v.id('tools'), keyHash: v.string() },
   handler: async (ctx, { toolId, keyHash }) => {
-    const { person } = await requireToolRunner(ctx, toolId);
+    const { person, tool } = await requireToolRunner(ctx, toolId);
+    if (env.DEMO_JWKS && tool.slug === DEMO_DOCK) refuse('The demo needs the key this tool has.');
     await ctx.db.patch('tools', toolId, { keyHash });
     await log(ctx, {
       kind: 'tool.changed',
@@ -108,10 +110,7 @@ export const redeem = internalMutation({
 export const levelFor = internalQuery({
   args: { toolId: v.id('tools'), email: v.string() },
   handler: async (ctx, { toolId, email }): Promise<Level | null> => {
-    const person = await ctx.db
-      .query('people')
-      .withIndex('by_email', (q) => q.eq('email', email.trim().toLowerCase()))
-      .unique();
+    const person = await personWith(ctx, email.trim().toLowerCase());
     const tool = await ctx.db.get('tools', toolId);
     return person && tool ? await levelOn(ctx, person, tool) : null;
   },

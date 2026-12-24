@@ -2,7 +2,7 @@ import { v } from 'convex/values';
 import type { Doc, Id } from './_generated/dataModel';
 import type { MutationCtx } from './_generated/server';
 import { env, internalMutation, mutation, query } from './_generated/server';
-import { DEMO_OFFICE, demoGroups, demoPeople, demoRecords, demoTools } from './lib/demoCompany';
+import { DEMO_DOCK, DEMO_OFFICE, demoGroups, demoPeople, demoRecords, demoTools } from './lib/demoCompany';
 import { refuse } from './lib/refuse';
 import { saveSettings } from './lib/settings';
 import { monthOf } from './lib/usage';
@@ -182,7 +182,7 @@ export const wireOffice = internalMutation({
       if (connector.name === DEMO_OFFICE) await ctx.db.delete('connectors', connector._id);
     }
     await ctx.db.insert('connectors', { name: DEMO_OFFICE, keyHash: connectorKeyHash, revoked: false, offers: [] });
-    const dock = (await toolCalled(ctx, 'dock')) ?? refuse('The demo company has no "dock".');
+    const dock = (await toolCalled(ctx, DEMO_DOCK)) ?? refuse(`The demo company has no "${DEMO_DOCK}".`);
     await ctx.db.patch('tools', dock._id, { keyHash: dockKeyHash });
   },
 });

@@ -107,10 +107,10 @@ export const ask = internalMutation({
   },
 });
 
-type Progress =
+export type Progress =
   { type: 'missing' } | { type: 'waiting'; text: string } | { type: 'decided'; ok: boolean; text: string };
 
-async function requestProgress(ctx: QueryCtx, request: Doc<'requests'>): Promise<Progress> {
+export async function requestProgress(ctx: QueryCtx, request: Doc<'requests'>): Promise<Progress> {
   const tool = await ctx.db.get('tools', request.toolId);
   const by = await nameOf(ctx, request.decidedBy);
   const name = tool?.name ?? 'the tool';
