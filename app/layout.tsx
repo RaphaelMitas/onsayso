@@ -1,9 +1,8 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { Geist, Geist_Mono } from 'next/font/google';
 import { ReactNode } from 'react';
 import { DemoProvider, WorkOSProvider } from '@/components/ConvexClientProvider';
 import { demoPerson, isDemo } from '@/lib/demo';
-import { productName } from '@/lib/product';
 import { sessionToken } from '@/lib/session';
 import './globals.css';
 
@@ -11,19 +10,33 @@ const geistSans = Geist({ variable: '--font-geist-sans', subsets: ['latin'] });
 const geistMono = Geist_Mono({ variable: '--font-geist-mono', subsets: ['latin'] });
 
 export const metadata: Metadata = {
-  title: productName,
-  description: 'Give every employee’s AI the access that person has, with a name on every action.',
+  description: 'Give everyone’s AI the access that person has, with a name on every action.',
+};
+
+export const viewport: Viewport = {
+  viewportFit: 'cover',
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#f6f7f6' },
+    { media: '(prefers-color-scheme: dark)', color: '#0d100f' },
+  ],
 };
 
 async function AuthProvider({ children }: { children: ReactNode }) {
-  if (isDemo) return <DemoProvider person={await demoPerson()}>{children}</DemoProvider>;
+  if (isDemo) {
+    const person = await demoPerson();
+    return (
+      <DemoProvider key={person} person={person}>
+        {children}
+      </DemoProvider>
+    );
+  }
   return <WorkOSProvider expectAuth={(await sessionToken()) !== null}>{children}</WorkOSProvider>;
 }
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
-      <body className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
+    <html lang="en" className={`${geistSans.variable} ${geistMono.variable}`}>
+      <body>
         <AuthProvider>{children}</AuthProvider>
       </body>
     </html>

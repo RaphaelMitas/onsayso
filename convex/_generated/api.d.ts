@@ -10,6 +10,7 @@
 
 import type * as access from "../access.js";
 import type * as activity from "../activity.js";
+import type * as admins from "../admins.js";
 import type * as agentKeys from "../agentKeys.js";
 import type * as agentSettings from "../agentSettings.js";
 import type * as calls from "../calls.js";
@@ -71,6 +72,7 @@ import type {
 declare const fullApi: ApiFromModules<{
   access: typeof access;
   activity: typeof activity;
+  admins: typeof admins;
   agentKeys: typeof agentKeys;
   agentSettings: typeof agentSettings;
   calls: typeof calls;
