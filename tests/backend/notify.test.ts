@@ -37,9 +37,16 @@ async function company() {
 describe('asking for access', () => {
   test('the owner reads who wants what, with the reason and one button', async () => {
     const { calls, sent } = stubResend();
-    const { as, settle, waitingRequest, toolId } = await company();
-    const requestId = await waitingRequest();
-    await as('mira').action(internal.notify.requestMade, { requestId });
+    const { t, as, settle, waitingRequest, personId, toolId } = await company();
+    await as('mira').mutation(api.requests.withdraw, { requestId: await waitingRequest() });
+    const { requestId } = await t.mutation(internal.mcpData.ask, {
+      personId: await personId('mira'),
+      agent: 'Claude',
+      slug: 'billing',
+      level: 'change',
+      reason: 'Refund ride 88213',
+    });
+    await settle();
     const [{ to, subject, html }] = sent();
     expect(to).toEqual(['selin@rackline.example']);
     expect(subject).toBe('Mira wants to issue refunds in Billing admin');
@@ -110,7 +117,7 @@ describe('after a decision', () => {
     const [{ to, subject, html }] = sent();
     expect(to).toEqual(['mira@rackline.example']);
     expect(subject).toBe('Selin opened Billing admin');
-    expect(html).toContain('Selin opened Billing admin. Go back to Claude and say: try again.');
+    expect(html).toContain('If Claude is still waiting, it carries on by itself. If it has stopped, tell it: go on.');
     expect(html).toContain('You can now look things up.');
     expect(html).toContain('https://tools.rackline.example/tools/billing');
   });
@@ -137,11 +144,27 @@ test('each owner hears which of their tools a growing group opens', async () => 
   await as('mira').mutation(api.groups.addMember, { groupId: crew, personId: await personId('noor') });
   await settle();
   const mails = sent();
-  expect(mails.map((mail) => mail.to).sort()).toEqual([['selin@rackline.example'], ['tomasz@rackline.example']]);
+  expect(mails.map((mail) => mail.to).sort()).toEqual([
+    ['mira@rackline.example'],
+    ['selin@rackline.example'],
+    ['tomasz@rackline.example'],
+  ]);
+  expect(mails[0].subject).toBe('Selin opened Billing admin');
   const forSelin = mails.find((mail) => String(mail.to).startsWith('selin'));
   expect(forSelin?.subject).toBe('Mira added Noor Haddad to Refund crew');
   expect(forSelin?.html).toContain('Billing admin: look up and change things');
   expect(forSelin?.html).not.toContain('Dock console');
+});
+
+test('the owner hears when the only admin opens the tool for themselves', async () => {
+  const { sent } = stubResend();
+  const { as, settle, personId, toolId } = await company();
+  const subject = { type: 'person' as const, id: await personId('jonas') };
+  await as('jonas').mutation(api.grants.set, { toolId: await toolId('billing'), subject, level: 'look' });
+  await settle();
+  expect(sent()).toMatchObject([
+    { to: ['selin@rackline.example'], subject: 'Jonas opened Billing admin for themselves' },
+  ]);
 });
 
 describe('requests nobody answers', () => {
@@ -153,7 +176,7 @@ describe('requests nobody answers', () => {
     expect(oneWorkingDayBefore(MONDAY - 48 * HOUR)).toBeNull();
   });
 
-  test('owner and admins are reminded once', async () => {
+  test('owner and admins are reminded every further working day, five times at most', async () => {
     const { sent } = stubResend();
     const { t, as, ask, settle } = await company();
     await as('mira').mutation(api.requests.withdraw, {
@@ -174,6 +197,20 @@ describe('requests nobody answers', () => {
     expect(mails[0].subject).toBe('Noor is still waiting for Billing admin');
     expect(mails[1].html).toContain('Selin Kaya has not answered yet. As an admin you can decide too.');
     expect((await as('jonas').query(api.requests.inbox, {})).others[0].escalated).toBe(true);
-    expect(await escalate(MONDAY + 50 * HOUR)).toHaveLength(2);
+    expect(await escalate(MONDAY + 26 * HOUR)).toHaveLength(2);
+    const again = await escalate(MONDAY + 49 * HOUR);
+    expect(again).toHaveLength(4);
+    expect(again[2].html).toContain('has waited for more than 2 working days');
+    for (const [days, expected] of [
+      [3, 6],
+      [4, 8],
+      [5, 8],
+      [6, 8],
+      [7, 10],
+      [8, 10],
+      [9, 10],
+    ]) {
+      expect(await escalate(MONDAY + (days * 24 + 1) * HOUR), `day ${days}`).toHaveLength(expected);
+    }
   });
 });

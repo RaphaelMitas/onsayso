@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { RequestRow } from '@/components/requests/RequestRow';
 import { useViewer } from '@/components/shell/viewer';
 import { LockedToolRow, OpenToolRow, SleepingToolRow, WaitingToolRow } from '@/components/tools/ToolRows';
+import { useAddLabel } from '@/components/tools/useAddLabel';
 import { ButtonLink } from '@/components/ui/Button';
 import { SearchField } from '@/components/ui/Fields';
 import { NextIcon, PlusIcon } from '@/components/ui/icons';
@@ -13,7 +14,9 @@ import { ToolMark } from '@/components/ui/marks';
 import { Page, PageLoading, Section } from '@/components/ui/Page';
 import { Empty, Row, Rows } from '@/components/ui/Rows';
 import { Status } from '@/components/ui/Status';
+import { WatchOffer } from '@/components/watch/WatchOffer';
 import { api } from '@/convex/_generated/api';
+import { callSentence } from '@/lib/callSentence';
 import { clock } from '@/lib/words';
 
 export default function ToolsPage() {
@@ -21,6 +24,7 @@ export default function ToolsPage() {
   const tools = useQuery(api.tools.home);
   const checks = useQuery(api.checks.waiting) ?? [];
   const inbox = useQuery(api.requests.inbox, me.isAdmin || me.ownsTools ? {} : 'skip')?.yours ?? [];
+  const addLabel = useAddLabel();
   const [text, setText] = useState('');
 
   if (me.isAdmin && !company.setupDone) redirect('/welcome');
@@ -40,20 +44,20 @@ export default function ToolsPage() {
     <Page
       title="Tools"
       actions={
-        <ButtonLink href="/tools/new">
-          <PlusIcon className="size-4" />
-          Add a tool
-        </ButtonLink>
+        addLabel && (
+          <ButtonLink href="/tools/new">
+            <PlusIcon className="size-4" />
+            {addLabel}
+          </ButtonLink>
+        )
       }
     >
       <SearchField label="Search tools" value={text} onChange={(event) => setText(event.target.value)} />
 
-      {!me.hasAgent && !words && <ConnectBlock />}
-
       {found.length === 0 && (
         <Empty>
           {words
-            ? `No tool matches “${text.trim()}”. You can add it if your company uses it.`
+            ? `No tool matches “${text.trim()}”. If your company uses it, choose “${addLabel}”.`
             : 'There are no tools yet. Add the first one to get going.'}
         </Empty>
       )}
@@ -66,12 +70,12 @@ export default function ToolsPage() {
                 key={check.id}
                 href={`/checks/${check.id}`}
                 mark={<ToolMark slug={check.tool.slug} name={check.tool.name} />}
-                title={check.title}
+                title={callSentence({ ...check, door: 'agent', tool: check.tool.name, action: check.title }, 'You')}
                 meta={
                   <>
                     <Status tone="wait">Waiting for you</Status>
                     <span aria-hidden="true"> · </span>
-                    {check.tool.name}, until {clock(check.expiresAt)}
+                    Runs out at {clock(check.expiresAt)}
                   </>
                 }
                 aside={<NextIcon className="size-4 text-soft" />}
@@ -86,6 +90,9 @@ export default function ToolsPage() {
           </Rows>
         </Section>
       )}
+
+      {company.isDemo && !words && <WatchOffer />}
+      {!me.hasAgent && !words && <ConnectBlock />}
 
       {sleeping.length > 0 && (
         <Section title="Not on yet">

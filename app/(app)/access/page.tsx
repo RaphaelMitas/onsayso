@@ -6,6 +6,7 @@ import { useSearchParams } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { useState } from 'react';
 import { AccessSheet } from '@/components/access/AccessSheet';
+import { InvitePerson } from '@/components/access/InvitePerson';
 import { useViewer } from '@/components/shell/viewer';
 import { SearchField } from '@/components/ui/Fields';
 import { GroupMark, PersonMark, ToolMark } from '@/components/ui/marks';
@@ -14,6 +15,8 @@ import { Empty, Tag } from '@/components/ui/Rows';
 import { api } from '@/convex/_generated/api';
 import type { Subject } from '@/convex/lib/access';
 import { peopleWords } from '@/convex/lib/describe';
+import { DEMO_STAR } from '@/lib/demoStar';
+import { useIsWide } from '@/lib/useIsWide';
 
 const EVERYONE = 'everyone';
 
@@ -30,10 +33,16 @@ export default function AccessPage() {
 }
 
 function Access() {
-  const who = useSearchParams().get('who');
+  const wanted = useSearchParams().get('who');
+  const isWide = useIsWide();
+  const personas = useQuery(api.demo.personas);
   const people = useQuery(api.people.list);
   const groups = useQuery(api.groups.list);
-  if (!people || !groups) return <PageLoading title="Access" />;
+  if (!people || !groups || !personas) return <PageLoading title="Access" />;
+
+  const star = personas.find(({ key }) => key === DEMO_STAR);
+  const shownFirst = people.find(({ name }) => name === star?.name)?.id ?? EVERYONE;
+  const who = wanted ?? (isWide ? shownFirst : null);
 
   const person = people.find((candidate) => candidate.id === who);
   const group = groups.find((candidate) => candidate.id === who);
@@ -46,23 +55,25 @@ function Access() {
         : null;
 
   return (
-    <Page title="Access" intro="Who can use what, and why. Pick someone, then open or close tools for them." wide>
+    <Page
+      title="Access"
+      intro="Who can use what, and why. Pick someone, then open or close tools for them."
+      actions={<InvitePerson />}
+      wide
+    >
       <div className="grid items-start gap-x-10 md:grid-cols-[16rem_minmax(0,1fr)]">
-        <div className={picked ? 'max-md:hidden' : ''}>
+        <div className={who ? 'max-md:hidden' : ''}>
           <Finder who={who} people={people} groups={groups} />
         </div>
-        {picked ? (
+        {picked && (
           <div className="min-w-0">
             <div className="md:hidden">
               <BackLink href="/access" label="Find someone else" />
             </div>
             <AccessSheet key={who} subject={picked.subject} name={picked.name} person={person} />
           </div>
-        ) : (
-          <div className="max-md:hidden">
-            <Empty>Pick a group or person on the left. “Everyone” is the whole company.</Empty>
-          </div>
         )}
+        {who && !picked && <Empty>This person or group is not here any more.</Empty>}
       </div>
     </Page>
   );
@@ -78,7 +89,7 @@ function Finder({ who, people, groups }: FinderProps) {
   const [text, setText] = useState('');
   const words = text.trim().toLowerCase();
   const matches = ({ name }: { name: string }) => name.toLowerCase().includes(words);
-  const tools = useQuery(api.access.find, words ? { text } : 'skip')?.tools ?? [];
+  const tools = useQuery(api.tools.home, words ? {} : 'skip')?.filter(matches) ?? [];
   const shownGroups = groups.filter(matches);
   const shownPeople = people.filter(matches);
   const everyone = matches({ name: 'Everyone' });
@@ -137,7 +148,7 @@ function Finder({ who, people, groups }: FinderProps) {
                 current={who === person.id}
                 mark={<PersonMark name={person.name} size="small" />}
                 name={person.name}
-                tag={person.status === 'suspended' ? 'Paused' : person.isAdmin ? 'Admin' : null}
+                tag={tagOf(person)}
               />
             ))}
           </FinderList>
@@ -148,6 +159,12 @@ function Finder({ who, people, groups }: FinderProps) {
       </nav>
     </div>
   );
+}
+
+function tagOf({ status, signedIn, isAdmin }: FinderProps['people'][number]) {
+  if (status === 'suspended') return 'Paused';
+  if (!signedIn) return 'Not signed in';
+  return isAdmin ? 'Admin' : null;
 }
 
 function FinderList({ title, children }: { title: string; children: ReactNode }) {

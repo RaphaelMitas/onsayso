@@ -57,12 +57,12 @@ export function PeopleTab({ tool }: { tool: ToolDetails }) {
         <Empty>Open it for a person{tool.allowGroups ? ', a group or everyone' : ''}, or wait for requests.</Empty>
       ) : (
         <Rows>
-          {access.rows.map(({ grantId, subject, name, size, level, openedBy, openedAt }) => (
+          {access.rows.map(({ grantId, subject, name, size, level, openedBy, openedAt, selfApproved }) => (
             <Row
               key={grantId}
               mark={<SubjectMark type={subject.type} name={name} />}
               title={name}
-              meta={`${subject.type === 'person' ? '' : `${peopleWords(size)}. `}Opened by ${openedBy} on ${dayMonth(openedAt)}`}
+              meta={`${subject.type === 'person' ? '' : `${peopleWords(size)}. `}Opened by ${subject.type === 'person' && selfApproved ? 'themselves' : openedBy}${selfApproved ? ', as the only admin,' : ''} on ${dayMonth(openedAt)}`}
               stacked
               aside={
                 <>
@@ -153,7 +153,9 @@ function AddDialog({ tool, onPick, onClose }: AddDialogProps) {
           ]}
         />
       </div>
-      {!tool.allowGroups && <p className="text-soft">This tool can only be opened for one person at a time.</p>}
+      {!tool.allowGroups && (
+        <p className="text-soft">This tool can’t be opened for groups or everyone. Add each person by name.</p>
+      )}
     </Dialog>
   );
 }

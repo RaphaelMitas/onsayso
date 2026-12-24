@@ -44,14 +44,34 @@ const past = new Map([
   ['write', 'wrote'],
 ]);
 
+const OPENED = 'Opened in the browser';
+
+const attempts = {
+  waiting: 'wants to',
+  running: 'wants to',
+  failed: 'tried to',
+  unknown: 'tried to',
+  stopped: 'wanted to',
+  refused: 'wanted to',
+  expired: 'wanted to',
+} satisfies Record<Exclude<Doc<'calls'>['status'], 'done'>, string>;
+
 type Call = Pick<Doc<'calls'>, 'status' | 'door' | 'agent'> & { tool: string; action: string };
 
-export function callSentence({ status, door, agent, tool, action }: Call, who: string) {
-  if (door === 'browser') return `${who} opened ${tool} in the browser`;
+export const isVisit = ({ door, action }: Pick<Call, 'door' | 'action'>) => door === 'browser' && action === OPENED;
+
+export function callSentence(call: Call, person: string) {
+  const { status, door, agent, tool, action } = call;
+  if (isVisit(call)) return `${person} opened ${tool} in the browser`;
   const [verb, ...rest] = lowerFirst(action).split(' ');
-  const done = past.get(verb);
-  if (!done) return `${agent} used “${action}” in ${tool}`;
-  if (status === 'done') return `${agent} ${[done, ...rest].join(' ')} in ${tool}`;
-  const attempt = status === 'failed' || status === 'unknown' ? 'tried to' : 'wanted to';
-  return `${agent} ${attempt} ${lowerFirst(action)} in ${tool}`;
+  const pastVerb = past.get(verb);
+  const did = pastVerb ? [pastVerb, ...rest].join(' ') : `used “${action}”`;
+  const toDo = pastVerb ? lowerFirst(action) : `use “${action}”`;
+  const what = `${status === 'done' ? did : `${attempts[status]} ${toDo}`} in ${tool}`;
+  return door === 'browser' ? `${person} ${what}, in the browser` : `${agent} ${what}`;
+}
+
+export function callTitle(call: Call & { label: string | null }, person: string) {
+  if (!call.label) return callSentence(call, person);
+  return `${call.door === 'browser' ? person : call.agent}: ${call.label}`;
 }

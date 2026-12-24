@@ -6,6 +6,7 @@ import { api } from '../convex/_generated/api.js';
 import type { Outcome } from '../convex/lib/outcome.ts';
 import { offersOf, readConfig } from './config.ts';
 import { requestFor, send } from './send.ts';
+import { logLine, work } from './work.ts';
 
 const HEARTBEAT_MS = 20_000;
 
@@ -49,11 +50,12 @@ async function perform(job: Job): Promise<Outcome> {
 }
 
 async function take(connectorKey: string, jobId: JobId) {
-  const job = await client.mutation(api.jobs.claim, { key: connectorKey, jobId });
-  if (!job) return;
-  const outcome = await perform(job);
-  await client.mutation(api.jobs.report, { key: connectorKey, jobId, outcome });
-  console.log(`${job.tool} ${job.action} for ${job.person}: ${outcome.ok ? 'done' : outcome.problem}`);
+  const done = await work({
+    claim: () => client.mutation(api.jobs.claim, { key: connectorKey, jobId }),
+    perform,
+    report: (outcome) => client.mutation(api.jobs.report, { key: connectorKey, jobId, outcome }),
+  });
+  if (done) console.log(logLine(done.job, done.outcome));
 }
 
 await client.mutation(api.connectors.announce, { key, offers }).catch(stop);
@@ -67,10 +69,10 @@ client.onUpdate(
   (jobIds) => {
     for (const jobId of jobIds) {
       if (running.has(jobId)) continue;
-      const work = take(key, jobId)
+      const taking = take(key, jobId)
         .catch((error: unknown) => console.error(error))
         .finally(() => running.delete(jobId));
-      running.set(jobId, work);
+      running.set(jobId, taking);
     }
   },
   stop,

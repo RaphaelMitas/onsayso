@@ -1,25 +1,34 @@
 import { fetchQuery } from 'convex/nextjs';
 import { api } from '@/convex/_generated/api';
 import { isDemo } from '@/lib/demo';
+import { DEMO_STAR } from '@/lib/demoStar';
 import { Button } from '../ui/Button';
+import { EnterAs } from '../watch/EnterAs';
 import { Front } from './Front';
 import { Personas } from './Personas';
 
 export async function SignedOut({ companyName }: { companyName: string }) {
   if (isDemo) {
     return (
-      <Front title={`Look around as someone at ${companyName}`}>
-        <div className="grid gap-2 text-soft">
+      <Front
+        title="Watch an AI agent ask for access and finish the job"
+        aside={
+          <section>
+            <h2 className="mb-2.5 text-[15px] font-semibold">Or look around as</h2>
+            <Personas personas={await fetchQuery(api.demo.personas)} />
+          </section>
+        }
+      >
+        <div className="grid max-w-prose gap-3 text-base text-soft">
           <p>
-            People connect their AI agent once. It can use exactly the tools that person can. Locked tools turn into a
-            request, and everything an agent does is recorded with a name.
+            An agent can use the tools its person can use, and no others. When it hits a locked tool, it asks the owner.
+            After a yes, it carries on. Every action is recorded with the person and the agent.
           </p>
-          <p>
-            {companyName} is an invented bike rental company. Nothing here is real, so try anything. Mira is a good
-            start: Claude has just asked for access to make a refund.
-          </p>
+          <p>{companyName} is an invented bike rental company, so try anything.</p>
         </div>
-        <Personas personas={await fetchQuery(api.demo.personas)} />
+        <EnterAs person={DEMO_STAR} next="/watch" className="min-h-11 px-5 text-base">
+          Watch it as Mira
+        </EnterAs>
       </Front>
     );
   }

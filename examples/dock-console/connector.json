@@ -16,7 +16,7 @@
             "required": ["dock"]
           },
           "method": "GET",
-          "url": "http://localhost:4600/api/docks/{dock}",
+          "url": "http://127.0.0.1:4600/api/docks/{dock}",
           "headersFromEnv": { "X-Dock-Key": "DOCK_API_KEY" }
         },
         {
@@ -29,7 +29,7 @@
             "required": ["dock"]
           },
           "method": "POST",
-          "url": "http://localhost:4600/api/docks/{dock}/restart",
+          "url": "http://127.0.0.1:4600/api/docks/{dock}/restart",
           "headersFromEnv": { "X-Dock-Key": "DOCK_API_KEY" }
         }
       ]

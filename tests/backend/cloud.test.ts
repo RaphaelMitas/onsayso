@@ -234,7 +234,17 @@ describe('adding a cloud app', () => {
     stubComposio();
     await as('jonas').action(api.cloud.addTool, choice);
     expect(await levelOf('jonas', 'linear')).toBe('change');
-    expect(await as('jonas').action(api.cloud.addTool, choice)).toEqual({ slug: 'linear2' });
+    expect(await as('jonas').action(api.cloud.addTool, choice)).toEqual({ slug: 'linear2', ownerHasAccess: true });
+  });
+
+  test('with two admins, a shared account opens nothing for the one who adds it', async () => {
+    const { as, personId, levelOf } = await newCompany();
+    stubComposio();
+    await as('jonas').mutation(api.people.update, { personId: await personId('priya'), isAdmin: true });
+    const added = await as('jonas').action(api.cloud.addTool, { ...choice, account: 'shared' });
+    expect(added).toEqual({ slug: 'linear', ownerHasAccess: false });
+    expect(await levelOf('jonas', 'linear')).toBeNull();
+    expect((await as('jonas').action(api.cloud.addTool, choice)).ownerHasAccess).toBe(true);
   });
 
   test('agent names stay short and unique', async () => {

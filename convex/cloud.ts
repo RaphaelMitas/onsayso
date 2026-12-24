@@ -19,9 +19,11 @@ import {
   startConnection,
 } from './lib/composioApi';
 import { appLink } from './lib/links';
+import { openForOwner } from './lib/openAccess';
 import { refuse } from './lib/refuse';
 import { log, requirePerson, runsTool } from './lib/viewer';
 import schema, { actionCheck, level } from './schema';
+import { toolCalled } from './tools';
 
 const MAX_ACTIONS = 200;
 const MAX_AGENT_NAME = 64;
@@ -76,7 +78,7 @@ export const addTool = action({
     account: accountKind,
     actions: v.array(v.object({ remoteName: v.string(), level, check: actionCheck })),
   },
-  handler: async (ctx, args): Promise<{ slug: string }> => {
+  handler: async (ctx, args): Promise<{ slug: string; ownerHasAccess: boolean }> => {
     const { isAdmin } = await ctx.runQuery(internal.cloud.viewer, {});
     if (args.account === 'shared' && !isAdmin) refuse('Only admins can set up a shared account.');
     const name = args.name.trim();
@@ -115,11 +117,7 @@ function* numbered(base: string, max: number) {
 
 async function freeSlug(ctx: QueryCtx, toolkit: string) {
   for (const slug of numbered(toolkit.toLowerCase().replace(/[^a-z0-9]/g, ''), MAX_SLUG)) {
-    const taken = await ctx.db
-      .query('tools')
-      .withIndex('by_slug', (q) => q.eq('slug', slug))
-      .first();
-    if (slug && !taken) return slug;
+    if (slug && !(await toolCalled(ctx, slug))) return slug;
   }
   refuse('There is no free address for this tool.');
 }
@@ -158,14 +156,9 @@ export const saveTool = internalMutation({
         break;
       }
     }
-    await ctx.db.insert('grants', {
-      toolId,
-      subject: { type: 'person', id: person._id },
-      level: 'change',
-      openedBy: person._id,
-    });
     await log(ctx, { kind: 'tool.added', actorId: person._id, toolId, detail: `Added ${app.name}` });
-    return { slug };
+    const hasOwnAccount = app.account === 'personal';
+    return { slug, ownerHasAccess: await openForOwner(ctx, { actor: person, owner: person, toolId, hasOwnAccount }) };
   },
 });
 

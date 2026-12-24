@@ -43,8 +43,12 @@ async function listAll<T>(path: string, item: z.ZodType<T>, filter: Record<strin
   return items;
 }
 
-function profile({ id, email, first_name, last_name, name, custom_attributes }: z.infer<typeof directoryUser>) {
+function profile(
+  directoryId: string,
+  { id, email, first_name, last_name, name, custom_attributes }: z.infer<typeof directoryUser>,
+) {
   return {
+    directoryId,
     directoryUserId: id,
     email: email?.toLowerCase() ?? null,
     name: name || [first_name, last_name].filter(Boolean).join(' ') || null,
@@ -73,7 +77,7 @@ export async function loadDirectories() {
       const users = await listAll(`/directories/${encodeURIComponent(id)}/users`, directoryUser);
       return {
         name,
-        users: users.filter((user) => user.state === 'active').map(profile),
+        users: users.filter((user) => user.state === 'active').map((user) => profile(id, user)),
         groups: await loadGroups(id),
       };
     }),

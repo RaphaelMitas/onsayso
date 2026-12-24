@@ -126,6 +126,7 @@ export const decide = mutation({
     if (check.status !== 'waiting' || check.input === undefined) refuse('You already decided this.');
     if (!go) return await endCall(ctx, check.callId, { status: 'stopped' });
     if (remember && action.check === 'always') refuse('The owner wants a check every time.');
+    await ctx.db.patch('calls', check.callId, { confirmedAt: Date.now() });
 
     const rule = await ruleOn(ctx, { personId: person._id, actionId: action._id, door: 'agent' });
     if (!rule.allowed) return await endCall(ctx, check.callId, { status: 'refused', problem: rule.problem });
@@ -157,15 +158,5 @@ export const forget = internalMutation({
     if (await ctx.db.get('checks', checkId)) {
       await ctx.db.patch('checks', checkId, { input: undefined, result: undefined });
     }
-  },
-});
-
-export const pickUp = internalMutation({
-  args: { personId: v.id('people'), checkId: v.id('checks') },
-  handler: async (ctx, { personId, checkId }) => {
-    const check = await ctx.db.get('checks', checkId);
-    if (check?.personId !== personId || check.result === undefined) return null;
-    await ctx.db.patch('checks', checkId, { result: undefined });
-    return check.result;
   },
 });

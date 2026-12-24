@@ -1,7 +1,8 @@
+import type { Infer } from 'convex/values';
 import { v } from 'convex/values';
 import { internal } from './_generated/api';
 import type { Doc } from './_generated/dataModel';
-import type { ActionCtx } from './_generated/server';
+import type { ActionCtx, MutationCtx } from './_generated/server';
 import { internalAction, internalMutation } from './_generated/server';
 import { openCheck } from './checks';
 import type { Level } from './lib/access';
@@ -25,7 +26,7 @@ export type Run = {
   input: string;
 };
 
-type Started =
+export type Started =
   | { type: 'refused'; problem: string; locked: { slug: string; level: Level } | null }
   | { type: 'run'; run: Run }
   | { type: 'ask'; checkId: Doc<'checks'>['_id']; confirmLabel: string };
@@ -41,36 +42,41 @@ function runOf(call: Pick<Run, 'callId' | 'personId' | 'input'>, tool: Doc<'tool
   };
 }
 
-export const start = internalMutation({
-  args: {
-    personId: v.id('people'),
-    agent: v.object({ name: v.string(), verified: v.boolean() }),
-    name: v.string(),
-    input: v.string(),
-  },
-  handler: async (ctx, { personId, agent, name, input }): Promise<Started> => {
-    const no = (problem: string, locked: { slug: string; level: Level } | null = null) => ({
-      type: 'refused' as const,
-      problem,
-      locked,
-    });
-    const found = await findAction(ctx, personId, name);
-    if (!found) return no(`There is no action called "${name}". Use find_tools to see what there is.`);
-    const { tool, action } = found;
-    const entry = { personId, tool, action, agent, door: 'agent' as const, input };
-    const rule = await ruleOn(ctx, { personId, actionId: action._id, door: 'agent' });
-    if (!rule.allowed) {
-      await recordCall(ctx, { ...entry, status: 'refused', problem: rule.problem });
-      return no(rule.problem, rule.locked ? { slug: tool.slug, level: action.level } : null);
-    }
-    const problem = inputProblem(action.inputSchema, input);
-    if (problem) return no(`${problem} Expected: ${action.inputSchema}`);
-    if (rule.mode === 'ask') return { type: 'ask', ...(await openCheck(ctx, entry)) };
-    const callId = await recordCall(ctx, { ...entry, status: 'running' });
-    await startCall(ctx, callId);
-    return { type: 'run', run: runOf({ callId, personId, input }, tool, action) };
-  },
+const attempt = v.object({
+  personId: v.id('people'),
+  agent: v.object({ name: v.string(), verified: v.boolean() }),
+  name: v.string(),
+  input: v.string(),
 });
+
+export async function startAction(
+  ctx: MutationCtx,
+  { personId, agent, name, input }: Infer<typeof attempt>,
+): Promise<Started> {
+  const no = (problem: string, locked: { slug: string; level: Level } | null = null) => ({
+    type: 'refused' as const,
+    problem,
+    locked,
+  });
+  const person = await ctx.db.get('people', personId);
+  const found = person && (await findAction(ctx, person, name));
+  if (!found) return no(`There is no action called "${name}". Use find_tools to see what there is.`);
+  const { tool, action } = found;
+  const entry = { personId, tool, action, agent, door: 'agent' as const, input };
+  const rule = await ruleOn(ctx, { personId, actionId: action._id, door: 'agent' });
+  if (!rule.allowed) {
+    await recordCall(ctx, { ...entry, status: 'refused', problem: rule.problem });
+    return no(rule.problem, rule.locked ? { slug: tool.slug, level: action.level } : null);
+  }
+  const problem = inputProblem(action.inputSchema, input);
+  if (problem) return no(`${problem} Expected: ${action.inputSchema}`);
+  if (rule.mode === 'ask') return { type: 'ask', ...(await openCheck(ctx, entry)) };
+  const callId = await recordCall(ctx, { ...entry, status: 'running' });
+  await startCall(ctx, callId);
+  return { type: 'run', run: runOf({ callId, personId, input }, tool, action) };
+}
+
+export const start = internalMutation({ args: attempt, handler: startAction });
 
 async function throughConnector(ctx: ActionCtx, { callId, input }: Run): Promise<Outcome> {
   const problem = await ctx.runMutation(internal.jobs.queue, { callId, input });

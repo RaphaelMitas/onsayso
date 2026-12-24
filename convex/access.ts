@@ -1,44 +1,11 @@
 import { v } from 'convex/values';
 import { query } from './_generated/server';
-import { accessOf, activePeople, grantsFor, groupsOf, levelIn, newRoster } from './lib/access';
+import { accessOf, grantsFor, groupsOf, levelIn, newRoster } from './lib/access';
 import { nameOf, personCard, reason, subjectCard } from './lib/present';
 import { refuse } from './lib/refuse';
 import { requireAdmin, requirePerson, runsTool } from './lib/viewer';
 import { subject } from './schema';
 import { visibleTools } from './tools';
-
-const RESULTS = 8;
-
-export const find = query({
-  args: { text: v.string() },
-  handler: async (ctx, args) => {
-    await requireAdmin(ctx);
-    const text = args.text.trim().toLowerCase();
-    const matches = (name: string) => name.toLowerCase().includes(text);
-    const roster = await newRoster(ctx);
-    const groups = await ctx.db
-      .query('groups')
-      .withIndex('by_status', (q) => q.eq('status', 'active'))
-      .take(1000);
-    const people = text ? (await activePeople(ctx)).filter((person) => matches(person.name)).slice(0, RESULTS) : [];
-    return {
-      groups: await Promise.all(
-        groups
-          .filter((group) => matches(group.name))
-          .slice(0, text ? RESULTS : 50)
-          .map((group) => subjectCard(ctx, { type: 'group', id: group._id }, roster)),
-      ),
-      everyone: matches('Everyone') ? await subjectCard(ctx, { type: 'everyone' }, roster) : null,
-      people: people.map(personCard),
-      tools: text
-        ? (await visibleTools(ctx))
-            .filter((tool) => matches(tool.name))
-            .slice(0, RESULTS)
-            .map((tool) => ({ slug: tool.slug, name: tool.name }))
-        : [],
-    };
-  },
-});
 
 export const sheet = query({
   args: { subject },

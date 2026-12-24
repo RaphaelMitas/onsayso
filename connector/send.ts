@@ -1,3 +1,4 @@
+import { TOOL_ANSWERS_WITHIN_MS } from '../convex/lib/jobTimes.ts';
 import type { Outcome } from '../convex/lib/outcome.ts';
 import { clip } from '../convex/lib/outcome.ts';
 import type { ActionConfig } from './config.ts';
@@ -5,9 +6,9 @@ import type { ActionConfig } from './config.ts';
 type Input = Record<string, unknown>;
 type Json = ActionConfig['body'];
 
-const ANSWER_WITHIN_MS = 30_000;
 const MAX_DETAIL = 2000;
 const FIELD = /\{(\w+)\}/g;
+const UNCLEAR = 'It is not clear if this went through. Look there before you try again.';
 const NEVER_ARRIVED = ['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'EHOSTUNREACH', 'ENETUNREACH'];
 
 const asText = (value: unknown) =>
@@ -57,7 +58,7 @@ export function requestFor(
   return new Request(addressOf(action.url, input), {
     method: action.method,
     redirect: 'manual',
-    signal: AbortSignal.timeout(ANSWER_WITHIN_MS),
+    signal: AbortSignal.timeout(TOOL_ANSWERS_WITHIN_MS),
     headers: [
       ...secretHeaders(action, env),
       ['X-Acting-Person', person],
@@ -78,15 +79,15 @@ export async function send(request: Request, level: ActionConfig['level']): Prom
     const response = await fetch(request);
     const text = await response.text();
     if (response.ok) return { ok: true, text: clip(text) || 'Done.' };
-    const problem = `The tool answered with an error (${response.status}).`;
-    return { ok: false, problem, detail: text.slice(0, MAX_DETAIL) };
+    const { status } = response;
+    const problem = `The tool answered with an error (${status}).`;
+    const detail = text.slice(0, MAX_DETAIL);
+    const isRefusal = status >= 400 && status < 500 && status !== 408;
+    if (level === 'look' || isRefusal) return { ok: false, problem, detail };
+    return { ok: false, ended: 'unknown', problem: `${problem} ${UNCLEAR}`, detail };
   } catch (error) {
     if (neverArrived(error)) return { ok: false, problem: 'The connector cannot reach the tool, so nothing happened.' };
     if (level === 'look') return { ok: false, problem: 'The tool did not answer in time.' };
-    return {
-      ok: false,
-      ended: 'unknown',
-      problem: 'The tool did not answer, so it is not clear if this went through. Look there before you try again.',
-    };
+    return { ok: false, ended: 'unknown', problem: `The tool did not answer. ${UNCLEAR}` };
   }
 }

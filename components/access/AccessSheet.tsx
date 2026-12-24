@@ -2,6 +2,7 @@
 
 import { useQuery } from 'convex/react';
 import type { FunctionReturnType } from 'convex/server';
+import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { api } from '@/convex/_generated/api';
 import type { Level, Subject } from '@/convex/lib/access';
@@ -9,9 +10,11 @@ import { peopleWords, plural } from '@/convex/lib/describe';
 import { firstName, levelLabel, lowerFirst } from '@/lib/words';
 import { Button, ButtonLink } from '../ui/Button';
 import { Segmented } from '../ui/Choices';
+import { ConfirmDialog } from '../ui/Dialog';
 import { SubjectMark, ToolMark } from '../ui/marks';
 import { RowsLoading, Section } from '../ui/Page';
 import { Empty, Row, Rows } from '../ui/Rows';
+import { Status } from '../ui/Status';
 import type { Person } from './PersonDetails';
 import { ManagePerson, WhyPerson } from './PersonDetails';
 import { ReviewChanges } from './ReviewChanges';
@@ -41,6 +44,7 @@ export function AccessSheet({ subject, name, person }: AccessSheetProps) {
               : sheet &&
                 [peopleWords(sheet.size), sheet.source && sourceWords[sheet.source]].filter(Boolean).join(', ')}
           </p>
+          {person && !person.signedIn && <Status tone="off">Has not signed in yet</Status>}
         </div>
         {subject.type === 'group' && <ButtonLink href={`/groups/${subject.id}`}>See who is in it</ButtonLink>}
       </div>
@@ -57,10 +61,24 @@ function SheetTools({ sheet, name, isPaused }: { sheet: Sheet; name: string; isP
   const { subject } = sheet;
   const [edits, setEdits] = useState<Record<string, Setting>>({});
   const [reviewing, setReviewing] = useState(false);
+  const [leavingTo, setLeavingTo] = useState<string | null>(null);
+  const router = useRouter();
   const isPerson = subject.type === 'person';
 
   const changed = sheet.tools.filter((tool) => (edits[tool.toolId] ?? settingOf(tool)) !== settingOf(tool));
   const discard = () => setEdits({});
+
+  const holdLinks = () => {
+    const hold = (event: MouseEvent) => {
+      const link = event.target instanceof Element && event.target.closest('a');
+      if (!link || link.target || event.metaKey || event.ctrlKey || event.shiftKey) return;
+      if (link.pathname + link.search === window.location.pathname + window.location.search) return;
+      event.preventDefault();
+      setLeavingTo(link.href);
+    };
+    document.addEventListener('click', hold, { capture: true });
+    return () => document.removeEventListener('click', hold, { capture: true });
+  };
 
   return (
     <Section
@@ -91,7 +109,11 @@ function SheetTools({ sheet, name, isPaused }: { sheet: Sheet; name: string; isP
                       </p>
                     ))}
                     {tool.elsewhere.length === 0 && (
-                      <p>{onlyPeople ? 'Only for one person at a time' : `${firstName(tool.owner ?? '')} runs it`}</p>
+                      <p>
+                        {onlyPeople
+                          ? 'Can’t be opened for groups or everyone'
+                          : `${firstName(tool.owner ?? '')} runs it`}
+                      </p>
                     )}
                   </>
                 }
@@ -116,6 +138,7 @@ function SheetTools({ sheet, name, isPaused }: { sheet: Sheet; name: string; isP
       )}
       {changed.length > 0 && (
         <div
+          ref={holdLinks}
           role="status"
           className="sticky bottom-3 z-10 mt-4 flex flex-wrap items-center gap-2 rounded-lg border border-edge bg-raised py-2 pr-2 pl-4 shadow-lg max-md:bottom-19"
         >
@@ -125,6 +148,23 @@ function SheetTools({ sheet, name, isPaused }: { sheet: Sheet; name: string; isP
             Review
           </Button>
         </div>
+      )}
+      {leavingTo && (
+        <ConfirmDialog
+          title={`Discard ${plural(changed.length, 'change', 'changes')}?`}
+          confirm="Discard"
+          cancel="Keep editing"
+          danger
+          pending={false}
+          problem={null}
+          onConfirm={() => {
+            discard();
+            router.push(leavingTo);
+          }}
+          onClose={() => setLeavingTo(null)}
+        >
+          <p>What you changed for {subject.type === 'everyone' ? 'everyone' : name} is not saved yet.</p>
+        </ConfirmDialog>
       )}
       {reviewing && changed.length > 0 && (
         <ReviewChanges

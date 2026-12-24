@@ -63,7 +63,7 @@ export default function SettingsPage() {
         <Services settings={settings} />
       </Section>
       <Section title="Tell everyone" note="Send this to your company when you are ready.">
-        <InviteMessage />
+        <InviteMessage settings={settings} />
       </Section>
     </Page>
   );

@@ -1,10 +1,13 @@
 'use client';
 
+import { useSearchParams } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { peopleWords } from '@/convex/lib/describe';
+import { ownSignIn } from '@/lib/doors';
 import { useNow } from '@/lib/useNow';
 import { doingWords, firstName, momentWords } from '@/lib/words';
 import { useViewer } from '../shell/viewer';
+import { BackToWatching } from '../watch/BackToWatching';
 import { ButtonLink } from '../ui/Button';
 import { Page } from '../ui/Page';
 import { Status } from '../ui/Status';
@@ -20,6 +23,7 @@ type ResultProps = {
 
 export function RequestResult({ request, mark, back, focus }: ResultProps) {
   const { me } = useViewer();
+  const isWatching = useSearchParams().get('from') === 'watch';
   const now = useNow();
   const { tool, person, isMine, openedFor } = request;
   const name = firstName(person.name);
@@ -34,7 +38,7 @@ export function RequestResult({ request, mark, back, focus }: ResultProps) {
       tone: 'ok' as const,
       word: 'Open',
       title: `${tool.name} is open for ${isGroup ? openedFor.name : isMine ? 'you' : name}`,
-      text: `${isMine ? 'You' : isGroup ? `${peopleWords(openedFor.size)}` : name} can now ${doing}, in the browser and through ${isMine ? 'your' : 'their'} agents.`,
+      text: `${isMine ? 'You' : isGroup ? `${peopleWords(openedFor.size)}` : name} can now ${doing} ${tool.browser === 'linked' ? 'in the browser and through' : 'through'} ${isMine ? 'your' : 'their'} agents.${tool.browser === 'own' ? ` ${ownSignIn(tool.name)}` : ''}`,
     },
     declined: {
       tone: 'no' as const,
@@ -79,7 +83,8 @@ export function RequestResult({ request, mark, back, focus }: ResultProps) {
         )}
         {request.status === 'approved' && isMine && request.agent && (
           <p className="max-w-prose text-base">
-            Go back to {request.agent} and say: <span className="font-medium">try again</span>.
+            If {request.agent} is still waiting, it carries on by itself. If it has stopped, tell it:{' '}
+            <span className="font-medium">go on</span>.
           </p>
         )}
         {request.status === 'approved' && tool.account === 'personal' && (
@@ -91,7 +96,10 @@ export function RequestResult({ request, mark, back, focus }: ResultProps) {
           {isMine ? (
             <ButtonLink href={`/tools/${tool.slug}`}>Go to {tool.name}</ButtonLink>
           ) : (
-            <ButtonLink href={manageHref}>See who can use {tool.name}</ButtonLink>
+            <>
+              {isWatching && <BackToWatching person={person.name} />}
+              <ButtonLink href={manageHref}>See who can use {tool.name}</ButtonLink>
+            </>
           )}
         </div>
       </div>

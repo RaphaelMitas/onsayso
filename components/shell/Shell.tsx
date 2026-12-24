@@ -21,6 +21,7 @@ import {
   SettingsIcon,
   ToolsIcon,
   UsageIcon,
+  WatchIcon,
 } from '../ui/icons';
 import { PersonMark } from '../ui/marks';
 import { NoticeProvider } from '../ui/Notice';
@@ -37,7 +38,7 @@ const manage: Item[] = [
 ];
 
 function useItems() {
-  const { me } = useViewer();
+  const { me, company } = useViewer();
   const decides = me.isAdmin || me.ownsTools;
   const counts = useQuery(api.requests.counts, decides ? {} : 'skip');
   const canSeeUsage = useQuery(api.usage.canSee, me.isAdmin ? 'skip' : {});
@@ -47,6 +48,7 @@ function useItems() {
     { href: '/groups', label: 'Groups', icon: GroupsIcon },
     { href: '/activity', label: 'My activity', icon: ActivityIcon },
     { href: '/connect', label: 'Connect an agent', icon: ConnectIcon },
+    ...(company.isDemo ? [{ href: '/watch', label: 'Watch an agent', icon: WatchIcon }] : []),
     ...(canSeeUsage ? [usage] : []),
   ];
   return { main, manage: me.isAdmin ? manage : [] };

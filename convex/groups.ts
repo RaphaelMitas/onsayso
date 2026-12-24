@@ -1,23 +1,15 @@
 import { v } from 'convex/values';
-import { internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
 import type { MutationCtx, QueryCtx } from './_generated/server';
 import { mutation, query } from './_generated/server';
 import type { Level } from './lib/access';
-import {
-  accessOf,
-  allowSelfGain,
-  covers,
-  grantsFor,
-  groupsOf,
-  includedGroups,
-  levelIn,
-  newRoster,
-  peopleIn,
-} from './lib/access';
+import { accessOf, covers, grantsFor, groupsOf, includedGroups, levelIn, newRoster, peopleIn } from './lib/access';
+import { allowSelfGain, closeAnswered, waitingOf, waitingOn } from './lib/openAccess';
+import { levelWords } from './lib/describe';
 import { nameOf, personCard } from './lib/present';
 import { refuse } from './lib/refuse';
 import { log, requirePerson } from './lib/viewer';
+import { groupGrew } from './notify';
 
 const MAX_GROUPS = 1000;
 
@@ -36,11 +28,19 @@ async function requireManaged(ctx: QueryCtx, groupId: Id<'groups'>) {
 
 async function gainsFrom(ctx: QueryCtx, group: Doc<'groups'>, person: Doc<'people'>) {
   const access = await accessOf(ctx, person);
-  const gains: { slug: string; name: string; owner: string | null; ownerId: Id<'people'>; level: Level }[] = [];
+  const gains: {
+    toolId: Id<'tools'>;
+    slug: string;
+    name: string;
+    owner: string | null;
+    ownerId: Id<'people'>;
+    level: Level;
+  }[] = [];
   for (const grant of await grantsFor(ctx, { type: 'group', id: group._id })) {
     const tool = await ctx.db.get('tools', grant.toolId);
-    if (tool?.status !== 'active' || covers(levelIn(access.get(tool._id)), grant.level)) continue;
+    if (!tool || covers(levelIn(access.get(tool._id)), grant.level)) continue;
     gains.push({
+      toolId: tool._id,
       slug: tool.slug,
       name: tool.name,
       owner: await nameOf(ctx, tool.ownerId),
@@ -49,6 +49,20 @@ async function gainsFrom(ctx: QueryCtx, group: Doc<'groups'>, person: Doc<'peopl
     });
   }
   return gains;
+}
+
+async function gainForSelf(
+  ctx: MutationCtx,
+  actor: Doc<'people'>,
+  group: Doc<'groups'>,
+  gains: Awaited<ReturnType<typeof gainsFrom>>,
+) {
+  if (gains.length === 0) return;
+  await allowSelfGain(ctx, actor);
+  for (const { toolId, level } of gains) {
+    const detail = `${actor.name} opened this for themselves through ${group.name}, as the only admin: ${levelWords[level]}`;
+    await log(ctx, { kind: 'access.opened', actorId: actor._id, personId: actor._id, toolId, detail });
+  }
 }
 
 export const list = query({
@@ -186,18 +200,12 @@ export const addMember = mutation({
       .unique();
     if (existing) return;
     const gains = await gainsFrom(ctx, group, person);
-    if (actor._id === personId && gains.length > 0) await allowSelfGain(ctx, actor);
+    if (actor._id === personId) await gainForSelf(ctx, actor, group, gains);
     await ctx.db.insert('memberships', { groupId, personId });
     await log(ctx, { kind: 'group.joined', actorId: actor._id, groupId, personId, detail: `Added ${person.name}` });
     const ownerIds = [...new Set(gains.map((gain) => gain.ownerId))].filter((id) => id !== actor._id);
-    if (ownerIds.length > 0) {
-      await ctx.scheduler.runAfter(0, internal.notify.groupGrew, {
-        groupId,
-        actorId: actor._id,
-        added: person.name,
-        ownerIds,
-      });
-    }
+    await groupGrew(ctx, { group, actor, added: person.name, ownerIds });
+    await closeAnswered(ctx, await waitingOf(ctx, personId), actor._id);
   },
 });
 
@@ -235,21 +243,15 @@ export const includeGroup = mutation({
       const actorIsInside = (await peopleIn(ctx, { type: 'group', id: includedId }, await newRoster(ctx))).has(
         actor._id,
       );
-      if (actorIsInside && (await gainsFrom(ctx, group, actor)).length > 0) await allowSelfGain(ctx, actor);
+      if (actorIsInside) await gainForSelf(ctx, actor, group, await gainsFrom(ctx, group, actor));
       await ctx.db.insert('groupIncludes', { groupId, includedId });
       const grants = await grantsFor(ctx, { type: 'group', id: groupId });
       const tools = await Promise.all(grants.map((grant) => ctx.db.get('tools', grant.toolId)));
       const ownerIds = [...new Set(tools.flatMap((tool) => (tool ? [tool.ownerId] : [])))].filter(
         (id) => id !== actor._id,
       );
-      if (ownerIds.length > 0) {
-        await ctx.scheduler.runAfter(0, internal.notify.groupGrew, {
-          groupId,
-          actorId: actor._id,
-          added: `everyone in ${inner.name}`,
-          ownerIds,
-        });
-      }
+      await groupGrew(ctx, { group, actor, added: `everyone in ${inner.name}`, ownerIds });
+      for (const { toolId } of grants) await closeAnswered(ctx, await waitingOn(ctx, toolId), actor._id);
     }
     await log(ctx, {
       kind: include ? 'group.joined' : 'group.left',
@@ -264,24 +266,10 @@ export const remove = mutation({
   args: { groupId: v.id('groups') },
   handler: async (ctx, { groupId }) => {
     const { actor, group } = await requireManaged(ctx, groupId);
-    await archiveGroup(ctx, groupId);
+    for (const grant of await grantsFor(ctx, { type: 'group', id: groupId })) {
+      await ctx.db.delete('grants', grant._id);
+    }
+    await ctx.db.patch('groups', groupId, { status: 'archived' });
     await log(ctx, { kind: 'group.removed', actorId: actor._id, groupId, detail: `Removed the group ${group.name}` });
-  },
-});
-
-export async function archiveGroup(ctx: MutationCtx, groupId: Id<'groups'>) {
-  for (const grant of await grantsFor(ctx, { type: 'group', id: groupId })) await ctx.db.delete('grants', grant._id);
-  await ctx.db.patch('groups', groupId, { status: 'archived', externalId: undefined });
-}
-
-export const directoryChoices = query({
-  args: {},
-  handler: async (ctx) => {
-    await requirePerson(ctx);
-    const groups = await ctx.db
-      .query('groups')
-      .withIndex('by_status', (q) => q.eq('status', 'active').eq('source', 'directory'))
-      .take(MAX_GROUPS);
-    return groups.map((group) => ({ id: group._id, name: group.name }));
   },
 });

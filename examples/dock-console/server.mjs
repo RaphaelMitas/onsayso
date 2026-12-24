@@ -116,4 +116,4 @@ const server = createServer(async (request, response) => {
   response.end(json ? JSON.stringify(json) : (html ?? ''));
 });
 
-server.listen(Number(DOCK_PORT), 'localhost', () => console.log(`Dock console on http://localhost:${DOCK_PORT}`));
+server.listen(Number(DOCK_PORT), '127.0.0.1', () => console.log(`Dock console on http://localhost:${DOCK_PORT}`));

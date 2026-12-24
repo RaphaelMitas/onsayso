@@ -99,7 +99,7 @@ describe('running an action', () => {
     const [recorded] = await lastCalls();
     expect(recorded).toMatchObject({
       agent: 'Claude on my laptop',
-      agentVerified: true,
+      agentVerified: false,
       door: 'agent',
       status: 'done',
       inputs: '{"ride":"88213"}',
@@ -169,7 +169,7 @@ describe('running an action', () => {
 });
 
 describe('asking the person first', () => {
-  test('approved changes run once with the exact input, and the result is handed over once', async () => {
+  test('approved changes run once with the exact input, and the result can be read again', async () => {
     const { runScheduled, t, as, agentOf, waitingCheck, lastCalls } = await newCompanyWithAgents();
     const { call } = await agentOf('mira');
     const asked = await call('rider_edit_rider_email', email);
@@ -194,8 +194,9 @@ describe('asking the person first', () => {
     await expect(as('mira').mutation(api.checks.decide, decision)).rejects.toThrow('already decided');
     await runScheduled();
 
-    expect((await call('wait_for', { id: check.id })).text).toContain('is now jule@new.example');
-    expect((await call('wait_for', { id: check.id })).text).toContain('already handed over');
+    for (const again of [1, 2]) {
+      expect((await call('wait_for', { id: check.id })).text, `read ${again}`).toContain('is now jule@new.example');
+    }
     expect((await lastCalls())[0].status).toBe('done');
     const changed = await t.run(async (ctx) =>
       (await ctx.db.query('sampleRecords').take(50)).filter(({ title }) => title === 'Jule Peters'),
@@ -296,6 +297,21 @@ describe('asking the person first', () => {
     expect((await selin.call('billing_find_payment', { ride: '88213' })).text).toContain('needs an OK');
   });
 
+  test('"go ahead" for a look up ends when the owner turns it into a change', async () => {
+    const { as, agentOf, toolId, actionId } = await newCompanyWithAgents();
+    const mira = await agentOf('mira');
+    await as('mira').mutation(api.agentSettings.set, {
+      toolId: await toolId('rider'),
+      action: 'find_ride',
+      choice: 'run',
+    });
+    await as('lena').mutation(api.tools.updateAction, {
+      actionId: await actionId('rider', 'find_ride'),
+      level: 'change',
+    });
+    expect((await mira.call('rider_find_ride', { ride: '88213' })).text).toContain('needs an OK');
+  });
+
   test('a finished check forgets input and result', async () => {
     const { runScheduled, t, as, agentOf, waitingCheck } = await newCompanyWithAgents();
     const { call } = await agentOf('mira');
@@ -307,6 +323,7 @@ describe('asking the person first', () => {
     const check = await t.run(async (ctx) => await ctx.db.get('checks', id));
     expect(check).toMatchObject({ status: 'done' });
     expect(check?.input ?? check?.result).toBeUndefined();
+    expect((await call('wait_for', { id })).text).toContain('no longer kept');
   });
 });
 

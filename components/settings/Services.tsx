@@ -1,7 +1,6 @@
 'use client';
 
 import { useAction } from 'convex/react';
-import type { ReactNode } from 'react';
 import { api } from '@/convex/_generated/api';
 import { plural } from '@/convex/lib/describe';
 import { useNow } from '@/lib/useNow';
@@ -11,12 +10,12 @@ import { Button } from '../ui/Button';
 import { Problem } from '../ui/Message';
 import { useNotify } from '../ui/Notice';
 import { Row, Rows } from '../ui/Rows';
+import type { Tone } from '../ui/Status';
 import { Status } from '../ui/Status';
 import type { Settings } from './CompanyForm';
 
 export function Services({ settings }: { settings: Settings }) {
   const { connected } = settings;
-  const now = useNow();
   return (
     <Rows>
       <Service
@@ -40,20 +39,7 @@ export function Services({ settings }: { settings: Settings }) {
         missing="Only office tools can be added."
         needs={['COMPOSIO_API_KEY']}
       />
-      <Service
-        title="Company directory"
-        on={connected.directory}
-        works={
-          settings.directorySyncedAt
-            ? `People and groups were last updated ${momentWords(settings.directorySyncedAt, now)}.`
-            : 'Nothing has come from the directory yet.'
-        }
-        missing="Groups are made by hand, and people who leave have to be paused by hand."
-        needs={['WORKOS_API_KEY']}
-        aside={connected.directory && <SyncNow />}
-      >
-        <Problem>{settings.directoryError ?? null}</Problem>
-      </Service>
+      <Directory settings={settings} />
     </Rows>
   );
 }
@@ -64,11 +50,9 @@ type ServiceProps = {
   works: string;
   missing: string;
   needs: string[];
-  aside?: ReactNode;
-  children?: ReactNode;
 };
 
-function Service({ title, on, works, missing, needs, aside, children }: ServiceProps) {
+function Service({ title, on, works, missing, needs }: ServiceProps) {
   return (
     <Row
       title={title}
@@ -91,10 +75,48 @@ function Service({ title, on, works, missing, needs, aside, children }: ServiceP
           )}
         </>
       }
-      aside={aside}
-    >
-      {children}
-    </Row>
+    />
+  );
+}
+
+function Directory({ settings }: { settings: Settings }) {
+  const now = useNow();
+  const { directorySyncedAt, directoryError } = settings;
+  const updated = directorySyncedAt
+    ? `People and groups were last updated ${momentWords(directorySyncedAt, now)}.`
+    : 'Nothing has come from it yet.';
+  const states = {
+    none: {
+      tone: 'off',
+      word: 'Not connected',
+      text: 'No company directory is connected. Pause people who leave by hand, or their agent keys keep working.',
+    },
+    sample: {
+      tone: 'off',
+      word: 'Sample directory',
+      text: 'The people and groups of this demo are invented. In a real company they come from its own directory.',
+    },
+    connected: { tone: 'ok', word: 'Connected', text: updated },
+    problem: { tone: 'no', word: 'Problem', text: updated },
+  } satisfies Record<Settings['connected']['directory'], { tone: Tone; word: string; text: string }>;
+  const state = settings.connected.directory;
+  const { tone, word, text } = states[state];
+  return (
+    <Row
+      title="Company directory"
+      meta={
+        <>
+          <Status tone={tone}>{word}</Status>
+          <span aria-hidden="true"> · </span>
+          {text}
+          {state === 'problem' && <p className="font-medium text-no">{directoryError}</p>}
+          {state === 'none' && (
+            <p>To connect one, set up Directory Sync in WorkOS. It is picked up within 10 minutes.</p>
+          )}
+        </>
+      }
+      aside={state !== 'sample' && <SyncNow />}
+    />
   );
 }
 

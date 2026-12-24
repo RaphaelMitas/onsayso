@@ -2,6 +2,9 @@ import type { Infer } from 'convex/values';
 import type { actionCheck } from '../schema';
 import type { Level } from './access';
 
+export const DEMO_OFFICE = 'Demo office';
+export const DEMO_DOCK = 'dock';
+
 type DemoPerson = { key: string; name: string; team: string; isAdmin: boolean; role?: string };
 
 type DemoAction = {
@@ -156,7 +159,7 @@ export const demoTools: DemoTool[] = [
     ],
   },
   {
-    slug: 'dock',
+    slug: DEMO_DOCK,
     name: 'Dock console',
     description: 'See and restart the docks. Runs inside the office network.',
     owner: 'tomasz',

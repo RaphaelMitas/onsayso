@@ -13,14 +13,16 @@ export default function RequestsPage() {
   if (!inbox) return <PageLoading title="Requests" />;
   const overdue = inbox.others.filter((request) => request.escalated);
   const others = inbox.others.filter((request) => !request.escalated);
-  const yours = [...inbox.yours, ...overdue];
   return (
     <Page title="Requests" intro="People who want to use a tool, and why. You decide.">
       <Section title="For you">
-        {yours.length > 0 ? (
+        {inbox.yours.length + overdue.length > 0 ? (
           <Rows>
-            {yours.map((request) => (
+            {inbox.yours.map((request) => (
               <RequestRow key={request.id} request={request} />
+            ))}
+            {overdue.map((request) => (
+              <RequestRow key={request.id} request={request} showOwner />
             ))}
           </Rows>
         ) : (

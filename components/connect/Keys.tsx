@@ -2,7 +2,6 @@
 
 import { useAction, useMutation, useQuery } from 'convex/react';
 import type { FunctionReturnType } from 'convex/server';
-import type { FormEvent } from 'react';
 import { useState } from 'react';
 import { api } from '@/convex/_generated/api';
 import { useNow } from '@/lib/useNow';
@@ -13,7 +12,6 @@ import { CopyBlock } from '../ui/Copy';
 import { ConfirmDialog, Dialog } from '../ui/Dialog';
 import { TextField } from '../ui/Fields';
 import { PlusIcon } from '../ui/icons';
-import { Problem } from '../ui/Message';
 import { useNotify } from '../ui/Notice';
 import { Section } from '../ui/Page';
 import { Empty, Row, Rows } from '../ui/Rows';
@@ -66,7 +64,7 @@ export function Keys({ needed, onCreated }: { needed: boolean; onCreated: (key: 
 
 function CreateKey({ onCreated, onClose }: { onCreated: (key: string) => void; onClose: () => void }) {
   const create = useAction(api.agentKeys.create);
-  const { run, pending, problem } = useRun();
+  const { run, ...state } = useRun();
   const [name, setName] = useState('');
   const [key, setKey] = useState<string | null>(null);
 
@@ -81,34 +79,30 @@ function CreateKey({ onCreated, onClose }: { onCreated: (key: string) => void; o
       </Dialog>
     );
   }
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    void run(async () => {
+  const submit = () =>
+    run(async () => {
       const created = await create({ name });
       setKey(created.key);
       onCreated(created.key);
     });
-  };
   return (
-    <Dialog title="Create a personal key" onClose={onClose}>
-      <form onSubmit={submit} className="grid gap-4">
-        <TextField
-          label="Which agent is it for?"
-          hint="This name shows up in your activity, for example Claude or Cursor."
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-          maxLength={40}
-          required
-        />
-        <Problem>{problem}</Problem>
-        <div className="flex flex-wrap gap-2">
-          <Button type="submit" look="primary" pending={pending} disabled={!name.trim()}>
-            Create key
-          </Button>
-          <Button onClick={onClose}>Cancel</Button>
-        </div>
-      </form>
-    </Dialog>
+    <ConfirmDialog
+      title="Create a personal key"
+      confirm="Create key"
+      disabled={!name.trim()}
+      onConfirm={() => void submit()}
+      onClose={onClose}
+      {...state}
+    >
+      <TextField
+        label="Which agent is it for?"
+        hint="This name shows up in your activity, for example Claude or Cursor."
+        value={name}
+        onChange={(event) => setName(event.target.value)}
+        maxLength={40}
+        required
+      />
+    </ConfirmDialog>
   );
 }
 

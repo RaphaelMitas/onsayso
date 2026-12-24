@@ -1,6 +1,6 @@
 import { expect, test } from './demo';
 
-const everyone = ['/', '/tools/tickets', '/groups', '/activity', '/connect', '/tools/new', '/what-we-store'];
+const everyone = ['/', '/tools/tickets', '/groups', '/activity', '/connect', '/watch', '/tools/new', '/what-we-store'];
 const owner = ['/requests', '/tools/billing', '/usage'];
 const admin = ['/access', '/usage', '/settings', '/welcome', '/requests'];
 

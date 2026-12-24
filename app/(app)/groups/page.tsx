@@ -3,15 +3,13 @@
 import { useMutation, useQuery } from 'convex/react';
 import type { FunctionReturnType } from 'convex/server';
 import { useRouter } from 'next/navigation';
-import type { FormEvent } from 'react';
 import { useState } from 'react';
 import { useViewer } from '@/components/shell/viewer';
 import { Button } from '@/components/ui/Button';
-import { Dialog } from '@/components/ui/Dialog';
+import { ConfirmDialog } from '@/components/ui/Dialog';
 import { TextField } from '@/components/ui/Fields';
 import { NextIcon, PlusIcon } from '@/components/ui/icons';
 import { GroupMark } from '@/components/ui/marks';
-import { Problem } from '@/components/ui/Message';
 import { Page, PageLoading, Section } from '@/components/ui/Page';
 import { Empty, Row, Rows, Tag } from '@/components/ui/Rows';
 import { api } from '@/convex/_generated/api';
@@ -79,35 +77,29 @@ function GroupRows({ groups }: { groups: Group[] }) {
 
 function NewGroup({ onClose }: { onClose: () => void }) {
   const create = useMutation(api.groups.create);
-  const { run, pending, problem } = useRun();
+  const { run, ...state } = useRun();
   const router = useRouter();
   const [name, setName] = useState('');
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    void run(async () => router.push(`/groups/${await create({ name })}`));
-  };
   return (
-    <Dialog title="New group" onClose={onClose}>
-      <form onSubmit={submit} className="grid gap-4">
-        <TextField
-          label="Name"
-          hint="Something everyone recognises, for example Refund crew."
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-          maxLength={60}
-          required
-        />
-        <p className="text-soft">
-          You run it and can add people right away. The group opens nothing until the owner of a tool agrees.
-        </p>
-        <Problem>{problem}</Problem>
-        <div className="flex flex-wrap gap-2">
-          <Button type="submit" look="primary" pending={pending} disabled={!name.trim()}>
-            Create group
-          </Button>
-          <Button onClick={onClose}>Cancel</Button>
-        </div>
-      </form>
-    </Dialog>
+    <ConfirmDialog
+      title="New group"
+      confirm="Create group"
+      disabled={!name.trim()}
+      onConfirm={() => void run(async () => router.push(`/groups/${await create({ name })}`))}
+      onClose={onClose}
+      {...state}
+    >
+      <TextField
+        label="Name"
+        hint="Something everyone recognises, for example Refund crew."
+        value={name}
+        onChange={(event) => setName(event.target.value)}
+        maxLength={60}
+        required
+      />
+      <p className="text-soft">
+        You run it and can add people right away. The group opens nothing until the owner of a tool agrees.
+      </p>
+    </ConfirmDialog>
   );
 }

@@ -1,5 +1,6 @@
 import type { Infer } from 'convex/values';
 import type { subject } from '@/convex/schema';
+import { ConnectIcon } from './icons';
 
 const tiles = ['bg-tile-0', 'bg-tile-1', 'bg-tile-2', 'bg-tile-3', 'bg-tile-4', 'bg-tile-5'];
 
@@ -34,6 +35,14 @@ export function PersonMark({ name, size = 'normal' }: { name: string; size?: Siz
       className={`grid flex-none place-items-center rounded-full border border-edge bg-fill font-semibold ${sizes[size]} ${initials[size]}`}
     >
       {`${words[0].charAt(0)}${last}`.toUpperCase()}
+    </span>
+  );
+}
+
+export function AgentMark() {
+  return (
+    <span aria-hidden="true" className="grid size-8.5 flex-none place-items-center rounded-full bg-ink text-onink">
+      <ConnectIcon />
     </span>
   );
 }

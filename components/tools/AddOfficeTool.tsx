@@ -3,7 +3,7 @@
 import { useAction, useMutation, useQuery } from 'convex/react';
 import type { FunctionReturnType } from 'convex/server';
 import { useRouter } from 'next/navigation';
-import type { FormEvent } from 'react';
+import type { ReactNode } from 'react';
 import { useState } from 'react';
 import { api } from '@/convex/_generated/api';
 import { plural } from '@/convex/lib/describe';
@@ -17,7 +17,6 @@ import { ConfirmDialog, Dialog } from '../ui/Dialog';
 import { TextField } from '../ui/Fields';
 import { PlusIcon } from '../ui/icons';
 import { ToolMark } from '../ui/marks';
-import { Problem } from '../ui/Message';
 import { useNotify } from '../ui/Notice';
 import { RowsLoading, Section } from '../ui/Page';
 import type { PickedPerson } from '../ui/PersonPicker';
@@ -32,7 +31,7 @@ const ONLINE_MS = 90_000;
 
 export function AddOfficeTool() {
   const { me } = useViewer();
-  return me.isAdmin ? <Connectors /> : <AskAnAdmin />;
+  return me.isAdmin ? <Connectors /> : <AddedByAdmins />;
 }
 
 function HowItWorks() {
@@ -44,18 +43,22 @@ function HowItWorks() {
   );
 }
 
-function AskAnAdmin() {
+export function AskAnAdmin({ children }: { children: ReactNode }) {
   const admins = useQuery(api.admins.names);
+  if (!admins) return null;
+  return (
+    <p className="max-w-prose">
+      Ask <span className="font-medium">{joinWords(admins)}</span>. {children}
+    </p>
+  );
+}
+
+function AddedByAdmins() {
   return (
     <Section title="Office tools are added by an admin">
       <div className="grid gap-3 border-y border-line py-4">
         <HowItWorks />
-        {admins && (
-          <p className="max-w-prose">
-            Ask <span className="font-medium">{joinWords(admins)}</span>. Say which tool it is, where it runs and who
-            should decide who gets it.
-          </p>
-        )}
+        <AskAnAdmin>Say which tool it is, where it runs and who should decide who gets it.</AskAnAdmin>
       </div>
     </Section>
   );
@@ -189,11 +192,12 @@ function AddOffer({ connector, offer, onClose }: AddOfferProps) {
   const addTool = useMutation(api.connectors.addTool);
   const { run, ...state } = useRun();
   const router = useRouter();
+  const { me } = useViewer();
   const [owner, setOwner] = useState<PickedPerson | null>(null);
   if (!owner) {
     return (
       <Dialog title={`Who should run ${offer.name}?`} onClose={onClose}>
-        <p className="text-soft">This person decides who gets the tool, and gets it too.</p>
+        <p className="text-soft">This person decides who gets the tool.</p>
         <PersonPicker label="Find a person" onPick={setOwner} />
       </Dialog>
     );
@@ -212,7 +216,11 @@ function AddOffer({ connector, offer, onClose }: AddOfferProps) {
       onClose={onClose}
       {...state}
     >
-      <p>{owner.name} runs it. Nobody else can use it until it is opened for them.</p>
+      <p>
+        {owner.id === me.id
+          ? 'You decide who gets it. If there are other admins, one of them has to open it for you.'
+          : `${owner.name} runs it and can use it right away. Nobody else can until it is opened for them.`}
+      </p>
     </ConfirmDialog>
   );
 }
@@ -220,7 +228,7 @@ function AddOffer({ connector, offer, onClose }: AddOfferProps) {
 function CreateConnector({ onClose }: { onClose: () => void }) {
   const create = useAction(api.connectors.create);
   const connectors = useQuery(api.connectors.list);
-  const { run, pending, problem } = useRun();
+  const { run, ...state } = useRun();
   const [name, setName] = useState('');
   const [created, setCreated] = useState<FunctionReturnType<typeof api.connectors.create> | null>(null);
 
@@ -247,29 +255,23 @@ function CreateConnector({ onClose }: { onClose: () => void }) {
       </Dialog>
     );
   }
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    void run(async () => setCreated(await create({ name })));
-  };
   return (
-    <Dialog title="New connector" onClose={onClose}>
-      <form onSubmit={submit} className="grid gap-4">
-        <TextField
-          label="Where does it run?"
-          hint="For example Berlin office."
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-          maxLength={60}
-          required
-        />
-        <Problem>{problem}</Problem>
-        <div className="flex flex-wrap gap-2">
-          <Button type="submit" look="primary" pending={pending} disabled={!name.trim()}>
-            Create connector
-          </Button>
-          <Button onClick={onClose}>Cancel</Button>
-        </div>
-      </form>
-    </Dialog>
+    <ConfirmDialog
+      title="New connector"
+      confirm="Create connector"
+      disabled={!name.trim()}
+      onConfirm={() => void run(async () => setCreated(await create({ name })))}
+      onClose={onClose}
+      {...state}
+    >
+      <TextField
+        label="Where does it run?"
+        hint="For example Berlin office."
+        value={name}
+        onChange={(event) => setName(event.target.value)}
+        maxLength={60}
+        required
+      />
+    </ConfirmDialog>
   );
 }

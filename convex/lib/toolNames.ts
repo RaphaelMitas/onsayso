@@ -1,43 +1,48 @@
-import type { Doc, Id } from '../_generated/dataModel';
+import type { Doc } from '../_generated/dataModel';
 import type { QueryCtx } from '../_generated/server';
 import { actionsOf, visibleTools } from '../tools';
-import { accessOf, covers, levelIn } from './access';
+import { accessOf, levelIn, ruleFor } from './access';
 
 const MAX_PAUSED = 500;
+const MAX_CHOICES = 1000;
 export const BUILT_IN = ['find_tools', 'request_access', 'wait_for', 'run_action'];
 
 export function agentName(tool: Doc<'tools'>, action: Doc<'actions'>) {
   return `${tool.slug}_${action.name}`;
 }
 
-export type Named = { tool: Doc<'tools'>; action: Doc<'actions'>; name: string; open: boolean };
-
-export async function namedActions(ctx: QueryCtx, personId: Id<'people'>, tools: Doc<'tools'>[]): Promise<Named[]> {
-  const person = await ctx.db.get('people', personId);
-  if (!person) return [];
+export async function toolsForAgent(ctx: QueryCtx, person: Doc<'people'>, tools: Doc<'tools'>[]) {
   const access = await accessOf(ctx, person);
-  const named = await Promise.all(
+  const settings = await ctx.db
+    .query('agentSettings')
+    .withIndex('by_person', (q) => q.eq('personId', person._id))
+    .take(MAX_CHOICES);
+  const choices = new Map(settings.map(({ toolId, key, choice }) => [`${toolId} ${key}`, choice]));
+  return await Promise.all(
     tools.map(async (tool) => {
       const held = levelIn(access.get(tool._id));
-      return (await actionsOf(ctx, tool._id)).map((action) => ({
-        tool,
-        action,
-        name: agentName(tool, action),
-        open: tool.status === 'active' && action.enabled && covers(held, action.level),
-      }));
+      const actions = (await actionsOf(ctx, tool._id)).map((action) => {
+        const rule = ruleFor({ tool, action, held, choice: choices.get(`${tool._id} ${action.name}`) });
+        return { tool, action, name: agentName(tool, action), usable: rule === 'run' || rule === 'ask' };
+      });
+      return { tool, held, actions: actions.filter(({ name }) => !BUILT_IN.includes(name)) };
     }),
   );
-  return named
-    .flat()
-    .filter(({ name }) => !BUILT_IN.includes(name))
-    .sort((a, b) => Number(b.open) - Number(a.open));
 }
 
-export async function findAction(ctx: QueryCtx, personId: Id<'people'>, name: string) {
+export async function usableActions(ctx: QueryCtx, person: Doc<'people'>) {
+  const actions = (await toolsForAgent(ctx, person, await visibleTools(ctx))).flatMap((each) => each.actions);
+  const seen = new Set<string>();
+  return actions.filter(({ name, usable }) => usable && !seen.has(name) && seen.add(name));
+}
+
+export async function findAction(ctx: QueryCtx, person: Doc<'people'>, name: string) {
   const paused = await ctx.db
     .query('tools')
     .withIndex('by_status', (q) => q.eq('status', 'paused'))
     .take(MAX_PAUSED);
   const tools = [...(await visibleTools(ctx)), ...paused].filter((tool) => name.startsWith(`${tool.slug}_`));
-  return (await namedActions(ctx, personId, tools)).find((candidate) => candidate.name === name);
+  const found = (await toolsForAgent(ctx, person, tools)).flatMap((each) => each.actions);
+  const called = found.filter((each) => each.name === name);
+  return called.find(({ usable }) => usable) ?? called.at(0);
 }

@@ -39,8 +39,8 @@ export function CompanyForm({ settings, submitLabel, onSaved }: CompanyFormProps
         required
       />
       <TextField
-        label="Who can sign in?"
-        hint="Everyone with an email address at these domains, for example company.com. Separate several with a comma."
+        label="Email domains"
+        hint="Everyone at these domains can sign in. To let in only some people, leave this empty and invite them one by one under Access. Separate several with a comma."
         value={domains}
         onChange={(event) => setDomains(event.target.value)}
         placeholder="company.com"

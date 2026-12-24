@@ -1,12 +1,13 @@
 'use client';
 
-import { useMutation, useQueries } from 'convex/react';
+import { useMutation, useQueries, useQuery } from 'convex/react';
 import type { FunctionReturnType } from 'convex/server';
 import { useMemo, useState } from 'react';
 import { api } from '@/convex/_generated/api';
-import type { Id } from '@/convex/_generated/dataModel';
+import type { Doc, Id } from '@/convex/_generated/dataModel';
 import type { Level, Subject } from '@/convex/lib/access';
 import { levelWords, peopleWords, plural } from '@/convex/lib/describe';
+import { ownSignIn, doorWords } from '@/lib/doors';
 import { useRun } from '@/lib/useRun';
 import { firstName, levelLabel } from '@/lib/words';
 import { ConfirmDialog } from '../ui/Dialog';
@@ -25,17 +26,25 @@ type Counts = FunctionReturnType<typeof api.grants.preview>;
 const isCounts = (value: Counts | Error | undefined): value is Counts =>
   value !== undefined && !(value instanceof Error);
 
-function impact({ tool, subject, subjectName, level }: AccessChange, { size, gain, lose, keep }: Counts) {
+function impact(
+  { tool, subject, subjectName, level }: AccessChange,
+  { size, gain, lose, keep }: Counts,
+  browser: Doc<'tools'>['browser'],
+) {
   const isPerson = subject.type === 'person';
-  const who = isPerson ? firstName(subjectName) : peopleWords(size);
+  const who = isPerson ? firstName(subjectName) : subject.type === 'everyone' ? 'everyone' : peopleWords(size);
+  const through = doorWords(browser);
+  const outside = browser === 'own' && gain + lose > 0 ? [ownSignIn(tool.name)] : [];
   const verb = (count: number, one: string, many: string) => (count === 1 ? one : many);
   const lines: string[] = [];
   if (level === null) {
     if (isPerson) {
       lines.push(
         lose > 0
-          ? `${who} loses this access, in the browser and through agents.`
-          : `${who} keeps ${tool.name} through a group.`,
+          ? `${who} loses this access ${through}.`
+          : keep > 0
+            ? `${who} keeps ${tool.name} through a group.`
+            : `Nothing changes for ${who}.`,
       );
     } else {
       if (lose > 0) lines.push(`${peopleWords(lose)} ${verb(lose, 'loses', 'lose')} this access.`);
@@ -45,7 +54,7 @@ function impact({ tool, subject, subjectName, level }: AccessChange, { size, gai
     return {
       title: `Close ${tool.name} for ${who}?`,
       button: isPerson ? `Close for ${who}` : lose > 0 ? `Close for ${peopleWords(lose)}` : 'Close it',
-      lines,
+      lines: [...lines, ...outside],
     };
   }
   if (isPerson) {
@@ -53,20 +62,30 @@ function impact({ tool, subject, subjectName, level }: AccessChange, { size, gai
       lose > 0
         ? `${who} can only ${levelWords[level]} from now on.`
         : gain > 0
-          ? `${who} can ${levelWords[level]}, in the browser and through agents, until you close it.`
-          : `${who} can already ${levelWords[level]} through a group.`,
+          ? `${who} can ${levelWords[level]} ${through} until you close it.`
+          : keep > 0
+            ? `${who} can already ${levelWords[level]} through a group.`
+            : `Nothing changes for ${who}.`,
     );
   } else {
-    if (gain > 0) lines.push(`${peopleWords(gain)} can newly ${levelWords[level]}, in the browser and through agents.`);
+    if (gain > 0) lines.push(`${peopleWords(gain)} can newly ${levelWords[level]} ${through}.`);
     if (lose > 0) lines.push(`${peopleWords(lose)} can only ${levelWords[level]} from now on.`);
     if (keep > 0) lines.push(`Nothing changes for ${peopleWords(keep)}.`);
     if (subject.type === 'group') lines.push(`Anyone who joins ${subjectName} later gets it too.`);
     if (subject.type === 'everyone') lines.push('Anyone who joins the company later gets it too.');
   }
+  if (lose > 0) {
+    return {
+      title: `Limit ${tool.name} to looking up for ${isPerson ? who : peopleWords(lose)}?`,
+      button: 'Limit to looking up',
+      lines: [...lines, ...outside],
+    };
+  }
+  if (gain === 0) return { title: `Change ${tool.name} for ${who}?`, button: 'Save', lines };
   return {
     title: `Open ${tool.name} for ${who}?`,
-    button: lose > 0 ? 'Limit to looking up' : `Open for ${isPerson ? who : peopleWords(gain || size)}`,
-    lines,
+    button: `Open for ${isPerson ? who : peopleWords(gain)}`,
+    lines: [...lines, ...outside],
   };
 }
 
@@ -88,10 +107,12 @@ export function ReviewChanges({ changes, onSaved, onClose }: ReviewProps) {
     [changes],
   );
   const live = useQueries(queries);
+  const tools = useQuery(api.tools.home);
   const previews = frozen ?? live;
   const rows = changes.flatMap((change) => {
     const counts = previews[change.tool.id];
-    return isCounts(counts) ? [{ change, ...impact(change, counts) }] : [];
+    const tool = tools?.find(({ id }) => id === change.tool.id);
+    return tool && isCounts(counts) ? [{ change, ...impact(change, counts, tool.browser) }] : [];
   });
   const isReady = rows.length === changes.length;
   const only = changes.length === 1 ? rows[0] : undefined;

@@ -147,7 +147,7 @@ function AppForm({ app, actions, onBack }: { app: App; actions: AppAction[]; onB
 
       <Section
         title="What may agents do?"
-        note="Pick only what people need. You can add or change this later."
+        note="Pick what people need now. You can change or turn these off later, but not add more."
         aside={<span className="text-soft">{plural(count, 'action', 'actions')} picked</span>}
       >
         <div className="grid gap-3">

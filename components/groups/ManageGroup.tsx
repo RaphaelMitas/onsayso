@@ -2,7 +2,6 @@
 
 import { useMutation } from 'convex/react';
 import { useRouter } from 'next/navigation';
-import type { FormEvent } from 'react';
 import { useState } from 'react';
 import { api } from '@/convex/_generated/api';
 import { peopleWords } from '@/convex/lib/describe';
@@ -52,36 +51,26 @@ export function ManageGroup({ group }: { group: GroupDetails }) {
 
 function Rename({ group, onClose }: ManageProps) {
   const update = useMutation(api.groups.update);
-  const { run, pending, problem } = useRun();
+  const { run, ...state } = useRun();
   const notify = useNotify();
   const [name, setName] = useState(group.name);
-  const save = (event: FormEvent) => {
-    event.preventDefault();
-    void run(async () => {
+  const save = () =>
+    run(async () => {
       await update({ groupId: group.id, name });
       notify('Renamed');
       onClose();
     });
-  };
   return (
-    <Dialog title={`Rename ${group.name}`} onClose={onClose}>
-      <form onSubmit={save} className="grid gap-4">
-        <TextField
-          label="Name"
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-          maxLength={60}
-          required
-        />
-        <Problem>{problem}</Problem>
-        <div className="flex flex-wrap gap-2">
-          <Button type="submit" look="primary" pending={pending} disabled={!name.trim() || name === group.name}>
-            Rename
-          </Button>
-          <Button onClick={onClose}>Cancel</Button>
-        </div>
-      </form>
-    </Dialog>
+    <ConfirmDialog
+      title={`Rename ${group.name}`}
+      confirm="Rename"
+      disabled={!name.trim() || name === group.name}
+      onConfirm={() => void save()}
+      onClose={onClose}
+      {...state}
+    >
+      <TextField label="Name" value={name} onChange={(event) => setName(event.target.value)} maxLength={60} required />
+    </ConfirmDialog>
   );
 }
 

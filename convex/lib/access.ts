@@ -1,9 +1,7 @@
 import type { Infer } from 'convex/values';
 import type { Doc, Id } from '../_generated/dataModel';
-import type { MutationCtx, QueryCtx } from '../_generated/server';
-import type { level, subject } from '../schema';
-import { refuse } from './refuse';
-import { isOnlyAdmin } from './viewer';
+import type { QueryCtx } from '../_generated/server';
+import type { actionCheck, agentChoice, level, subject } from '../schema';
 
 export type Level = Infer<typeof level>;
 export type Subject = Infer<typeof subject>;
@@ -31,6 +29,25 @@ export function covers(held: Level | null, needed: Level) {
 export function highest(levels: Level[]): Level | null {
   if (levels.includes('change')) return 'change';
   return levels.length > 0 ? 'look' : null;
+}
+
+export function modeOf(check: Infer<typeof actionCheck>, choice: Infer<typeof agentChoice> | undefined) {
+  if (choice === 'never') return 'never';
+  if (check === 'always') return 'ask';
+  return choice ?? check;
+}
+
+export function ruleFor(args: {
+  tool: Doc<'tools'>;
+  action: Doc<'actions'>;
+  held: Level | null;
+  choice: Infer<typeof agentChoice> | undefined;
+}) {
+  const { tool, action, held, choice } = args;
+  if (tool.status !== 'active') return 'unavailable';
+  if (!action.enabled) return 'disabled';
+  if (!covers(held, action.level)) return 'locked';
+  return modeOf(action.check, choice);
 }
 
 export function sameSubject(a: Subject, b: Subject) {
@@ -169,39 +186,4 @@ export async function levelsWith(ctx: QueryCtx, grants: GrantLike[], roster: Ros
     }
   }
   return levels;
-}
-
-export async function setGrant(
-  ctx: MutationCtx,
-  {
-    actor,
-    toolId,
-    who,
-    level: wanted,
-  }: { actor: Doc<'people'>; toolId: Id<'tools'>; who: Subject; level: Level | null },
-) {
-  const existing = await ctx.db
-    .query('grants')
-    .withIndex('by_tool', (q) => q.eq('toolId', toolId).eq('subject', who))
-    .unique();
-  if (wanted === null) {
-    if (existing) await ctx.db.delete('grants', existing._id);
-    return;
-  }
-  if (existing?.level === wanted) return;
-  const before = levelIn((await accessOf(ctx, actor)).get(toolId));
-  const change = { level: wanted, openedBy: actor._id, selfApproved: undefined };
-  const grantId = existing?._id ?? (await ctx.db.insert('grants', { toolId, subject: who, ...change }));
-  if (existing) await ctx.db.patch('grants', existing._id, change);
-  const after = levelIn((await accessOf(ctx, actor)).get(toolId));
-  if (after !== null && !covers(before, after)) {
-    await allowSelfGain(ctx, actor);
-    await ctx.db.patch('grants', grantId, { selfApproved: true });
-  }
-}
-
-export async function allowSelfGain(ctx: QueryCtx, actor: Doc<'people'>) {
-  if (!(await isOnlyAdmin(ctx, actor))) {
-    refuse("You can't open a tool for yourself. Ask the owner or another admin.");
-  }
 }

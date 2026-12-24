@@ -78,6 +78,14 @@ describe('nobody opens a tool for themselves', () => {
     ).rejects.toThrow("can't open a tool for yourself");
   });
 
+  test('admins still see paused tools, so they can turn them on', async () => {
+    const { as, toolId } = await newCompany();
+    await as('priya').mutation(api.tools.update, { toolId: await toolId('tickets'), status: 'paused' });
+    const seen = async (key: string) => (await as(key).query(api.tools.home, {})).map((tool) => tool.slug);
+    expect(await seen('jonas')).toContain('tickets');
+    expect(await seen('mira')).not.toContain('tickets');
+  });
+
   test('one of two admins needs the other one, a single admin does not', async () => {
     const { as, personId, toolId, levelOf } = await newCompany();
     const grant = {
@@ -90,6 +98,62 @@ describe('nobody opens a tool for themselves', () => {
     await as('jonas').mutation(api.people.update, { personId: await personId('priya'), isAdmin: false });
     await as('jonas').mutation(api.grants.set, grant);
     expect(await levelOf('jonas', 'billing')).toBe('look');
+  });
+
+  test('what the only admin opens for themselves is marked and written down', async () => {
+    const { as, personId, toolId } = await newCompany();
+    const billing = await toolId('billing');
+    const open = (id: Awaited<ReturnType<typeof personId>>) =>
+      as('jonas').mutation(api.grants.set, { toolId: billing, subject: { type: 'person', id }, level: 'look' });
+    await open(await personId('noor'));
+    await open(await personId('jonas'));
+    const { rows } = await as('selin').query(api.tools.whoCanUse, { toolId: billing });
+    expect(rows.filter((row) => row.selfApproved).map((row) => row.name)).toEqual(['Jonas Weil']);
+    const history = await as('selin').query(api.tools.history, { toolId: billing });
+    expect(history.map(({ detail }) => detail)).toContain(
+      'Jonas Weil opened this for themselves, as the only admin: look things up',
+    );
+  });
+
+  test('what the only admin gains by joining a group is written down at the tool', async () => {
+    const { as, personId, groupId, toolId } = await newCompany();
+    await as('jonas').mutation(api.groups.addMember, {
+      groupId: await groupId('Refund crew'),
+      personId: await personId('jonas'),
+    });
+    const history = await as('tomasz').query(api.tools.history, { toolId: await toolId('dock') });
+    expect(history.map(({ detail }) => detail)).toContain(
+      'Jonas Weil opened this for themselves through Refund crew, as the only admin: look things up',
+    );
+  });
+
+  test('calling a change a look up needs change access', async () => {
+    const { as, personId, toolId, groupId } = await newCompany();
+    const billing = await toolId('billing');
+    const refund = (await as('selin').query(api.tools.get, { slug: 'billing' }))?.actions.find(
+      (action) => action.level === 'change',
+    );
+    if (!refund) throw new Error('No refund action');
+    const lower = { actionId: refund.id, level: 'look' as const };
+    const finance = { type: 'group' as const, id: await groupId('Finance') };
+    await as('selin').mutation(api.grants.set, { toolId: billing, subject: finance, level: 'look' });
+    await expect(as('selin').mutation(api.tools.updateAction, lower)).rejects.toThrow("can't open a tool for yourself");
+    await as('jonas').mutation(api.grants.set, {
+      toolId: billing,
+      subject: { type: 'person', id: await personId('selin') },
+      level: 'change',
+    });
+    await as('selin').mutation(api.tools.updateAction, lower);
+    const [latest] = await as('selin').query(api.tools.history, { toolId: billing });
+    expect(latest.detail).toBe('Moved "Issue refunds" from "look up and change things" to "look things up"');
+  });
+
+  test('pausing a tool is no way around it', async () => {
+    const { as, personId, toolId, groupId } = await newCompany();
+    await as('jonas').mutation(api.people.update, { personId: await personId('priya'), isAdmin: true });
+    await as('jonas').mutation(api.tools.update, { toolId: await toolId('dock'), status: 'paused' });
+    const join = { groupId: await groupId('Refund crew'), personId: await personId('jonas') };
+    await expect(as('jonas').mutation(api.groups.addMember, join)).rejects.toThrow("can't open a tool for yourself");
   });
 
   test('lowering your own access is always allowed', async () => {
@@ -109,7 +173,7 @@ describe('nobody opens a tool for themselves', () => {
     await expect(as('mira').mutation(api.grants.set, open)).rejects.toThrow('Only the owner');
     await expect(as('tomasz').mutation(api.grants.set, open)).rejects.toThrow('Only the owner');
     await expect(as('mira').query(api.tools.whoCanUse, { toolId: billing })).rejects.toThrow('Only the owner');
-    await expect(as('selin').query(api.access.find, { text: '' })).rejects.toThrow('Only admins');
+    await expect(as('selin').query(api.people.list, {})).rejects.toThrow('Only admins');
   });
 
   test('the last admin stays an admin', async () => {
@@ -131,7 +195,7 @@ describe('sensitive tools', () => {
         subject: { type: 'group', id: await groupId('Support') },
         level: 'look',
       }),
-    ).rejects.toThrow('one person at a time');
+    ).rejects.toThrow('Add each person by name');
     await as('tomasz').mutation(api.grants.set, {
       toolId: stock,
       subject: { type: 'person', id: await personId('mira') },

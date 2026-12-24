@@ -50,6 +50,7 @@ export const AccessIcon = icon(
   </>,
 );
 export const UsageIcon = icon(<path d="M4 16.5V11M10 16.5v-13M16 16.5V8" />);
+export const WatchIcon = icon(<path d="M3.5 4.5h13v9h-7l-4 3v-3h-2zM7 8h6M7 10.5h3.5" />);
 export const SettingsIcon = icon(
   <>
     <path d="M3 6h7M14 6h3M3 14h3M10 14h7" />

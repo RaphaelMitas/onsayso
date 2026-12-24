@@ -2,10 +2,15 @@ import { v } from 'convex/values';
 import { mutation, query } from './_generated/server';
 import type { QueryCtx } from './_generated/server';
 import type { Doc, Id } from './_generated/dataModel';
-import { accessOf, grantsOn, levelIn, levelsWith, newRoster } from './lib/access';
+import { accessOf, covers, grantsOn, levelIn, levelsWith, newRoster } from './lib/access';
+import { cloudAccountOf } from './lib/cloudAccount';
+import { levelWords } from './lib/describe';
+import { allowSelfGain, closeAnswered, waitingOn } from './lib/openAccess';
 import { nameOf, reason, subjectCard } from './lib/present';
+import { askAgainAsChange } from './lib/becomeChange';
 import { refuse } from './lib/refuse';
-import { log, requireAdmin, requirePerson, requireToolRunner, runsTool } from './lib/viewer';
+import { log, needsAdmin, requireAdmin, requirePerson, requireToolRunner, runsTool } from './lib/viewer';
+import { selfGain } from './notify';
 import { actionCheck, level } from './schema';
 
 const MAX_TOOLS = 500;
@@ -25,7 +30,14 @@ export async function actionsOf(ctx: QueryCtx, toolId: Id<'tools'>) {
     .take(MAX_ACTIONS);
 }
 
-async function latestRequest(ctx: QueryCtx, personId: Id<'people'>, toolId: Id<'tools'>) {
+export async function toolCalled(ctx: QueryCtx, slug: string) {
+  return await ctx.db
+    .query('tools')
+    .withIndex('by_slug', (q) => q.eq('slug', slug))
+    .unique();
+}
+
+export async function latestRequest(ctx: QueryCtx, personId: Id<'people'>, toolId: Id<'tools'>) {
   return await ctx.db
     .query('requests')
     .withIndex('by_person', (q) => q.eq('personId', personId).eq('toolId', toolId))
@@ -41,7 +53,7 @@ async function requestCard(ctx: QueryCtx, tool: Doc<'tools'>, personId: Id<'peop
     status: request.status,
     level: request.level,
     note: request.note ?? null,
-    escalated: request.escalated,
+    escalated: await needsAdmin(ctx, request, tool),
     decidedBy: await nameOf(ctx, request.decidedBy),
     askedAt: request._creationTime,
   };
@@ -64,18 +76,10 @@ export const home = query({
   handler: async (ctx) => {
     const person = await requirePerson(ctx);
     const access = await accessOf(ctx, person);
-    const owned = await ctx.db
-      .query('tools')
-      .withIndex('by_owner', (q) => q.eq('ownerId', person._id))
-      .take(MAX_TOOLS);
-    const drafts = person.isAdmin
-      ? await ctx.db
-          .query('tools')
-          .withIndex('by_status', (q) => q.eq('status', 'draft'))
-          .take(MAX_TOOLS)
-      : [];
-    const tools = new Map([...(await visibleTools(ctx)), ...owned, ...drafts].map((tool) => [tool._id, tool]));
-    const cards = [...tools.values()].map(async (tool) => {
+    const tools = (await ctx.db.query('tools').take(MAX_TOOLS)).filter(
+      (tool) => tool.status === 'active' || runsTool(person, tool),
+    );
+    const cards = tools.map(async (tool) => {
       const paths = access.get(tool._id) ?? [];
       const held = tool.status === 'active' ? levelIn(paths) : null;
       return {
@@ -95,10 +99,7 @@ export const get = query({
   args: { slug: v.string() },
   handler: async (ctx, { slug }) => {
     const person = await requirePerson(ctx);
-    const tool = await ctx.db
-      .query('tools')
-      .withIndex('by_slug', (q) => q.eq('slug', slug))
-      .unique();
+    const tool = await toolCalled(ctx, slug);
     if (!tool || (tool.status !== 'active' && !runsTool(person, tool))) return null;
     const paths = (await accessOf(ctx, person)).get(tool._id) ?? [];
     const held = tool.status === 'active' ? levelIn(paths) : null;
@@ -106,12 +107,7 @@ export const get = query({
       .query('agentSettings')
       .withIndex('by_person', (q) => q.eq('personId', person._id).eq('toolId', tool._id))
       .take(MAX_ACTIONS);
-    const account = await ctx.db
-      .query('accounts')
-      .withIndex('by_tool', (q) =>
-        q.eq('toolId', tool._id).eq('personId', tool.account === 'shared' ? undefined : person._id),
-      )
-      .first();
+    const account = tool.account && (await cloudAccountOf(ctx, tool, person._id)).account;
     const actions = await actionsOf(ctx, tool._id);
     return {
       ...toolCard(tool),
@@ -153,6 +149,7 @@ export const whoCanUse = query({
         level: grant.level,
         openedBy: await nameOf(ctx, grant.openedBy),
         openedAt: grant._creationTime,
+        selfApproved: grant.selfApproved === true,
         ...(await subjectCard(ctx, grant.subject, roster)),
       })),
     );
@@ -207,6 +204,7 @@ export const update = mutation({
       }
     }
     await ctx.db.patch('tools', toolId, change);
+    if (change.status === 'active') await closeAnswered(ctx, await waitingOn(ctx, toolId), person._id);
     const detail = change.status
       ? change.status === 'paused'
         ? 'Paused'
@@ -228,12 +226,18 @@ export const updateAction = mutation({
     const action = (await ctx.db.get('actions', actionId)) ?? refuse('This action no longer exists.');
     const { person } = await requireToolRunner(ctx, action.toolId);
     if (change.title !== undefined && !change.title.trim()) refuse('Enter a name.');
+    const { toolId } = action;
     await ctx.db.patch('actions', actionId, change);
-    await log(ctx, {
-      kind: 'tool.changed',
-      actorId: person._id,
-      toolId: action.toolId,
-      detail: `Changed "${action.title}"`,
-    });
+    if (change.level === undefined || change.level === action.level) {
+      await log(ctx, { kind: 'tool.changed', actorId: person._id, toolId, detail: `Changed "${action.title}"` });
+      return;
+    }
+    const detail = `Moved "${action.title}" from "${levelWords[action.level]}" to "${levelWords[change.level]}"`;
+    await log(ctx, { kind: 'tool.changed', actorId: person._id, toolId, detail });
+    if (change.level === 'change' && change.check === undefined) await askAgainAsChange(ctx, action);
+    if (change.level === 'look' && !covers(levelIn((await accessOf(ctx, person)).get(toolId)), 'change')) {
+      await allowSelfGain(ctx, person);
+      await selfGain(ctx, { actor: person, toolId, detail: `${person.name}: ${detail}` });
+    }
   },
 });

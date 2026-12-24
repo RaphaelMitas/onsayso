@@ -3,8 +3,9 @@ import { mutation, query } from './_generated/server';
 import type { QueryCtx } from './_generated/server';
 import type { Doc } from './_generated/dataModel';
 import type { Level, Subject } from './lib/access';
-import { covers, grantsOn, levelsWith, newRoster, peopleIn, sameSubject, setGrant } from './lib/access';
+import { covers, grantsOn, levelsWith, newRoster, peopleIn, sameSubject } from './lib/access';
 import { levelWords } from './lib/describe';
+import { setGrant } from './lib/openAccess';
 import { subjectCard } from './lib/present';
 import { refuse } from './lib/refuse';
 import { log, requireToolRunner } from './lib/viewer';
@@ -14,7 +15,8 @@ const change = { toolId: v.id('tools'), subject, level: v.union(level, v.null())
 
 export async function assertGrantable(ctx: QueryCtx, tool: Doc<'tools'>, who: Subject) {
   if (tool.status !== 'active') refuse('Turn this tool on first.');
-  if (who.type !== 'person' && !tool.allowGroups) refuse(`${tool.name} can only be opened for one person at a time.`);
+  if (who.type !== 'person' && !tool.allowGroups)
+    refuse(`${tool.name} can’t be opened for groups or everyone. Add each person by name.`);
   if (who.type === 'group' && (await ctx.db.get('groups', who.id))?.status !== 'active')
     refuse('This group no longer exists.');
   if (who.type === 'person' && (await ctx.db.get('people', who.id))?.status !== 'active')
