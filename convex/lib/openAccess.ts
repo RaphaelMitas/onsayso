@@ -1,0 +1,102 @@
+import type { Doc, Id } from '../_generated/dataModel';
+import type { MutationCtx, QueryCtx } from '../_generated/server';
+import { requestDecided, selfGain } from '../notify';
+import type { Level, Subject } from './access';
+import { accessOf, covers, levelIn } from './access';
+import { levelWords } from './describe';
+import { refuse } from './refuse';
+import { isOnlyAdmin, log } from './viewer';
+
+const MAX_REQUESTS = 200;
+
+export async function setGrant(
+  ctx: MutationCtx,
+  {
+    actor,
+    toolId,
+    who,
+    level: wanted,
+  }: { actor: Doc<'people'>; toolId: Id<'tools'>; who: Subject; level: Level | null },
+) {
+  const existing = await ctx.db
+    .query('grants')
+    .withIndex('by_tool', (q) => q.eq('toolId', toolId).eq('subject', who))
+    .unique();
+  if (wanted === null) {
+    if (existing) await ctx.db.delete('grants', existing._id);
+    return;
+  }
+  if (existing?.level === wanted) return;
+  const before = levelIn((await accessOf(ctx, actor)).get(toolId));
+  const change = { level: wanted, openedBy: actor._id, selfApproved: undefined };
+  const grantId = existing?._id ?? (await ctx.db.insert('grants', { toolId, subject: who, ...change }));
+  if (existing) await ctx.db.patch('grants', existing._id, change);
+  const after = levelIn((await accessOf(ctx, actor)).get(toolId));
+  if (after !== null && !covers(before, after)) {
+    await allowSelfGain(ctx, actor);
+    await ctx.db.patch('grants', grantId, { selfApproved: true });
+    const detail = `${actor.name} opened this for themselves, as the only admin: ${levelWords[after]}`;
+    await log(ctx, { kind: 'access.opened', actorId: actor._id, personId: actor._id, toolId, detail });
+    await selfGain(ctx, { actor, toolId, detail });
+  }
+  await closeAnswered(ctx, await waitingOn(ctx, toolId), actor._id);
+}
+
+export async function allowSelfGain(ctx: QueryCtx, actor: Doc<'people'>) {
+  if (!(await isOnlyAdmin(ctx, actor))) {
+    refuse("You can't open a tool for yourself. Ask the owner or another admin.");
+  }
+}
+
+export async function openForOwner(
+  ctx: MutationCtx,
+  args: { actor: Doc<'people'>; owner: Doc<'people'>; toolId: Id<'tools'>; hasOwnAccount: boolean },
+) {
+  const { actor, owner, toolId, hasOwnAccount } = args;
+  const isSelf = actor._id === owner._id;
+  const who = { type: 'person' as const, id: owner._id };
+  if (isSelf && hasOwnAccount) {
+    await ctx.db.insert('grants', { toolId, subject: who, level: 'change', openedBy: actor._id });
+  } else if (!isSelf || (await isOnlyAdmin(ctx, actor))) {
+    await setGrant(ctx, { actor, toolId, who, level: 'change' });
+  }
+  return (await accessOf(ctx, owner)).has(toolId);
+}
+
+export async function waitingOn(ctx: QueryCtx, toolId: Id<'tools'>) {
+  return await ctx.db
+    .query('requests')
+    .withIndex('by_tool', (q) => q.eq('toolId', toolId).eq('status', 'waiting'))
+    .take(MAX_REQUESTS);
+}
+
+export async function waitingOf(ctx: QueryCtx, personId: Id<'people'>) {
+  const requests = await ctx.db
+    .query('requests')
+    .withIndex('by_person', (q) => q.eq('personId', personId))
+    .take(MAX_REQUESTS);
+  return requests.filter((request) => request.status === 'waiting');
+}
+
+export async function approve(
+  ctx: MutationCtx,
+  requestId: Id<'requests'>,
+  how: { decidedBy: Id<'people'>; openedFor: Subject; openedLevel: Level },
+) {
+  await ctx.db.patch('requests', requestId, { status: 'approved', decidedAt: Date.now(), ...how });
+  await requestDecided(ctx, requestId);
+}
+
+export async function closeAnswered(ctx: MutationCtx, waiting: Doc<'requests'>[], actorId?: Id<'people'>) {
+  for (const { _id, personId, toolId, level } of waiting) {
+    const person = await ctx.db.get('people', personId);
+    const tool = await ctx.db.get('tools', toolId);
+    if (!person || tool?.status !== 'active') continue;
+    const path = (await accessOf(ctx, person)).get(toolId)?.find((each) => covers(each.level, level));
+    if (!path) continue;
+    const decidedBy = actorId ?? path.openedBy;
+    await approve(ctx, _id, { decidedBy, openedFor: path.subject, openedLevel: path.level });
+    const detail = `Answered the request of ${person.name}, who can now ${levelWords[path.level]}`;
+    await log(ctx, { kind: 'request.approved', actorId: decidedBy, personId, toolId, detail });
+  }
+}

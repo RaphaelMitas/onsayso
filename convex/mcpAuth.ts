@@ -47,7 +47,7 @@ function notSignedIn(error?: 'invalid_token') {
 
 async function fromKey(ctx: ActionCtx, key: string): Promise<Caller | null> {
   const found = await ctx.runMutation(internal.agentKeys.use, { hash: await hashOf(key) });
-  return found && { personId: found.personId, agent: { name: found.name, verified: true } };
+  return found && { personId: found.personId, agent: { name: found.name, verified: false } };
 }
 
 async function claimsOf(token: string) {

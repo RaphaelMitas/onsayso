@@ -1,15 +1,19 @@
+import type { Infer } from 'convex/values';
+import { v } from 'convex/values';
 import { z } from 'zod';
 import { env } from '../_generated/server';
 import { appLink } from './links';
 import { callOutside } from './outside';
 
-export type Mail = {
-  to: string[];
-  subject: string;
-  lines: string[];
-  quote?: { label: string; text: string };
-  button: { label: string; path: string };
-};
+export const mail = v.object({
+  to: v.array(v.string()),
+  subject: v.string(),
+  lines: v.array(v.string()),
+  quote: v.optional(v.object({ label: v.string(), text: v.string() })),
+  button: v.object({ label: v.string(), path: v.string() }),
+});
+
+export type Mail = Infer<typeof mail>;
 
 const entities: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 
@@ -32,12 +36,12 @@ function html({ lines, quote, button }: Mail) {
 
 export async function sendMails(mails: Mail[]) {
   if (!env.RESEND_API_KEY || !env.EMAIL_FROM) return;
-  for (const mail of mails) {
+  for (const each of mails) {
     const body = {
       from: env.EMAIL_FROM,
-      to: mail.to,
-      subject: mail.subject.replace(/\s+/g, ' ').trim(),
-      html: html(mail),
+      to: each.to,
+      subject: each.subject.replace(/\s+/g, ' ').trim(),
+      html: html(each),
     };
     const reply = await callOutside(
       new URL('https://api.resend.com/emails'),

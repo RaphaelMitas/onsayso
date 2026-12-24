@@ -83,8 +83,7 @@ export default defineSchema({
     managerId: v.optional(v.id('people')),
   })
     .index('by_external', ['externalId'])
-    .index('by_status', ['status', 'source'])
-    .index('by_manager', ['managerId']),
+    .index('by_status', ['status']),
 
   memberships: defineTable({
     groupId: v.id('groups'),
@@ -193,10 +192,7 @@ export default defineSchema({
     inputs: v.optional(v.string()),
     status: callStatus,
     problem: v.optional(v.string()),
-    finishedAt: v.optional(v.number()),
-  })
-    .index('by_person', ['personId'])
-    .index('by_status', ['status']),
+  }).index('by_person', ['personId']),
 
   checks: defineTable({
     callId: v.id('calls'),
@@ -211,6 +207,7 @@ export default defineSchema({
       v.literal('failed'),
       v.literal('stopped'),
       v.literal('expired'),
+      v.literal('unknown'),
     ),
     expiresAt: v.number(),
   })
@@ -250,13 +247,7 @@ export default defineSchema({
     toolSlug: v.string(),
     action: v.string(),
     input: v.string(),
-    status: v.union(
-      v.literal('queued'),
-      v.literal('claimed'),
-      v.literal('done'),
-      v.literal('failed'),
-      v.literal('expired'),
-    ),
+    status: v.union(v.literal('queued'), v.literal('claimed'), v.literal('answered')),
     result: v.optional(v.string()),
   })
     .index('by_connector', ['connectorId', 'status'])
@@ -295,9 +286,7 @@ export default defineSchema({
     personId: v.id('people'),
     reason: v.string(),
     open: v.boolean(),
-  })
-    .index('by_viewer', ['viewerId', 'personId', 'open'])
-    .index('by_person', ['personId']),
+  }).index('by_person', ['personId']),
 
   events: defineTable({
     kind: eventKind,
@@ -306,10 +295,7 @@ export default defineSchema({
     toolId: v.optional(v.id('tools')),
     groupId: v.optional(v.id('groups')),
     detail: v.string(),
-  })
-    .index('by_tool', ['toolId'])
-    .index('by_person', ['personId'])
-    .index('by_group', ['groupId']),
+  }).index('by_tool', ['toolId']),
 
   sampleRecords: defineTable({
     slug: v.string(),

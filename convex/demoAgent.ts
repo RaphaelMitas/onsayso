@@ -1,25 +1,20 @@
 import { internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
 import type { QueryCtx } from './_generated/server';
-import { action, env, internalQuery, query } from './_generated/server';
+import { action, env, internalMutation, query } from './_generated/server';
 import { covers, levelOn } from './lib/access';
 import { checkOf } from './lib/gateway';
 import { nameOf } from './lib/present';
 import { refuse } from './lib/refuse';
 import { SCRIPTED_AGENT } from './lib/scriptedAgent';
 import { requirePerson } from './lib/viewer';
+import { recordsOf, refundsOf } from './samples';
+import { latestRequest, toolCalled } from './tools';
 
 const agent = { name: SCRIPTED_AGENT, verified: false };
 const RECENT_CALLS = 50;
 const refund = { ride: '88213', rider: 'Jule Peters', amount: '14.20' };
 const wish = `Refund ride ${refund.ride}, the dock never locked.`;
-
-async function billing(ctx: QueryCtx) {
-  return await ctx.db
-    .query('tools')
-    .withIndex('by_slug', (q) => q.eq('slug', 'billing'))
-    .unique();
-}
 
 async function latestScripted(ctx: QueryCtx, personId: Id<'people'>) {
   const calls = await ctx.db
@@ -31,11 +26,7 @@ async function latestScripted(ctx: QueryCtx, personId: Id<'people'>) {
 }
 
 async function askedFor(ctx: QueryCtx, person: Doc<'people'>, tool: Doc<'tools'>) {
-  const request = await ctx.db
-    .query('requests')
-    .withIndex('by_person', (q) => q.eq('personId', person._id).eq('toolId', tool._id))
-    .order('desc')
-    .first();
+  const request = await latestRequest(ctx, person._id, tool._id);
   if (!request) return null;
   const decidedBy = await nameOf(ctx, request.decidedBy);
   return { id: request._id, status: request.status, note: request.note ?? null, decidedBy };
@@ -46,7 +37,7 @@ export const scene = query({
   handler: async (ctx) => {
     if (!env.DEMO_JWKS) return null;
     const person = await requirePerson(ctx);
-    const tool = await billing(ctx);
+    const tool = await toolCalled(ctx, 'billing');
     if (!tool) return null;
     const owner = await ctx.db.get('people', tool.ownerId);
     const call = await latestScripted(ctx, person._id);
@@ -63,16 +54,25 @@ export const scene = query({
   },
 });
 
-export const viewer = internalQuery({
+export const prepare = internalMutation({
   args: {},
-  handler: async (ctx) => (await requirePerson(ctx))._id,
+  handler: async (ctx) => {
+    const person = await requirePerson(ctx);
+    const tool = await toolCalled(ctx, 'billing');
+    if (tool && covers(await levelOn(ctx, person, tool), 'change')) {
+      for (const { _id } of refundsOf(await recordsOf(ctx, tool.slug), refund.ride)) {
+        await ctx.db.delete('sampleRecords', _id);
+      }
+    }
+    return person._id;
+  },
 });
 
 export const say = action({
   args: {},
   handler: async (ctx): Promise<void> => {
     if (!env.DEMO_JWKS) refuse('The scripted agent only exists in the demo.');
-    const personId = await ctx.runQuery(internal.demoAgent.viewer, {});
+    const personId = await ctx.runMutation(internal.demoAgent.prepare, {});
     const started = await ctx.runMutation(internal.calls.start, {
       personId,
       agent,

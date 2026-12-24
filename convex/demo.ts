@@ -2,13 +2,12 @@ import { v } from 'convex/values';
 import type { Doc, Id } from './_generated/dataModel';
 import type { MutationCtx } from './_generated/server';
 import { env, internalMutation, mutation, query } from './_generated/server';
-import { demoGroups, demoPeople, demoRecords, demoTools } from './lib/demoCompany';
+import { DEMO_OFFICE, demoGroups, demoPeople, demoRecords, demoTools } from './lib/demoCompany';
 import { refuse } from './lib/refuse';
 import { saveSettings } from './lib/settings';
 import { monthOf } from './lib/usage';
-import { requirePerson } from './lib/viewer';
 import schema from './schema';
-import { visibleTools } from './tools';
+import { toolCalled } from './tools';
 
 const CLEAR_LIMIT = 4000;
 const tables = Object.keys(schema.tables) as (keyof typeof schema.tables)[];
@@ -20,13 +19,16 @@ function requireDemo() {
 type Wiring = Pick<Doc<'tools'>, 'connectorId' | 'keyHash' | 'webUrl'>;
 
 async function currentWiring(ctx: MutationCtx) {
-  const tools = await visibleTools(ctx);
+  const tools = await ctx.db.query('tools').take(CLEAR_LIMIT);
   return new Map<string, Wiring>(
     tools.map(({ slug, connectorId, keyHash, webUrl }) => [slug, { connectorId, keyHash, webUrl }]),
   );
 }
 
 async function clear(ctx: MutationCtx) {
+  for (const connector of await ctx.db.query('connectors').take(CLEAR_LIMIT)) {
+    if (connector.name !== DEMO_OFFICE) await ctx.db.delete('connectors', connector._id);
+  }
   for (const table of tables.filter((name) => name !== 'connectors')) {
     for (const row of await ctx.db.query(table).take(CLEAR_LIMIT)) await ctx.db.delete(table, row._id);
   }
@@ -145,7 +147,6 @@ async function fill(ctx: MutationCtx, wiring?: Map<string, Wiring>) {
       agentVerified: true,
       account: 'none',
       status: 'done',
-      finishedAt: Date.now(),
     });
   }
 }
@@ -157,7 +158,8 @@ export const personas = query({
     const people = await ctx.db.query('people').take(200);
     return demoPeople.flatMap(({ key, role }) => {
       const person = people.find((candidate) => candidate.subject === key);
-      return person && role ? [{ key, name: person.name, team: person.team ?? '', role }] : [];
+      if (!person || !role) return [];
+      return [{ key, name: person.name, team: person.team ?? '', role, paused: person.status === 'suspended' }];
     });
   },
 });
@@ -172,11 +174,24 @@ export const seed = internalMutation({
   },
 });
 
+export const wireOffice = internalMutation({
+  args: { connectorKeyHash: v.string(), dockKeyHash: v.string() },
+  handler: async (ctx, { connectorKeyHash, dockKeyHash }) => {
+    requireDemo();
+    for (const connector of await ctx.db.query('connectors').take(CLEAR_LIMIT)) {
+      if (connector.name === DEMO_OFFICE) await ctx.db.delete('connectors', connector._id);
+    }
+    await ctx.db.insert('connectors', { name: DEMO_OFFICE, keyHash: connectorKeyHash, revoked: false, offers: [] });
+    const dock = (await toolCalled(ctx, 'dock')) ?? refuse('The demo company has no "dock".');
+    await ctx.db.patch('tools', dock._id, { keyHash: dockKeyHash });
+  },
+});
+
 export const startOver = mutation({
   args: { confirm: v.literal(true) },
   handler: async (ctx) => {
     requireDemo();
-    await requirePerson(ctx);
+    if (!(await ctx.auth.getUserIdentity())) refuse('Sign in first.');
     const wiring = await currentWiring(ctx);
     await clear(ctx);
     await fill(ctx, wiring);

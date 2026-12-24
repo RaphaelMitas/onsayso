@@ -54,7 +54,8 @@ export const start = internalMutation({
       problem,
       locked,
     });
-    const found = await findAction(ctx, personId, name);
+    const person = await ctx.db.get('people', personId);
+    const found = person && (await findAction(ctx, person, name));
     if (!found) return no(`There is no action called "${name}". Use find_tools to see what there is.`);
     const { tool, action } = found;
     const entry = { personId, tool, action, agent, door: 'agent' as const, input };

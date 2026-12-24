@@ -32,10 +32,11 @@ test('Claude asks, Selin opens, Mira confirms, and the record has a name on it',
   const checkLink = linkIn(paused, 'checks');
   await mira.goto(checkLink);
   await expect(mira.getByText('88213')).toBeVisible();
-  await expect(mira.getByLabel(/Don.t ask again/)).toHaveCount(0);
+  await expect(mira.getByRole('checkbox')).toHaveCount(0);
   await mira.getByRole('button', { name: 'Refund €14.20 to Jule Peters' }).click();
-  expect(await claude.call('wait_for', { id: idIn(checkLink) })).toMatch(/refund/i);
-  expect(await claude.call('wait_for', { id: idIn(checkLink) })).not.toMatch(/14\.20/);
+  for (const again of [1, 2]) {
+    expect(await claude.call('wait_for', { id: idIn(checkLink) }), `read ${again}`).toContain('Refunded 14.20 euros');
+  }
 
   await mira.goto('/activity');
   await expect(mira.getByText(/Claude.*Billing admin/).first()).toBeVisible();

@@ -159,13 +159,3 @@ export const forget = internalMutation({
     }
   },
 });
-
-export const pickUp = internalMutation({
-  args: { personId: v.id('people'), checkId: v.id('checks') },
-  handler: async (ctx, { personId, checkId }) => {
-    const check = await ctx.db.get('checks', checkId);
-    if (check?.personId !== personId || check.result === undefined) return null;
-    await ctx.db.patch('checks', checkId, { result: undefined });
-    return check.result;
-  },
-});

@@ -2,6 +2,8 @@ import type { Infer } from 'convex/values';
 import type { actionCheck } from '../schema';
 import type { Level } from './access';
 
+export const DEMO_OFFICE = 'Demo office';
+
 type DemoPerson = { key: string; name: string; team: string; isAdmin: boolean; role?: string };
 
 type DemoAction = {

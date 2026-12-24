@@ -43,6 +43,23 @@ export async function isOnlyAdmin(ctx: QueryCtx, person: Doc<'people'>) {
   return person.isAdmin && (await activeAdmins(ctx)).length === 1;
 }
 
+export async function canDecide(
+  ctx: QueryCtx,
+  person: Doc<'people'>,
+  { request, tool }: { request: Doc<'requests'>; tool: Doc<'tools'> },
+) {
+  return runsTool(person, tool) && (person._id !== request.personId || (await isOnlyAdmin(ctx, person)));
+}
+
+export async function decidingOwner(ctx: QueryCtx, request: Doc<'requests'>, tool: Doc<'tools'>) {
+  const owner = await ctx.db.get('people', tool.ownerId);
+  return owner?.status === 'active' && owner._id !== request.personId ? owner : null;
+}
+
+export async function needsAdmin(ctx: QueryCtx, request: Doc<'requests'>, tool: Doc<'tools'>) {
+  return request.escalated || (await decidingOwner(ctx, request, tool)) === null;
+}
+
 export type LogEntry = Omit<Doc<'events'>, '_id' | '_creationTime'>;
 
 export async function log(ctx: MutationCtx, entry: LogEntry) {

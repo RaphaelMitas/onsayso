@@ -10,6 +10,7 @@ import { fieldsOf, inputProblem, readInput } from './lib/input';
 import type { Outcome } from './lib/outcome';
 import { refuse } from './lib/refuse';
 import { hashOf, newSecret } from './lib/secrets';
+import { takeTicket } from './tickets';
 import { actionsOf } from './tools';
 
 const SESSION_MS = 60 * 60_000;
@@ -31,6 +32,10 @@ const listed = (records: Doc<'sampleRecords'>[]) =>
 const has = (text: string, part: string) => text.toLowerCase().includes(part.trim().toLowerCase());
 const centsIn = (detail: string) => Math.round(Number(/(\d+(?:\.\d+)?) euros/.exec(detail)?.[1] ?? 0) * 100);
 const euros = (cents: number) => `${(cents / 100).toFixed(2)} euros`;
+
+export function refundsOf(records: Doc<'sampleRecords'>[], ride: string) {
+  return records.filter(({ title, detail }) => title === ride && detail.startsWith('Refund'));
+}
 
 const work: Record<string, Record<string, (job: Job) => Promise<Outcome>>> = {
   tickets: {
@@ -68,10 +73,9 @@ const work: Record<string, Record<string, (job: Job) => Promise<Outcome>>> = {
       if (!rider || !payment) return cannot(`There is no payment by ${rider} for ride ${ride}.`);
       if (!/^\d+([.,]\d{1,2})?$/.test(text('amount').trim())) return cannot('Give the amount like 14.20.');
       const wanted = Math.round(Number(text('amount').trim().replace(',', '.')) * 100);
-      const refunded = forRide
-        .filter(({ detail }) => detail.startsWith('Refund'))
-        .reduce((sum, { detail }) => sum + centsIn(detail), 0);
+      const refunded = refundsOf(records, ride).reduce((sum, { detail }) => sum + centsIn(detail), 0);
       const left = centsIn(payment.detail) - refunded;
+      if (left <= 0) return cannot(`Ride ${ride} was already refunded in full.`);
       if (wanted <= 0 || wanted > left) return cannot(`${euros(left)} can still be refunded for ride ${ride}.`);
       await add(ride, `Refund of ${euros(wanted)} to ${rider}, made by ${person.name}.`);
       return said(`Refunded ${euros(wanted)} to ${rider} for ride ${ride}.`);
@@ -93,7 +97,7 @@ const work: Record<string, Record<string, (job: Job) => Promise<Outcome>>> = {
   },
 };
 
-async function recordsOf(ctx: QueryCtx, slug: string) {
+export async function recordsOf(ctx: QueryCtx, slug: string) {
   return await ctx.db
     .query('sampleRecords')
     .withIndex('by_slug', (q) => q.eq('slug', slug))
@@ -145,17 +149,11 @@ export const enter = action({
 export const startSession = internalMutation({
   args: { slug: v.string(), ticketHash: v.string(), hash: v.string() },
   handler: async (ctx, { slug, ticketHash, hash }) => {
-    const ticket = await ctx.db
-      .query('tickets')
-      .withIndex('by_hash', (q) => q.eq('hash', ticketHash))
-      .unique();
-    const tool = ticket && (await ctx.db.get('tools', ticket.toolId));
-    if (!tool || tool.kind !== 'sample' || tool.slug !== slug) return false;
-    await ctx.db.delete('tickets', ticket._id);
-    if (ticket.expiresAt <= Date.now()) return false;
+    const taken = await takeTicket(ctx, ticketHash, (tool) => tool.kind === 'sample' && tool.slug === slug);
+    if (!taken) return false;
     const expiresAt = Date.now() + SESSION_MS;
-    const { personId, toolId } = ticket;
-    const sessionId = await ctx.db.insert('tickets', { hash, personId, toolId, expiresAt });
+    const { personId, tool } = taken;
+    const sessionId = await ctx.db.insert('tickets', { hash, personId, toolId: tool._id, expiresAt });
     await ctx.scheduler.runAt(expiresAt, internal.samples.endSession, { sessionId });
     return true;
   },

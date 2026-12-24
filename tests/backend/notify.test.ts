@@ -37,9 +37,16 @@ async function company() {
 describe('asking for access', () => {
   test('the owner reads who wants what, with the reason and one button', async () => {
     const { calls, sent } = stubResend();
-    const { as, settle, waitingRequest, toolId } = await company();
-    const requestId = await waitingRequest();
-    await as('mira').action(internal.notify.requestMade, { requestId });
+    const { t, as, settle, waitingRequest, personId, toolId } = await company();
+    await as('mira').mutation(api.requests.withdraw, { requestId: await waitingRequest() });
+    const { requestId } = await t.mutation(internal.mcpData.ask, {
+      personId: await personId('mira'),
+      agent: 'Claude',
+      slug: 'billing',
+      level: 'change',
+      reason: 'Refund ride 88213',
+    });
+    await settle();
     const [{ to, subject, html }] = sent();
     expect(to).toEqual(['selin@rackline.example']);
     expect(subject).toBe('Mira wants to issue refunds in Billing admin');
@@ -137,11 +144,27 @@ test('each owner hears which of their tools a growing group opens', async () => 
   await as('mira').mutation(api.groups.addMember, { groupId: crew, personId: await personId('noor') });
   await settle();
   const mails = sent();
-  expect(mails.map((mail) => mail.to).sort()).toEqual([['selin@rackline.example'], ['tomasz@rackline.example']]);
+  expect(mails.map((mail) => mail.to).sort()).toEqual([
+    ['mira@rackline.example'],
+    ['selin@rackline.example'],
+    ['tomasz@rackline.example'],
+  ]);
+  expect(mails[0].subject).toBe('Selin opened Billing admin');
   const forSelin = mails.find((mail) => String(mail.to).startsWith('selin'));
   expect(forSelin?.subject).toBe('Mira added Noor Haddad to Refund crew');
   expect(forSelin?.html).toContain('Billing admin: look up and change things');
   expect(forSelin?.html).not.toContain('Dock console');
+});
+
+test('the owner hears when the only admin opens the tool for themselves', async () => {
+  const { sent } = stubResend();
+  const { as, settle, personId, toolId } = await company();
+  const subject = { type: 'person' as const, id: await personId('jonas') };
+  await as('jonas').mutation(api.grants.set, { toolId: await toolId('billing'), subject, level: 'look' });
+  await settle();
+  expect(sent()).toMatchObject([
+    { to: ['selin@rackline.example'], subject: 'Jonas opened Billing admin for themselves' },
+  ]);
 });
 
 describe('requests nobody answers', () => {

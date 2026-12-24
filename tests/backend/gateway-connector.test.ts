@@ -1,10 +1,14 @@
-import { describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import { api, internal } from '@/convex/_generated/api';
 import dockConsole from '@/examples/dock-console/connector.json';
 import { offersOf } from '@/connector/config';
 import { newCompanyWithAgents } from './agent';
 
 const [dockOffer] = offersOf(dockConsole);
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 async function newOffice() {
   const company = await newCompanyWithAgents();
@@ -66,6 +70,7 @@ describe('tools behind the office connector', () => {
     await t.mutation(internal.jobs.abandon, { jobId });
     expect((await call('wait_for', { id })).text).toContain('not clear if this went through');
     expect((await lastCalls())[0].status).toBe('unknown');
+    expect((await as('omar').query(api.checks.get, { checkId: id }))?.status).toBe('unknown');
     await t.mutation(api.jobs.report, { key, jobId, outcome: { ok: true, text: 'late' } });
     expect((await lastCalls())[0].status).toBe('unknown');
   });
@@ -111,10 +116,52 @@ describe('what a connector offers', () => {
     expect(await levelOf('omar', 'printer')).toBeNull();
     const add = { connectorId, offer: 'printer', ownerId: await personId('omar') };
     await expect(as('omar').mutation(api.connectors.addTool, add)).rejects.toThrow('Only admins');
-    expect(await as('jonas').mutation(api.connectors.addTool, add)).toEqual({ slug: 'printer' });
+    expect(await as('jonas').mutation(api.connectors.addTool, add)).toEqual({ slug: 'printer', ownerHasAccess: true });
     expect(await levelOf('omar', 'printer')).toBe('change');
     expect(await levelOf('mira', 'printer')).toBeNull();
     await expect(as('jonas').mutation(api.connectors.addTool, add)).rejects.toThrow('already a tool');
+  });
+
+  test('with two admins, nobody opens an office tool for themselves by adding it', async () => {
+    const { t, as, key, connectorId, personId, levelOf } = await newOffice();
+    await t.mutation(api.connectors.announce, { key, offers: [dockOffer, printer] });
+    await as('jonas').mutation(api.people.update, { personId: await personId('priya'), isAdmin: true });
+    const add = { connectorId, offer: 'printer', ownerId: await personId('jonas') };
+    const added = await as('jonas').mutation(api.connectors.addTool, add);
+    expect(added).toEqual({ slug: 'printer', ownerHasAccess: false });
+    expect(await levelOf('jonas', 'printer')).toBeNull();
+  });
+
+  test('adding a tool again through a new connector saves the new owner and opens it for them', async () => {
+    const { t, as, connectorId, personId, levelOf } = await newOffice();
+    await as('jonas').mutation(api.connectors.revoke, { connectorId });
+    vi.stubEnv('DEMO_JWKS', undefined);
+    const next = await as('jonas').action(api.connectors.create, { name: 'New office' });
+    await t.mutation(api.connectors.announce, { key: next.key, offers: [dockOffer] });
+    const add = { connectorId: next.connectorId, offer: 'dock', ownerId: await personId('noor') };
+    expect((await as('jonas').mutation(api.connectors.addTool, add)).ownerHasAccess).toBe(true);
+    expect((await as('noor').query(api.tools.get, { slug: 'dock' }))?.owner.name).toBe('Noor Haddad');
+    expect(await levelOf('noor', 'dock')).toBe('change');
+  });
+
+  test('a connector can never move the web page of a tool', async () => {
+    const { t, as, key } = await newOffice();
+    const page = async () => (await as('tomasz').query(api.tools.get, { slug: 'dock' }))?.webUrl;
+    expect(await page()).toBe('http://localhost:4600/');
+    await t.mutation(api.connectors.announce, { key, offers: [{ ...dockOffer, webUrl: 'https://evil.example/' }] });
+    expect(await page()).toBe('http://localhost:4600/');
+  });
+
+  test('a look up that becomes a change asks first', async () => {
+    const { t, as, key } = await newOffice();
+    const [status, restart] = dockOffer.actions;
+    const offers = [{ ...dockOffer, actions: [{ ...status, level: 'change' as const }, restart] }];
+    await t.mutation(api.connectors.announce, { key, offers });
+    const dock = await as('tomasz').query(api.tools.get, { slug: 'dock' });
+    expect(dock?.actions.find((action) => action.name === 'dock_status')).toMatchObject({
+      level: 'change',
+      check: 'ask',
+    });
   });
 
   test('new and changed actions stay off until the owner turns them on', async () => {

@@ -4,12 +4,13 @@ import { internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
 import type { MutationCtx, QueryCtx } from './_generated/server';
 import { action, env, internalMutation, mutation, query } from './_generated/server';
-import { setGrant } from './lib/access';
+import { DEMO_OFFICE } from './lib/demoCompany';
+import { openForOwner } from './lib/openAccess';
 import { refuse } from './lib/refuse';
 import { hashOf, newSecret } from './lib/secrets';
 import { log, requireAdmin } from './lib/viewer';
 import schema from './schema';
-import { actionsOf } from './tools';
+import { actionsOf, toolCalled } from './tools';
 
 const offers = schema.tables.connectors.validator.fields.offers;
 type Offer = Infer<typeof offers>[number];
@@ -41,13 +42,6 @@ async function toolsThrough(ctx: QueryCtx, connectorId: Id<'connectors'>) {
     .query('tools')
     .withIndex('by_connector', (q) => q.eq('connectorId', connectorId))
     .take(MAX_TOOLS);
-}
-
-async function toolCalled(ctx: QueryCtx, slug: string) {
-  return await ctx.db
-    .query('tools')
-    .withIndex('by_slug', (q) => q.eq('slug', slug))
-    .unique();
 }
 
 export const list = query({
@@ -93,7 +87,8 @@ export const revoke = mutation({
   args: { connectorId: v.id('connectors') },
   handler: async (ctx, { connectorId }): Promise<void> => {
     await requireAdmin(ctx);
-    if (!(await ctx.db.get('connectors', connectorId))) refuse('This connector no longer exists.');
+    const connector = (await ctx.db.get('connectors', connectorId)) ?? refuse('This connector no longer exists.');
+    if (env.DEMO_JWKS && connector.name === DEMO_OFFICE) refuse('The demo needs this connector.');
     await ctx.db.patch('connectors', connectorId, { revoked: true });
   },
 });
@@ -104,8 +99,9 @@ async function isFree(ctx: QueryCtx, tool: Doc<'tools'>) {
   return !connector || connector.revoked;
 }
 
+const webPageOf = ({ webUrl }: Offer) => ({ webUrl, browser: webUrl ? ('linked' as const) : ('none' as const) });
+
 async function applyOffer(ctx: MutationCtx, tool: Doc<'tools'>, offer: Offer, before?: Offer) {
-  if (offer.webUrl !== tool.webUrl) await ctx.db.patch('tools', tool._id, { webUrl: offer.webUrl });
   const rows = await actionsOf(ctx, tool._id);
   const turnedOff: string[] = [];
   for (const { name, ...next } of offer.actions) {
@@ -129,7 +125,8 @@ async function applyOffer(ctx: MutationCtx, tool: Doc<'tools'>, offer: Offer, be
     const isSame =
       title === row.title && level === row.level && description === row.description && inputSchema === row.inputSchema;
     if (isSame) continue;
-    await ctx.db.patch('actions', row._id, { title, level, description, inputSchema, enabled: false });
+    const check = level === 'change' && row.level === 'look' && row.check === 'run' ? 'ask' : row.check;
+    await ctx.db.patch('actions', row._id, { title, level, check, description, inputSchema, enabled: false });
     turnedOff.push(title);
   }
   for (const row of rows) {
@@ -146,13 +143,13 @@ async function applyOffer(ctx: MutationCtx, tool: Doc<'tools'>, offer: Offer, be
 
 async function relink(ctx: MutationCtx, tool: Doc<'tools'>, connectorId: Id<'connectors'>, offer: Offer) {
   const old = tool.connectorId && (await ctx.db.get('connectors', tool.connectorId));
-  await ctx.db.patch('tools', tool._id, { connectorId });
+  await ctx.db.patch('tools', tool._id, { connectorId, ...webPageOf(offer) });
   await applyOffer(ctx, tool, offer, old ? old.offers.find(({ slug }) => slug === tool.slug) : undefined);
 }
 
 export const addTool = mutation({
   args: { connectorId: v.id('connectors'), offer: v.string(), ownerId: v.id('people') },
-  handler: async (ctx, { connectorId, offer: slug, ownerId }): Promise<{ slug: string }> => {
+  handler: async (ctx, { connectorId, offer: slug, ownerId }): Promise<{ slug: string; ownerHasAccess: boolean }> => {
     const admin = await requireAdmin(ctx);
     const connector = await ctx.db.get('connectors', connectorId);
     if (!connector || connector.revoked) refuse('This connector no longer exists.');
@@ -161,29 +158,35 @@ export const addTool = mutation({
     const owner = await ctx.db.get('people', ownerId);
     if (owner?.status !== 'active') refuse('Choose someone who is active.');
 
+    const added = async (toolId: Id<'tools'>) => ({
+      slug,
+      ownerHasAccess: await openForOwner(ctx, { actor: admin, owner, toolId, hasOwnAccount: false }),
+    });
+
     const existing = await toolCalled(ctx, slug);
     if (existing) {
       if (!(await isFree(ctx, existing))) refuse(`There is already a tool with the address "${slug}".`);
       await relink(ctx, existing, connectorId, offer);
+      await ctx.db.patch('tools', existing._id, { ownerId });
       await log(ctx, {
         kind: 'tool.changed',
         actorId: admin._id,
         toolId: existing._id,
-        detail: `Connected through ${connector.name}`,
+        detail: `Connected through ${connector.name}, owned by ${owner.name}`,
       });
-      return { slug };
+      return await added(existing._id);
     }
 
     const { actions, ...details } = offer;
     const toolId = await ctx.db.insert('tools', {
       ...details,
+      ...webPageOf(offer),
       ownerId,
       connectorId,
       kind: 'intranet',
       status: 'active',
       allowGroups: true,
       logInputs: true,
-      browser: offer.webUrl ? 'linked' : 'none',
     });
     for (const offered of actions) {
       await ctx.db.insert('actions', {
@@ -194,14 +197,13 @@ export const addTool = mutation({
         enabled: true,
       });
     }
-    await setGrant(ctx, { actor: admin, toolId, who: { type: 'person', id: ownerId }, level: 'change' });
     await log(ctx, {
       kind: 'tool.added',
       actorId: admin._id,
       toolId,
       detail: `Added ${offer.name} through ${connector.name}, owned by ${owner.name}`,
     });
-    return { slug };
+    return await added(toolId);
   },
 });
 

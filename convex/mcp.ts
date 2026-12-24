@@ -61,7 +61,7 @@ const builtIn: Tool[] = [
     name: 'wait_for',
     title: 'Wait for a decision',
     description:
-      'Wait for the answer to a request, or for the OK and the result of an action. Returns after at most 25 seconds. A result is handed over once.',
+      'Wait for the answer to a request, or for the OK and the result of an action. Returns after at most 25 seconds. A result can be read again for 15 minutes.',
     inputSchema: schemaOf(waitFor),
     annotations: { readOnlyHint: true },
   },
@@ -139,11 +139,7 @@ async function wait({ ctx, personId }: Session, id: string) {
       }
       return reply(`Still waiting. ${progress.text} Call wait_for again, or go on and come back later.`);
     }
-    const answer = progress.ok ? reply : problem;
-    if (progress.type === 'decided') return answer(progress.text);
-    const result = await ctx.runMutation(internal.checks.pickUp, { personId, checkId: progress.checkId });
-    if (result !== null) return answer(`${progress.text}\n${result}`);
-    return answer(progress.ok ? `${progress.text} The result was already handed over.` : progress.text);
+    return progress.ok ? reply(progress.text) : problem(progress.text);
   }
 }
 

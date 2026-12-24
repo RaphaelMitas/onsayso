@@ -1,6 +1,8 @@
 import { v } from 'convex/values';
 import { internal } from './_generated/api';
 import { action, internalMutation, internalQuery } from './_generated/server';
+import type { Doc } from './_generated/dataModel';
+import type { MutationCtx } from './_generated/server';
 import type { Level } from './lib/access';
 import { levelOn } from './lib/access';
 import { browser, countCall, recordCall } from './lib/gateway';
@@ -82,20 +84,24 @@ export const toolWithKey = internalQuery({
   },
 });
 
+export async function takeTicket(ctx: MutationCtx, hash: string, isFor: (tool: Doc<'tools'>) => boolean) {
+  const ticket = await ctx.db
+    .query('tickets')
+    .withIndex('by_hash', (q) => q.eq('hash', hash))
+    .unique();
+  const tool = ticket && (await ctx.db.get('tools', ticket.toolId));
+  if (!tool || !isFor(tool)) return null;
+  await ctx.db.delete('tickets', ticket._id);
+  return ticket.expiresAt > Date.now() ? { personId: ticket.personId, tool } : null;
+}
+
 export const redeem = internalMutation({
   args: { toolId: v.id('tools'), hash: v.string() },
   handler: async (ctx, { toolId, hash }) => {
-    const ticket = await ctx.db
-      .query('tickets')
-      .withIndex('by_hash', (q) => q.eq('hash', hash))
-      .unique();
-    if (ticket?.toolId !== toolId) return null;
-    await ctx.db.delete('tickets', ticket._id);
-    const person = await ctx.db.get('people', ticket.personId);
-    const tool = await ctx.db.get('tools', toolId);
-    const level = person && tool && (await levelOn(ctx, person, tool));
-    if (!level || ticket.expiresAt <= Date.now()) return null;
-    return { person: { email: person.email, name: person.name }, level };
+    const taken = await takeTicket(ctx, hash, (tool) => tool._id === toolId);
+    const person = taken && (await ctx.db.get('people', taken.personId));
+    const level = person && (await levelOn(ctx, person, taken.tool));
+    return level && { person: { email: person.email, name: person.name }, level };
   },
 });
 

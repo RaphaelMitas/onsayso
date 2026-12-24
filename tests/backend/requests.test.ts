@@ -39,6 +39,80 @@ describe('requests', () => {
     ).rejects.toThrow('Choose Mira Adler');
   });
 
+  test('an answer never takes away what a group already has', async () => {
+    const { t, as, personId, toolId, groupId, levelOf } = await newCompany();
+    const [dock, hardware, noor] = [await toolId('dock'), await groupId('Hardware'), await personId('noor')];
+    const requestId = await as('noor').mutation(api.requests.make, { toolId: dock, level: 'look', reason: 'Checking' });
+    await t.run(async (ctx) => await ctx.db.insert('memberships', { groupId: hardware, personId: noor }));
+    await as('tomasz').mutation(api.requests.decide, {
+      requestId,
+      decision: { type: 'open', subject: { type: 'group', id: hardware }, level: 'look' },
+    });
+    expect(await levelOf('ines', 'dock')).toBe('change');
+    expect((await as('noor').query(api.requests.get, { requestId }))?.openedLevel).toBe('change');
+  });
+
+  test.each(['directly', 'by joining a group', 'by adding their group to another'])(
+    'access opened %s answers the waiting request',
+    async (way) => {
+      const { as, personId, toolId, groupId } = await newCompany();
+      const [dock, crew, noor] = [await toolId('dock'), await groupId('Refund crew'), await personId('noor')];
+      const requestId = await as('noor').mutation(api.requests.make, {
+        toolId: dock,
+        level: 'look',
+        reason: 'Checking',
+      });
+      if (way === 'directly') {
+        const subject = { type: 'person' as const, id: noor };
+        await as('jonas').mutation(api.grants.set, { toolId: dock, subject, level: 'change' });
+      } else if (way === 'by joining a group') {
+        await as('mira').mutation(api.groups.addMember, { groupId: crew, personId: noor });
+      } else {
+        const includedId = await groupId('Operations');
+        await as('mira').mutation(api.groups.includeGroup, { groupId: crew, includedId, include: true });
+      }
+      expect(await as('noor').query(api.requests.get, { requestId })).toMatchObject({
+        status: 'approved',
+        decidedBy: way === 'directly' ? 'Jonas Weil' : 'Mira Adler',
+      });
+      expect((await as('tomasz').query(api.requests.counts, {})).yours).toBe(0);
+    },
+  );
+
+  test('less than what was asked for keeps the request open', async () => {
+    const { as, personId, toolId, waitingRequest } = await newCompany();
+    const requestId = await waitingRequest();
+    const subject = { type: 'person' as const, id: await personId('mira') };
+    await as('selin').mutation(api.grants.set, { toolId: await toolId('billing'), subject, level: 'look' });
+    expect((await as('mira').query(api.requests.get, { requestId }))?.status).toBe('waiting');
+  });
+
+  test('a request no owner can decide belongs to the admins from the start', async () => {
+    const { as, personId, toolId } = await newCompany();
+    const counts = async () => await as('jonas').query(api.requests.counts, {});
+    expect(await counts()).toEqual({ yours: 0, others: 1 });
+    const stock = { toolId: await toolId('stock'), subject: { type: 'person' as const, id: await personId('tomasz') } };
+    await as('tomasz').mutation(api.grants.set, { ...stock, level: null });
+    await as('tomasz').mutation(api.requests.make, { toolId: stock.toolId, level: 'look', reason: 'Counting' });
+    expect(await counts()).toEqual({ yours: 1, others: 2 });
+    await as('jonas').mutation(api.people.update, { personId: await personId('selin'), status: 'suspended' });
+    expect(await counts()).toEqual({ yours: 2, others: 2 });
+    const home = await as('mira').query(api.tools.home, {});
+    expect(home.find((tool) => tool.slug === 'billing')?.request?.escalated).toBe(true);
+    expect((await as('jonas').query(api.requests.inbox, {})).others.every((request) => request.escalated)).toBe(true);
+  });
+
+  test('nobody floods owners with requests', async () => {
+    const { as, toolId } = await newCompany();
+    const billing = await toolId('billing');
+    const askAndWithdraw = async () => {
+      const requestId = await as('noor').mutation(api.requests.make, { toolId: billing, level: 'look', reason: 'Hi' });
+      await as('noor').mutation(api.requests.withdraw, { requestId });
+    };
+    for (let count = 0; count < 20; count += 1) await askAndWithdraw();
+    await expect(askAndWithdraw()).rejects.toThrow('a lot of requests');
+  });
+
   test('declining needs a note and shows it to the person', async () => {
     const { as, waitingRequest } = await newCompany();
     const requestId = await waitingRequest();
