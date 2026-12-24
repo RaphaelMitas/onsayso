@@ -1,8 +1,8 @@
 # Knowledge Library
 
-Give every employee's AI the access that person has, never more, with a name on every action.
+Let everyone's AI agent do real work in your company's tools, with only the access that person has.
 
-People connect Claude, ChatGPT or Cursor once to one company address. Their agents can then use the tools that person can use. A locked tool turns into a request, the person who owns the tool decides, and one yes opens it in the browser and for the agent. You run the app yourself, one deployment per company.
+People connect Claude, ChatGPT or Cursor once to one company address. Their agents can then use the tools that person can use. If a tool is locked, the agent asks its owner and waits. One yes opens it for the person and their agents, and the agent carries on. Every action through this address is recorded with the person, the agent and the tool. You run the app yourself, one deployment per company.
 
 ## Try it
 
@@ -13,7 +13,7 @@ pnpm install
 pnpm demo
 ```
 
-Open http://localhost:3000, pick Mira Adler and choose "Watch an agent". Everything in the demo is invented and stays on your machine.
+Open http://localhost:3000 and press "Watch it as Mira". Everything in the demo is invented and stays on your machine.
 
 `pnpm demo` starts a local Convex backend, the app, an example intranet tool (`examples/dock-console`) and the connector that reaches it.
 
@@ -36,13 +36,17 @@ flowchart TD
 - **Who can use a tool:** one person, a group or everyone. Groups come from the company directory or are made in the app. A group made in the app can also contain directory groups. Access only adds up, so the app can always say why someone has it.
 - **Two levels:** look up, or look up and change.
 - **Agents never get more than their person.** Per action you choose "go ahead", "ask me first" or "never". Owners can require a check every time. Agents can ask for access, but can't approve it or change groups.
-- **Nobody opens a tool for themselves**, unless there is only one admin. That is marked in the data.
+- **Browser and agent together:** a tool that checks access here opens and closes in both places at once. Cloud apps such as Linear decide themselves who can sign in to their website, so approving one opens it for agents only.
+- **Nobody opens a tool for themselves**, with two exceptions: the only admin, which is marked, and whoever adds a cloud app that uses their own account.
 - **Records:** usage numbers have no names. Your own record is yours. An admin needs a reason to open it, and you can see that it happened. The page "What we store" lists everything.
 
 ## Set it up for a company
 
-1. Create a Convex project with `npx convex dev`, and a WorkOS environment with AuthKit. Copy `.env.local.example` to `.env.local` and fill it in.
-2. Set these on the Convex deployment with `npx convex env set`:
+Convex hosts the database and the agent address. You host the web app anywhere Next.js runs. This setup has not been run against real accounts yet, so expect to adjust it.
+
+1. Create the production deployment. The region can't be changed later, so pick it now, for example `npx convex deployment create production --type prod --default --region aws-eu-west-1` for Ireland.
+2. Create a WorkOS environment with AuthKit. Copy `.env.local.example` to `.env.local` and fill it in. Your host needs the same values.
+3. Set these with `npx convex env set --prod`:
 
 | Name                                 | Needed for                                                               |
 | ------------------------------------ | ------------------------------------------------------------------------ |
@@ -53,17 +57,19 @@ flowchart TD
 | `COMPOSIO_API_KEY`                   | Cloud apps                                                               |
 | `RESEND_API_KEY`, `EMAIL_FROM`       | Emails to owners and the people who asked                                |
 
-3. In WorkOS, turn on the MCP client registration you want under Connect, and add the address from the page "Connect an agent" as resource indicator.
-4. Sign in as the admin. The app walks you through the rest.
+4. In WorkOS, turn on Client ID Metadata Documents, and add the address from the page "Connect an agent" as resource indicator. Agents that register another way are recorded as "Unknown agent".
+5. Run `npx convex deploy`, then `pnpm build` and `pnpm start` on your host.
+6. Sign in as the admin. The app walks you through the rest. For a small pilot, leave the email domains empty and invite people one by one.
 
 Never set `DEMO_JWKS` or `DEMO_PRIVATE_JWK` on a real deployment. They let anyone sign in as anyone.
 
 Good to know before real use:
 
 - WorkOS charges per connection for single sign-on and directory sync in production. Groups made in the app work without either.
-- Composio keeps inputs and results of cloud app actions for up to a year by default. You can turn that off on paid plans.
+- Without a company directory, pause people who leave by hand. Until then their agent keys keep working.
+- Composio keeps inputs and results of cloud app actions for up to a year by default. Zero Data Retention is a paid add-on, does not remove older logs, and covers Composio's own sign-in apps only on Enterprise.
 - Only actions through this address are recorded. Turn off other connectors in your AI apps if you need the full picture.
-- A named record of employees' work may need the agreement of your works council.
+- A named record of employees' work may need the agreement of your works council. The page "What we store" is written so you can print it for them.
 
 ## Office tools
 

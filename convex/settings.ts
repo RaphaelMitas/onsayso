@@ -32,7 +32,7 @@ export const whatWeStore = query({
   },
 });
 
-function directoryState({ directoryError, directorySyncedAt }: Settings) {
+function directoryState({ directoryError, directorySyncedAt }: Settings): 'none' | 'sample' | 'connected' | 'problem' {
   if (env.DEMO_JWKS) return 'sample';
   if (directoryError !== undefined) return 'problem';
   return directorySyncedAt === undefined ? 'none' : 'connected';

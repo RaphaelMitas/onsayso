@@ -183,7 +183,7 @@ describe('sensitive tools', () => {
         subject: { type: 'group', id: await groupId('Support') },
         level: 'look',
       }),
-    ).rejects.toThrow('one person at a time');
+    ).rejects.toThrow('Add each person by name');
     await as('tomasz').mutation(api.grants.set, {
       toolId: stock,
       subject: { type: 'person', id: await personId('mira') },
