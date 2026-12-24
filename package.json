@@ -2,6 +2,7 @@
   "name": "knowledge-library",
   "version": "0.1.0",
   "private": true,
+  "type": "module",
   "license": "MIT",
   "convex-authkit-auto-provisioning": true,
   "repository": {
@@ -10,7 +11,8 @@
   },
   "scripts": {
     "dev": "convex dev --start 'next dev'",
-    "demo": "node scripts/demo-setup.mjs && pnpm dev",
+    "demo": "node scripts/demo-setup.mjs && convex dev --start 'node scripts/demo-run.mjs'",
+    "connector": "node connector/index.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "build": "next build",

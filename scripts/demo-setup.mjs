@@ -33,7 +33,7 @@ if (!readEnv().includes('DEMO_PRIVATE_JWK=')) {
   const describe = async (key) => ({ ...(await exportJWK(key)), kid: 'demo', alg: 'ES256', use: 'sig' });
   must(convex('env', 'set', 'DEMO_JWKS', JSON.stringify({ keys: [await describe(publicKey)] })));
   must(convex('env', 'set', 'WORKOS_CLIENT_ID', 'demo'));
-  must(convex('env', 'set', 'APP_URL', 'http://localhost:3000'));
+  must(convex('env', 'set', 'APP_URL', `http://localhost:${process.env.PORT ?? 3000}`));
   appendFileSync(ENV_FILE, `\nDEMO_PRIVATE_JWK='${JSON.stringify(await describe(privateKey))}'\n`);
 }
 
