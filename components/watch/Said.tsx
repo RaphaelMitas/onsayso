@@ -1,25 +1,30 @@
 import type { ReactNode } from 'react';
+import { AgentMark, PersonMark } from '../ui/marks';
 
 type SaidProps = { by: string; isAgent?: boolean; children: ReactNode };
 
 export function Said({ by, isAgent = false, children }: SaidProps) {
   return (
-    <li className={`grid max-w-[min(34rem,92%)] gap-1 ${isAgent ? '' : 'justify-self-end'}`}>
-      <span className={`text-xs font-semibold text-soft ${isAgent ? '' : 'text-right'}`}>{by}</span>
-      <div
-        className={`grid gap-3 rounded-xl px-3.5 py-2.5 text-base ${isAgent ? 'border border-line bg-raised' : 'bg-tint'}`}
-      >
-        {children}
+    <li className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3.5">
+      {isAgent ? <AgentMark /> : <PersonMark name={by} />}
+      <div className="grid max-w-prose gap-2.5 text-base">
+        <span className="flex min-h-8.5 items-center text-sm font-semibold">{by}</span>
+        <div className="-mt-3 grid justify-items-start gap-3">{children}</div>
       </div>
     </li>
   );
 }
 
-export function ToolCall({ name, answer }: { name: string; answer: string }) {
+type ToolCallProps = { action: { title: string; name: string }; answer: string };
+
+export function ToolCall({ action, answer }: ToolCallProps) {
   return (
-    <li className="grid max-w-[min(34rem,92%)] gap-0.5 border-l-2 border-edge pl-3.5 text-soft">
-      <code className="font-mono text-[13px] text-ink wrap-anywhere">{name}</code>
-      <span>{answer}</span>
-    </li>
+    <div className="w-full border-l-2 border-edge py-0.5 pl-3.5 text-soft">
+      <p className="flex flex-wrap items-baseline gap-x-2">
+        <span className="font-medium text-ink">Tried: {action.title}</span>
+        <code className="font-mono text-xs wrap-anywhere">{action.name}</code>
+      </p>
+      <p>{answer}</p>
+    </div>
   );
 }

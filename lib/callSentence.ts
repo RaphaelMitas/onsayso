@@ -70,3 +70,8 @@ export function callSentence(call: Call, person: string) {
   const what = `${status === 'done' ? did : `${attempts[status]} ${toDo}`} in ${tool}`;
   return door === 'browser' ? `${person} ${what}, in the browser` : `${agent} ${what}`;
 }
+
+export function callTitle(call: Call & { label: string | null }, person: string) {
+  if (!call.label) return callSentence(call, person);
+  return `${call.door === 'browser' ? person : call.agent}: ${call.label}`;
+}

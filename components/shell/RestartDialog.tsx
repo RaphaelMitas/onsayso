@@ -7,7 +7,7 @@ import { useRun } from '@/lib/useRun';
 import { ConfirmDialog } from '../ui/Dialog';
 import { useNotify } from '../ui/Notice';
 
-export function RestartDialog({ onClose }: { onClose: () => void }) {
+export function RestartDialog({ onClose, next = '/' }: { onClose: () => void; next?: string }) {
   const startOver = useMutation(api.demo.startOver);
   const { run, ...state } = useRun();
   const router = useRouter();
@@ -17,7 +17,7 @@ export function RestartDialog({ onClose }: { onClose: () => void }) {
       await startOver({ confirm: true });
       onClose();
       notify('The demo is back at the start');
-      router.push('/');
+      router.push(next);
     });
   return (
     <ConfirmDialog

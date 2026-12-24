@@ -6,14 +6,15 @@ import { useState } from 'react';
 import { RequestRow } from '@/components/requests/RequestRow';
 import { useViewer } from '@/components/shell/viewer';
 import { LockedToolRow, OpenToolRow, SleepingToolRow, WaitingToolRow } from '@/components/tools/ToolRows';
+import { useAddLabel } from '@/components/tools/useAddLabel';
 import { ButtonLink } from '@/components/ui/Button';
 import { SearchField } from '@/components/ui/Fields';
 import { NextIcon, PlusIcon } from '@/components/ui/icons';
 import { ToolMark } from '@/components/ui/marks';
-import { Hint } from '@/components/ui/Message';
 import { Page, PageLoading, Section } from '@/components/ui/Page';
 import { Empty, Row, Rows } from '@/components/ui/Rows';
 import { Status } from '@/components/ui/Status';
+import { WatchOffer } from '@/components/watch/WatchOffer';
 import { api } from '@/convex/_generated/api';
 import { callSentence } from '@/lib/callSentence';
 import { clock } from '@/lib/words';
@@ -23,6 +24,7 @@ export default function ToolsPage() {
   const tools = useQuery(api.tools.home);
   const checks = useQuery(api.checks.waiting) ?? [];
   const inbox = useQuery(api.requests.inbox, me.isAdmin || me.ownsTools ? {} : 'skip')?.yours ?? [];
+  const addLabel = useAddLabel();
   const [text, setText] = useState('');
 
   if (me.isAdmin && !company.setupDone) redirect('/welcome');
@@ -42,21 +44,23 @@ export default function ToolsPage() {
     <Page
       title="Tools"
       actions={
-        <ButtonLink href="/tools/new">
-          <PlusIcon className="size-4" />
-          Add a tool
-        </ButtonLink>
+        addLabel && (
+          <ButtonLink href="/tools/new">
+            <PlusIcon className="size-4" />
+            {addLabel}
+          </ButtonLink>
+        )
       }
     >
       <SearchField label="Search tools" value={text} onChange={(event) => setText(event.target.value)} />
 
-      {company.isDemo && !words && <WatchBlock />}
+      {company.isDemo && !words && <WatchOffer />}
       {!me.hasAgent && !words && <ConnectBlock />}
 
       {found.length === 0 && (
         <Empty>
           {words
-            ? `No tool matches “${text.trim()}”. You can add it if your company uses it.`
+            ? `No tool matches “${text.trim()}”. If your company uses it, choose “${addLabel}”.`
             : 'There are no tools yet. Add the first one to get going.'}
         </Empty>
       )}
@@ -120,19 +124,6 @@ export default function ToolsPage() {
         </Section>
       )}
     </Page>
-  );
-}
-
-function WatchBlock() {
-  return (
-    <Hint>
-      <div className="flex flex-wrap items-center justify-between gap-3 py-1">
-        <p className="min-w-0 flex-1 basis-60">
-          New here? Watch an agent hit a locked tool, get it opened and finish the job. Takes about a minute.
-        </p>
-        <ButtonLink href="/watch">Watch an agent</ButtonLink>
-      </div>
-    </Hint>
   );
 }
 

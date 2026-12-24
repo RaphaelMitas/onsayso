@@ -26,6 +26,7 @@ import { Empty } from '@/components/ui/Rows';
 import { Status } from '@/components/ui/Status';
 import { api } from '@/convex/_generated/api';
 import type { Level } from '@/convex/lib/access';
+import { youGetWords } from '@/lib/doors';
 import { doingWords, firstName } from '@/lib/words';
 
 type Tab = { key: string; label: string; view: ComponentType<{ tool: ToolDetails }> };
@@ -39,6 +40,10 @@ const tabs: Tab[] = [
   { key: 'history', label: 'History', view: HistoryTab },
   { key: 'settings', label: 'Settings', view: SettingsTab },
 ];
+
+function showTab(node: HTMLElement | null) {
+  node?.scrollIntoView({ block: 'nearest', inline: 'center' });
+}
 
 export default function ToolPage() {
   const { slug } = useParams<{ slug: string }>();
@@ -81,6 +86,7 @@ export default function ToolPage() {
             {tabs.map((tab) => (
               <li key={tab.key}>
                 <Link
+                  ref={tab === current ? showTab : undefined}
                   href={tab === forYou ? `/tools/${slug}` : `/tools/${slug}?tab=${tab.key}`}
                   aria-current={tab === current ? 'page' : undefined}
                   className="-mb-px flex min-h-9 items-center border-b-2 border-transparent font-medium whitespace-nowrap text-soft transition-colors hover:text-ink focus-visible:-outline-offset-2 aria-[current=page]:border-ink aria-[current=page]:text-ink max-md:min-h-11"
@@ -143,7 +149,7 @@ function Locked({ tool }: { tool: ToolDetails }) {
           {tool.owner.id === me.id
             ? `You run this tool, but you can’t open it for yourself. ${me.isAdmin ? 'Another' : 'An'} admin has to open it for you.`
             : `Say what you need it for and ${firstName(tool.owner.name ?? 'the owner')} decides.`}{' '}
-          You get it in the browser and for your agents together.
+          {youGetWords(tool)}
         </p>
         <AskButton tool={tool} label={tool.request?.status === 'declined' ? 'Ask again' : 'Request access'} />
       </div>

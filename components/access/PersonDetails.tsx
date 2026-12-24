@@ -51,6 +51,8 @@ export function ManagePerson({ person }: { person: Person }) {
   const close = () => setOpen(null);
   const name = firstName(person.name);
   const isPaused = person.status === 'suspended';
+  const outside = useQuery(api.tools.home)?.find((tool) => tool.browser === 'own' && tool.status === 'active');
+  const outsideNote = outside && `Accounts in cloud apps like ${outside.name} stay open. Close those there.`;
 
   const save = (change: { isAdmin?: boolean; status?: Person['status'] }, saved: string) =>
     void run(async () => {
@@ -89,7 +91,7 @@ export function ManagePerson({ person }: { person: Person }) {
           meta={
             isPaused
               ? `${name} can’t sign in, and their agents can’t do anything.`
-              : 'Pausing stops everything at once, in the browser and for agents.'
+              : `Pausing stops everything here at once, in the browser and for agents. ${outsideNote ?? ''}`
           }
           aside={
             isPaused ? (
@@ -140,7 +142,7 @@ export function ManagePerson({ person }: { person: Person }) {
         >
           <p>
             {name} is locked out right away, and so are their agents. Nothing is deleted. If you let {name} back in,
-            everything is as before.
+            everything is as before. {outsideNote}
           </p>
         </ConfirmDialog>
       )}

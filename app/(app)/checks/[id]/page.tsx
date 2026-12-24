@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useId, useState } from 'react';
 import { Button, ButtonLink } from '@/components/ui/Button';
+import { Facts } from '@/components/ui/Facts';
 import { ToolMark } from '@/components/ui/marks';
 import { Problem } from '@/components/ui/Message';
 import { Missing, Page, PageLoading } from '@/components/ui/Page';
@@ -48,6 +49,12 @@ const answers = {
   }),
 };
 
+function withCurrency({ facts, confirmLabel }: Check) {
+  const price = /[€$£]\d[\d.,]*/.exec(confirmLabel)?.[0];
+  const matches = facts.filter(({ value }) => value === price?.slice(1));
+  return facts.map((fact) => (price && matches.length === 1 && matches[0] === fact ? { ...fact, value: price } : fact));
+}
+
 export default function CheckPage() {
   const { id } = useParams<{ id: string }>();
   const check = useQuery(api.checks.get, { checkId: id });
@@ -76,14 +83,7 @@ export default function CheckPage() {
       }
     >
       {answer.text && <p className="-mt-3 max-w-prose text-base">{answer.text}</p>}
-      <dl className="divide-y divide-line border-y border-line text-base">
-        {check.facts.map((fact) => (
-          <div key={fact.label} className="grid grid-cols-[minmax(5rem,9rem)_1fr] gap-4 py-2.5">
-            <dt className="text-soft">{fact.label}</dt>
-            <dd className="font-medium whitespace-pre-wrap wrap-anywhere">{fact.value}</dd>
-          </div>
-        ))}
-      </dl>
+      <Facts facts={withCurrency(check)} />
       {isWaiting ? (
         <DecideCheck check={check} onDecided={() => setDecidedHere(true)} />
       ) : (

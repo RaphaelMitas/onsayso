@@ -7,6 +7,7 @@ import { useViewer } from '@/components/shell/viewer';
 import { api } from '@/convex/_generated/api';
 import type { Level } from '@/convex/lib/access';
 import { peopleWords } from '@/convex/lib/describe';
+import { agentsOnly } from '@/lib/doors';
 import { useRun } from '@/lib/useRun';
 import { doingWords, firstName, upperFirst } from '@/lib/words';
 import { Button } from '../ui/Button';
@@ -100,8 +101,10 @@ export function DecideForm({ request, heading, onDecided }: DecideFormProps) {
       />
       <div className="grid gap-3">
         <p className="max-w-prose">
-          This covers every future use, not just this one, until you close it. It opens {tool.name} in the browser and
-          for {group ? 'their' : `${name}’s`} agents.
+          This covers every future use, not just this one, until you close it.{' '}
+          {tool.browser === 'own'
+            ? agentsOnly(tool.name)
+            : `It opens ${tool.name} ${tool.browser === 'linked' ? 'in the browser and ' : ''}for ${group ? 'their' : `${name}’s`} agents.`}
           {tool.account === 'personal' && ` ${name} also needs their own account in ${tool.name}.`}
         </p>
         <Problem>{problem}</Problem>

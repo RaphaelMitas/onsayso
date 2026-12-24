@@ -153,7 +153,9 @@ function AddDialog({ tool, onPick, onClose }: AddDialogProps) {
           ]}
         />
       </div>
-      {!tool.allowGroups && <p className="text-soft">This tool can only be opened for one person at a time.</p>}
+      {!tool.allowGroups && (
+        <p className="text-soft">This tool can’t be opened for groups or everyone. Add each person by name.</p>
+      )}
     </Dialog>
   );
 }

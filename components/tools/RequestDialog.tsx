@@ -3,8 +3,9 @@
 import { useMutation, useQuery } from 'convex/react';
 import { useState } from 'react';
 import { api } from '@/convex/_generated/api';
-import type { Id } from '@/convex/_generated/dataModel';
+import type { Doc, Id } from '@/convex/_generated/dataModel';
 import type { Level } from '@/convex/lib/access';
+import { youGetWords } from '@/lib/doors';
 import { doingWords, levelLabel, upperFirst } from '@/lib/words';
 import { useRun } from '@/lib/useRun';
 import { Choices } from '../ui/Choices';
@@ -13,7 +14,7 @@ import { TextArea } from '../ui/Fields';
 import { ToolMark } from '../ui/marks';
 import { useNotify } from '../ui/Notice';
 
-type Tool = { id: Id<'tools'>; slug: string; name: string; level: Level | null };
+type Tool = { id: Id<'tools'>; slug: string; name: string; level: Level | null; browser: Doc<'tools'>['browser'] };
 
 export function RequestDialog({ tool, decider, onClose }: { tool: Tool; decider: string; onClose: () => void }) {
   const actions = useQuery(api.tools.get, { slug: tool.slug })?.actions ?? [];
@@ -63,7 +64,7 @@ export function RequestDialog({ tool, decider, onClose }: { tool: Tool; decider:
           ]}
         />
       )}
-      <p className="text-soft">You get it in the browser and for your agents together.</p>
+      <p className="text-soft">{youGetWords(tool)}</p>
     </ConfirmDialog>
   );
 }

@@ -14,6 +14,7 @@ import { ConfirmDialog } from '../ui/Dialog';
 import { SubjectMark, ToolMark } from '../ui/marks';
 import { RowsLoading, Section } from '../ui/Page';
 import { Empty, Row, Rows } from '../ui/Rows';
+import { Status } from '../ui/Status';
 import type { Person } from './PersonDetails';
 import { ManagePerson, WhyPerson } from './PersonDetails';
 import { ReviewChanges } from './ReviewChanges';
@@ -43,6 +44,7 @@ export function AccessSheet({ subject, name, person }: AccessSheetProps) {
               : sheet &&
                 [peopleWords(sheet.size), sheet.source && sourceWords[sheet.source]].filter(Boolean).join(', ')}
           </p>
+          {person && !person.signedIn && <Status tone="off">Has not signed in yet</Status>}
         </div>
         {subject.type === 'group' && <ButtonLink href={`/groups/${subject.id}`}>See who is in it</ButtonLink>}
       </div>
@@ -107,7 +109,11 @@ function SheetTools({ sheet, name, isPaused }: { sheet: Sheet; name: string; isP
                       </p>
                     ))}
                     {tool.elsewhere.length === 0 && (
-                      <p>{onlyPeople ? 'Only for one person at a time' : `${firstName(tool.owner ?? '')} runs it`}</p>
+                      <p>
+                        {onlyPeople
+                          ? 'Can’t be opened for groups or everyone'
+                          : `${firstName(tool.owner ?? '')} runs it`}
+                      </p>
                     )}
                   </>
                 }

@@ -27,7 +27,7 @@ export function EveryoneTools() {
             key={id}
             mark={<ToolMark slug={slug} name={name} />}
             title={name}
-            meta={allowGroups ? `${owner} runs it` : 'Only for one person at a time'}
+            meta={allowGroups ? `${owner} runs it` : 'Can’t be opened for groups or everyone'}
             stacked
             aside={
               <Segmented<Level | 'ask'>

@@ -5,6 +5,7 @@ import type { FunctionArgs } from 'convex/server';
 import type { FormEvent } from 'react';
 import { useState } from 'react';
 import { api } from '@/convex/_generated/api';
+import { ownSignIn, doorWords } from '@/lib/doors';
 import { useRun } from '@/lib/useRun';
 import { useViewer } from '../shell/viewer';
 import { Button } from '../ui/Button';
@@ -46,15 +47,15 @@ export function SettingsTab({ tool }: { tool: ToolDetails }) {
       <Section title="Rules">
         <Rows>
           <SwitchRow
-            label="Allow groups"
-            detail="When this is off, the tool can only be opened for one person at a time. Use that for sensitive tools."
+            label="Allow groups and everyone"
+            detail="When this is off, each person has to be added by name."
             checked={tool.allowGroups}
             disabled={pending}
             onChange={(allowGroups) => save({ allowGroups }, 'Saved')}
           />
           <SwitchRow
             label="Record what agents send"
-            detail="Keeps the details of each action, for example a ride number, in the person’s own record. Results are never kept."
+            detail="Keeps the details of each action, for example a ride number, in the person’s own record. What the tool answers is not recorded."
             checked={tool.logInputs}
             disabled={pending}
             onChange={(logInputs) => save({ logInputs }, 'Saved')}
@@ -113,7 +114,12 @@ export function SettingsTab({ tool }: { tool: ToolDetails }) {
           onConfirm={() => save({ status: 'paused' }, `${tool.name} is paused`)}
           onClose={close}
         >
-          <p>It stops for everyone right away, in the browser and for agents. You can turn it on again any time.</p>
+          <p>
+            {tool.browser === 'own'
+              ? `Agents can’t use it from then on, whoever they work for. ${ownSignIn(tool.name)}`
+              : `It stops for everyone right away, ${doorWords(tool.browser)}.`}{' '}
+            You can turn it on again any time.
+          </p>
         </ConfirmDialog>
       )}
       {open === 'owner' && !owner && (

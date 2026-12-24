@@ -81,7 +81,7 @@ export default function WelcomePage() {
       )}
       {step === last && (
         <>
-          <InviteMessage />
+          <InviteMessage settings={settings} />
           <div className="flex flex-wrap gap-2">
             <ButtonLink href="/connect" look="primary">
               Try it yourself

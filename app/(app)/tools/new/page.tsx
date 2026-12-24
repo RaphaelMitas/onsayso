@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { useViewer } from '@/components/shell/viewer';
 import { AddCloudApp } from '@/components/tools/AddCloudApp';
 import { AddOfficeTool, AskAnAdmin } from '@/components/tools/AddOfficeTool';
+import { useAddLabel } from '@/components/tools/useAddLabel';
 import { ButtonLink } from '@/components/ui/Button';
 import { Choices } from '@/components/ui/Choices';
 import { Page, PageLoading, Section } from '@/components/ui/Page';
@@ -14,14 +15,19 @@ type Kind = 'cloud' | 'office';
 
 export default function NewToolPage() {
   const facts = useQuery(api.settings.whatWeStore);
+  const title = useAddLabel();
   const [picked, setPicked] = useState<Kind | null>(null);
-  if (!facts) return <PageLoading title="Add a tool" />;
+  if (!facts || !title) return <PageLoading title="Tool" />;
   const kind = picked ?? (facts.usesComposio ? 'cloud' : 'office');
   return (
     <Page
       back={{ href: '/', label: 'Tools' }}
-      title="Add a tool"
-      intro="Adding a tool opens it for nobody else. The person who runs it decides who gets it."
+      title={title}
+      intro={
+        title === 'Add a tool'
+          ? 'Adding a tool opens it for nobody else. The person who runs it decides who gets it.'
+          : 'An admin adds new tools. The person who runs a tool then decides who gets it.'
+      }
     >
       <Choices<Kind>
         legend="Where does it run?"

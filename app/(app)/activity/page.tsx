@@ -14,16 +14,18 @@ const PAGE = 30;
 
 export default function ActivityPage() {
   const { results, status, loadMore } = usePaginatedQuery(api.activity.mine, {}, { initialNumItems: PAGE });
+  const openings = useQuery(api.activity.opened);
   const views = useQuery(api.activity.viewsOfMe);
   const now = useNow();
   return (
     <Page
       title="My activity"
-      intro="What you and your agents did. Only you see this, unless an admin opens it with a reason."
+      intro="What you and your agents did, and what was opened for you. Only you see this, unless an admin opens it with a reason."
       actions={<ButtonLink href="/what-we-store">What we store</ButtonLink>}
     >
       <Timeline
         calls={results}
+        openings={openings}
         who="You"
         status={status}
         onMore={() => loadMore(PAGE)}
