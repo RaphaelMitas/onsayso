@@ -15,6 +15,7 @@ import { Page, PageLoading, Section } from '@/components/ui/Page';
 import { Empty, Row, Rows } from '@/components/ui/Rows';
 import { Status } from '@/components/ui/Status';
 import { api } from '@/convex/_generated/api';
+import { callSentence } from '@/lib/callSentence';
 import { clock } from '@/lib/words';
 
 export default function ToolsPage() {
@@ -68,12 +69,12 @@ export default function ToolsPage() {
                 key={check.id}
                 href={`/checks/${check.id}`}
                 mark={<ToolMark slug={check.tool.slug} name={check.tool.name} />}
-                title={check.title}
+                title={callSentence({ ...check, door: 'agent', tool: check.tool.name, action: check.title }, 'You')}
                 meta={
                   <>
                     <Status tone="wait">Waiting for you</Status>
                     <span aria-hidden="true"> · </span>
-                    {check.tool.name}, until {clock(check.expiresAt)}
+                    Runs out at {clock(check.expiresAt)}
                   </>
                 }
                 aside={<NextIcon className="size-4 text-soft" />}

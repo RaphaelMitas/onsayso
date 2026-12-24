@@ -57,12 +57,12 @@ export function PeopleTab({ tool }: { tool: ToolDetails }) {
         <Empty>Open it for a person{tool.allowGroups ? ', a group or everyone' : ''}, or wait for requests.</Empty>
       ) : (
         <Rows>
-          {access.rows.map(({ grantId, subject, name, size, level, openedBy, openedAt }) => (
+          {access.rows.map(({ grantId, subject, name, size, level, openedBy, openedAt, selfApproved }) => (
             <Row
               key={grantId}
               mark={<SubjectMark type={subject.type} name={name} />}
               title={name}
-              meta={`${subject.type === 'person' ? '' : `${peopleWords(size)}. `}Opened by ${openedBy} on ${dayMonth(openedAt)}`}
+              meta={`${subject.type === 'person' ? '' : `${peopleWords(size)}. `}Opened by ${subject.type === 'person' && selfApproved ? 'themselves' : openedBy}${selfApproved ? ', as the only admin,' : ''} on ${dayMonth(openedAt)}`}
               stacked
               aside={
                 <>

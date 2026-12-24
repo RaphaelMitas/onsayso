@@ -1,7 +1,9 @@
 'use client';
 
 import { useAction } from 'convex/react';
+import { useSyncExternalStore } from 'react';
 import { api } from '@/convex/_generated/api';
+import { refuse } from '@/convex/lib/refuse';
 import { useRun } from '@/lib/useRun';
 import { Button } from '../ui/Button';
 import { Problem } from '../ui/Message';
@@ -17,22 +19,35 @@ export function OwnAccount({ tool }: { tool: ToolDetails }) {
   const { run, pending, problem } = useRun();
   const notify = useNotify();
   const { account } = tool;
+  const startedKey = `connecting-${tool.id}`;
+  const hasStarted = useSyncExternalStore(
+    () => () => {},
+    () => sessionStorage.getItem(startedKey) !== null,
+    () => false,
+  );
   if (!account || (account.type === 'shared' && !tool.canManage)) return null;
   const shared = account.type === 'shared';
 
+  const isConnected = async () => {
+    const { connected } = await confirm({ toolId: tool.id });
+    if (connected) notify(`Your ${tool.name} account is connected`);
+    return connected;
+  };
   const start = () =>
     run(async () => {
+      if (await isConnected()) return;
       const { url } = await connect({ toolId: tool.id });
+      sessionStorage.setItem(startedKey, 'yes');
       window.location.assign(url);
     });
   const check = () =>
     run(async () => {
-      const { connected } = await confirm({ toolId: tool.id });
-      notify(connected ? `Your ${tool.name} account is connected` : `${tool.name} is not connected yet`);
+      if (!(await isConnected())) refuse(`${tool.name} is not connected yet. Finish the sign-in there first.`);
     });
   const stop = () =>
     run(async () => {
       await disconnect({ toolId: tool.id });
+      sessionStorage.removeItem(startedKey);
       notify(`${tool.name} account disconnected`);
     });
 
@@ -58,11 +73,13 @@ export function OwnAccount({ tool }: { tool: ToolDetails }) {
             </Button>
           ) : (
             <>
-              <Button look="primary" pending={pending} onClick={() => void start()}>
-                Connect {tool.name}
-              </Button>
-              <Button pending={pending} onClick={() => void check()}>
-                I have connected it
+              {hasStarted && (
+                <Button look="primary" pending={pending} onClick={() => void check()}>
+                  I have connected it
+                </Button>
+              )}
+              <Button look={hasStarted ? 'secondary' : 'primary'} pending={pending} onClick={() => void start()}>
+                {hasStarted ? 'Start again' : `Connect ${tool.name}`}
               </Button>
             </>
           )}

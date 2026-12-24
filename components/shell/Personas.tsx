@@ -3,6 +3,7 @@ import { enterDemo } from '@/app/actions';
 import type { api } from '@/convex/_generated/api';
 import { PersonMark } from '../ui/marks';
 import { NextIcon } from '../ui/icons';
+import { Tag } from '../ui/Rows';
 
 export function Personas({ personas }: { personas: FunctionReturnType<typeof api.demo.personas> }) {
   return (
@@ -12,7 +13,8 @@ export function Personas({ personas }: { personas: FunctionReturnType<typeof api
           key={persona.key}
           name="person"
           value={persona.key}
-          className="flex w-full items-center gap-3 bg-raised px-3.5 py-3 text-left transition-colors hover:bg-fill focus-visible:-outline-offset-2"
+          disabled={persona.paused}
+          className="flex w-full items-center gap-3 bg-raised px-3.5 enabled:hover:bg-fill disabled:cursor-not-allowed disabled:text-soft py-3 text-left transition-colors focus-visible:-outline-offset-2"
         >
           <PersonMark name={persona.name} />
           <span className="min-w-0 flex-1">
@@ -21,7 +23,7 @@ export function Personas({ personas }: { personas: FunctionReturnType<typeof api
               {persona.team}. {persona.role}
             </span>
           </span>
-          <NextIcon className="size-4 text-soft" />
+          {persona.paused ? <Tag>Paused</Tag> : <NextIcon className="size-4 text-soft" />}
         </button>
       ))}
     </form>

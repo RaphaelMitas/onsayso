@@ -1,13 +1,17 @@
+import type { ReactNode } from 'react';
 import { leave } from '@/app/actions';
 import { Button } from '../ui/Button';
 import { Front } from './Front';
 
-export function NoEntry({ problem }: { problem: string }) {
+type NoEntryProps = { title: string; problem: string; exit?: string; children?: ReactNode };
+
+export function NoEntry({ title, problem, exit = 'Sign out', children }: NoEntryProps) {
   return (
-    <Front title="You can’t get in yet">
+    <Front title={title}>
       <p>{problem}</p>
+      {children}
       <form action={leave}>
-        <Button type="submit">Sign out</Button>
+        <Button type="submit">{exit}</Button>
       </form>
     </Front>
   );

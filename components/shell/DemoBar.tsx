@@ -1,15 +1,13 @@
 'use client';
 
-import { useMutation, useQuery } from 'convex/react';
-import { useRouter } from 'next/navigation';
+import { useQuery } from 'convex/react';
 import { useState } from 'react';
 import { leave } from '@/app/actions';
 import { api } from '@/convex/_generated/api';
-import { useRun } from '@/lib/useRun';
 import { Button } from '../ui/Button';
-import { ConfirmDialog, Dialog } from '../ui/Dialog';
-import { useNotify } from '../ui/Notice';
+import { Dialog } from '../ui/Dialog';
 import { Personas } from './Personas';
+import { RestartDialog } from './RestartDialog';
 import { useViewer } from './viewer';
 
 const link =
@@ -51,30 +49,5 @@ function SwitchDialog({ onClose }: { onClose: () => void }) {
         </Button>
       </form>
     </Dialog>
-  );
-}
-
-function RestartDialog({ onClose }: { onClose: () => void }) {
-  const startOver = useMutation(api.demo.startOver);
-  const { run, ...state } = useRun();
-  const router = useRouter();
-  const notify = useNotify();
-  const restart = () =>
-    run(async () => {
-      await startOver({ confirm: true });
-      onClose();
-      notify('The demo is back at the start');
-      router.push('/');
-    });
-  return (
-    <ConfirmDialog
-      title="Start the demo over?"
-      confirm="Start over"
-      onConfirm={() => void restart()}
-      onClose={onClose}
-      {...state}
-    >
-      <p>All changes are undone, for everyone who is looking at this demo right now.</p>
-    </ConfirmDialog>
   );
 }

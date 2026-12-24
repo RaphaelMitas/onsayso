@@ -48,7 +48,7 @@ export function Segmented<T extends string>({
   );
 }
 
-type Choice<T> = { value: T; label: string; detail?: string; mark?: ReactNode };
+type Choice<T> = { value: T; label: string; detail?: string; mark?: ReactNode; autoFocus?: boolean };
 
 type ChoicesProps<T> = { legend: string; options: Choice<T>[]; value: T; onChange: (value: T) => void };
 
@@ -66,6 +66,7 @@ export function Choices<T extends string>({ legend, options, value, onChange }: 
             <input
               type="radio"
               name={name}
+              autoFocus={option.autoFocus}
               className="size-4 flex-none accent-accent outline-none"
               checked={option.value === value}
               onChange={() => onChange(option.value)}

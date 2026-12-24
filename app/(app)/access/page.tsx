@@ -78,7 +78,7 @@ function Finder({ who, people, groups }: FinderProps) {
   const [text, setText] = useState('');
   const words = text.trim().toLowerCase();
   const matches = ({ name }: { name: string }) => name.toLowerCase().includes(words);
-  const tools = useQuery(api.access.find, words ? { text } : 'skip')?.tools ?? [];
+  const tools = useQuery(api.tools.home, words ? {} : 'skip')?.filter(matches) ?? [];
   const shownGroups = groups.filter(matches);
   const shownPeople = people.filter(matches);
   const everyone = matches({ name: 'Everyone' });

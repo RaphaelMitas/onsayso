@@ -1,5 +1,6 @@
 'use client';
 
+import { useSearchParams } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { peopleWords } from '@/convex/lib/describe';
 import { useNow } from '@/lib/useNow';
@@ -20,7 +21,8 @@ type ResultProps = {
 };
 
 export function RequestResult({ request, mark, back, focus }: ResultProps) {
-  const { me, company } = useViewer();
+  const { me } = useViewer();
+  const isWatching = useSearchParams().get('from') === 'watch';
   const now = useNow();
   const { tool, person, isMine, openedFor } = request;
   const name = firstName(person.name);
@@ -93,7 +95,7 @@ export function RequestResult({ request, mark, back, focus }: ResultProps) {
             <ButtonLink href={`/tools/${tool.slug}`}>Go to {tool.name}</ButtonLink>
           ) : (
             <>
-              {company.isDemo && <BackToWatching person={person.name} />}
+              {isWatching && <BackToWatching person={person.name} />}
               <ButtonLink href={manageHref}>See who can use {tool.name}</ButtonLink>
             </>
           )}

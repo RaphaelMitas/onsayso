@@ -66,7 +66,7 @@ export function DecideForm({ request, heading, onDecided }: DecideFormProps) {
               mark: <PersonMark name={person.name} />,
             },
             ...(showGroups
-              ? request.groups.flatMap(({ subject, name: groupName, size, manager }) =>
+              ? request.groups.flatMap(({ subject, name: groupName, size, manager }, index) =>
                   subject.type === 'group'
                     ? [
                         {
@@ -74,6 +74,7 @@ export function DecideForm({ request, heading, onDecided }: DecideFormProps) {
                           label: `${groupName}, ${peopleWords(size)}`,
                           detail: laterWords(manager, groupName),
                           mark: <GroupMark />,
+                          autoFocus: index === 0,
                         },
                       ]
                     : [],

@@ -57,7 +57,7 @@ export const clock = format({ hour: '2-digit', minute: '2-digit' });
 const fullDay = format({ weekday: 'long', day: 'numeric', month: 'long' });
 const monthYear = format({ month: 'long', year: 'numeric', timeZone: 'UTC' });
 
-const DAY = 24 * 60 * 60 * 1000;
+export const DAY = 24 * 60 * 60 * 1000;
 
 export function dayWords(time: number, now: number) {
   const day = fullDay(time);

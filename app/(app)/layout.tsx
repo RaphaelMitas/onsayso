@@ -19,8 +19,8 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   const token = await sessionToken();
   const company = await fetchQuery(api.settings.company);
   const { me, problem } = token ? await admit(token) : { me: null, problem: null };
-  if (problem) return <NoEntry problem={problem} />;
-  if (!me) return <SignedOut companyName={company.name} />;
+  if (problem) return <NoEntry title="You can’t get in yet" problem={problem} />;
+  if (!token) return <SignedOut companyName={company.name} />;
   return (
     <ViewerProvider me={me} company={company}>
       <Shell>{children}</Shell>

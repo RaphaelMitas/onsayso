@@ -50,7 +50,7 @@ export function OpenToolRow({ tool }: ToolProps) {
 
 export function LockedToolRow({ tool }: ToolProps) {
   const [asking, setAsking] = useState(false);
-  const owner = tool.owner ?? 'The owner';
+  const owner = firstName(tool.owner ?? 'The owner');
   return (
     <Row
       href={toolHref(tool)}
@@ -61,12 +61,12 @@ export function LockedToolRow({ tool }: ToolProps) {
         <>
           {tool.request?.status === 'declined' ? (
             <>
-              <Status tone="no">{firstName(tool.request.decidedBy ?? owner)} declined</Status>
+              <Status tone="no">{firstName(tool.request.decidedBy ?? 'The owner')} declined</Status>
               <span aria-hidden="true"> · </span>“{tool.request.note}”
             </>
           ) : (
             <>
-              {tool.description} {firstName(owner)} decides who gets it.
+              {tool.description} {owner} decides who gets it.
             </>
           )}
         </>
@@ -78,7 +78,9 @@ export function LockedToolRow({ tool }: ToolProps) {
         </Button>
       }
     >
-      {asking && <RequestDialog tool={tool} owner={owner} onClose={() => setAsking(false)} />}
+      {asking && (
+        <RequestDialog tool={tool} decider={tool.isOwner ? 'An admin' : owner} onClose={() => setAsking(false)} />
+      )}
     </Row>
   );
 }
@@ -97,7 +99,7 @@ export function WaitingToolRow({ tool }: ToolProps) {
       title={tool.name}
       meta={
         <>
-          <Status tone="wait">{waitingFor(tool.owner, request.escalated)}</Status>
+          <Status tone="wait">{waitingFor({ ...tool, ...request })}</Status>
           <span aria-hidden="true"> · </span>Asked {momentWords(request.askedAt, now)}
         </>
       }
@@ -121,14 +123,16 @@ export function WaitingToolRow({ tool }: ToolProps) {
   );
 }
 
-export function waitingFor(owner: string | null, escalated: boolean) {
+type Waiting = { owner: string | null; isOwner: boolean; escalated: boolean };
+
+export function waitingFor({ owner, isOwner, escalated }: Waiting) {
+  if (isOwner) return 'Waiting for an admin';
   return `Waiting for ${firstName(owner ?? 'the owner')}${escalated ? ' or an admin' : ''}`;
 }
 
 export function SleepingToolRow({ tool }: ToolProps) {
   const { me } = useViewer();
   const isDraft = tool.status === 'draft';
-  const canTurnOn = me.isAdmin || !isDraft;
   return (
     <Row
       href={toolHref(tool)}
@@ -139,29 +143,31 @@ export function SleepingToolRow({ tool }: ToolProps) {
           <Status tone="off">{isDraft ? 'New' : 'Paused'}</Status>
           <span aria-hidden="true"> · </span>
           {isDraft
-            ? canTurnOn
+            ? me.isAdmin
               ? `${tool.owner} added this. Nobody can use it until you turn it on.`
               : 'An admin has to turn it on first.'
             : 'Nobody can use it right now.'}
         </>
       }
-      aside={canTurnOn && <TurnOnButton toolId={tool.id} name={tool.name} />}
+      aside={<TurnOnButton tool={tool} />}
     />
   );
 }
 
-export function TurnOnButton({ toolId, name }: { toolId: HomeTool['id']; name: string }) {
+export function TurnOnButton({ tool }: { tool: Pick<HomeTool, 'id' | 'name' | 'status'> }) {
+  const { me } = useViewer();
   const update = useMutation(api.tools.update);
   const { run, pending, problem } = useRun();
   const notify = useNotify();
+  if (tool.status === 'draft' && !me.isAdmin) return null;
   const turnOn = () =>
     run(async () => {
-      await update({ toolId, status: 'active' });
-      notify(`${name} is on`);
+      await update({ toolId: tool.id, status: 'active' });
+      notify(`${tool.name} is on`);
     });
   return (
     <>
-      <Button pending={pending} onClick={() => void turnOn()} aria-label={`Turn on ${name}`}>
+      <Button pending={pending} onClick={() => void turnOn()} aria-label={`Turn on ${tool.name}`}>
         Turn on
       </Button>
       <Problem>{problem}</Problem>

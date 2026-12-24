@@ -97,7 +97,7 @@ export function SettingsTab({ tool }: { tool: ToolDetails }) {
               tool.status === 'active' ? (
                 <Button onClick={() => setOpen('pause')}>Pause</Button>
               ) : (
-                (me.isAdmin || tool.status === 'paused') && <TurnOnButton toolId={tool.id} name={tool.name} />
+                <TurnOnButton tool={tool} />
               )
             }
           />

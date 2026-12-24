@@ -3,7 +3,7 @@
 import type { FunctionReturnType } from 'convex/server';
 import type { api } from '@/convex/_generated/api';
 import { useNow } from '@/lib/useNow';
-import { firstName, momentWords } from '@/lib/words';
+import { DAY, firstName, momentWords } from '@/lib/words';
 import { NextIcon } from '../ui/icons';
 import { PersonMark } from '../ui/marks';
 import { Row, Tag } from '../ui/Rows';
@@ -17,7 +17,7 @@ export function RequestRow({ request, showOwner = false }: { request: InboxReque
       href={`/requests/${request.id}`}
       mark={<PersonMark name={request.person} />}
       title={`${request.person} wants ${request.tool.name}`}
-      tag={request.escalated && <Tag>Waiting for more than a day</Tag>}
+      tag={now - request.askedAt > DAY && <Tag>Waiting for more than a day</Tag>}
       meta={
         <>
           <p className="line-clamp-2 text-ink">“{request.reason}”</p>

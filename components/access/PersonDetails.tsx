@@ -3,14 +3,13 @@
 import { useMutation, useQuery } from 'convex/react';
 import type { FunctionReturnType } from 'convex/server';
 import { useRouter } from 'next/navigation';
-import type { FormEvent } from 'react';
 import { useState } from 'react';
 import { api } from '@/convex/_generated/api';
 import { useRun } from '@/lib/useRun';
 import { firstName, joinWords, lowerFirst, throughWords } from '@/lib/words';
 import { useViewer } from '../shell/viewer';
 import { Button, ButtonLink } from '../ui/Button';
-import { ConfirmDialog, Dialog } from '../ui/Dialog';
+import { ConfirmDialog } from '../ui/Dialog';
 import { TextArea } from '../ui/Fields';
 import { Problem } from '../ui/Message';
 import { useNotify } from '../ui/Notice';
@@ -151,33 +150,28 @@ export function ManagePerson({ person }: { person: Person }) {
 
 function OpenRecord({ person, onClose }: { person: Person; onClose: () => void }) {
   const openRecord = useMutation(api.activity.openRecord);
-  const { run, pending, problem } = useRun();
+  const { run, ...state } = useRun();
   const router = useRouter();
   const [reason, setReason] = useState('');
   const name = firstName(person.name);
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    void run(async () => router.push(`/activity/${await openRecord({ personId: person.id, reason })}`));
-  };
+  const open = () => run(async () => router.push(`/activity/${await openRecord({ personId: person.id, reason })}`));
   return (
-    <Dialog title={`Open the record of ${person.name}`} onClose={onClose}>
-      <form onSubmit={submit} className="grid gap-4">
-        <TextArea
-          label="Why do you need to see it?"
-          hint={`${name} sees your name and this reason. The record stays open for 30 minutes.`}
-          value={reason}
-          onChange={(event) => setReason(event.target.value)}
-          maxLength={300}
-          required
-        />
-        <Problem>{problem}</Problem>
-        <div className="flex flex-wrap gap-2">
-          <Button type="submit" look="primary" pending={pending} disabled={!reason.trim()}>
-            Open the record
-          </Button>
-          <Button onClick={onClose}>Cancel</Button>
-        </div>
-      </form>
-    </Dialog>
+    <ConfirmDialog
+      title={`Open the record of ${person.name}`}
+      confirm="Open the record"
+      disabled={!reason.trim()}
+      onConfirm={() => void open()}
+      onClose={onClose}
+      {...state}
+    >
+      <TextArea
+        label="Why do you need to see it?"
+        hint={`${name} sees your name and this reason. The record stays open for 30 minutes.`}
+        value={reason}
+        onChange={(event) => setReason(event.target.value)}
+        maxLength={300}
+        required
+      />
+    </ConfirmDialog>
   );
 }

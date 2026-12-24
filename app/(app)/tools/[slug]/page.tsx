@@ -71,7 +71,7 @@ export default function ToolPage() {
               {tool.status === 'draft' ? 'This tool is new. An admin turns it on.' : 'This tool is paused.'} Nobody can
               use it right now.
             </span>
-            <TurnOnIfAllowed tool={tool} />
+            <TurnOnButton tool={tool} />
           </div>
         </Hint>
       )}
@@ -95,13 +95,6 @@ export default function ToolPage() {
       <current.view key={tool.id} tool={tool} />
     </Page>
   );
-}
-
-function TurnOnIfAllowed({ tool }: { tool: ToolDetails }) {
-  const { me } = useViewer();
-  return me.isAdmin || (tool.canManage && tool.status === 'paused') ? (
-    <TurnOnButton toolId={tool.id} name={tool.name} />
-  ) : null;
 }
 
 function ForYou({ tool }: { tool: ToolDetails }) {
@@ -131,6 +124,7 @@ function ForYou({ tool }: { tool: ToolDetails }) {
 }
 
 function Locked({ tool }: { tool: ToolDetails }) {
+  const { me } = useViewer();
   const titles = (level: Level) =>
     tool.actions.filter((action) => action.enabled && action.level === level).map((action) => action.title);
   const all = [...titles('look'), ...titles('change')];
@@ -146,8 +140,10 @@ function Locked({ tool }: { tool: ToolDetails }) {
         )}
         {all.length > 0 && <p className="max-w-prose">People use it to {doingWords(all, 'change')}.</p>}
         <p className="max-w-prose text-soft">
-          Say what you need it for and {firstName(tool.owner.name ?? 'the owner')} decides. You get it in the browser
-          and for your agents together.
+          {tool.owner.id === me.id
+            ? `You run this tool, but you can’t open it for yourself. ${me.isAdmin ? 'Another' : 'An'} admin has to open it for you.`
+            : `Say what you need it for and ${firstName(tool.owner.name ?? 'the owner')} decides.`}{' '}
+          You get it in the browser and for your agents together.
         </p>
         <AskButton tool={tool} label={tool.request?.status === 'declined' ? 'Ask again' : 'Request access'} />
       </div>
@@ -156,11 +152,15 @@ function Locked({ tool }: { tool: ToolDetails }) {
 }
 
 function AskButton({ tool, label }: { tool: ToolDetails; label: string }) {
+  const { me } = useViewer();
+  const isOwner = tool.owner.id === me.id;
   const [asking, setAsking] = useState(false);
   if (tool.request?.status === 'waiting') {
     return (
       <div className="flex flex-wrap items-center gap-3">
-        <Status tone="wait">{waitingFor(tool.owner.name, tool.request.escalated)}</Status>
+        <Status tone="wait">
+          {waitingFor({ owner: tool.owner.name, isOwner, escalated: tool.request.escalated })}
+        </Status>
         <ButtonLink href={`/requests/${tool.request.id}`}>See your request</ButtonLink>
       </div>
     );
@@ -170,7 +170,13 @@ function AskButton({ tool, label }: { tool: ToolDetails; label: string }) {
       <Button className="justify-self-start" onClick={() => setAsking(true)}>
         {label}
       </Button>
-      {asking && <RequestDialog tool={tool} owner={tool.owner.name ?? 'The owner'} onClose={() => setAsking(false)} />}
+      {asking && (
+        <RequestDialog
+          tool={tool}
+          decider={isOwner ? 'An admin' : firstName(tool.owner.name ?? 'The owner')}
+          onClose={() => setAsking(false)}
+        />
+      )}
     </>
   );
 }

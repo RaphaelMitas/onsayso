@@ -4,7 +4,7 @@ import { signOut } from '@workos-inc/authkit-nextjs';
 import { redirect } from 'next/navigation';
 import { isDemo, playAs, stopPlaying } from '@/lib/demo';
 
-const isOwnPath = (path: string) => /^\/[\w/-]*$/.test(path) && !path.startsWith('//');
+const isOwnPath = (path: string) => /^\/[\w/-]*(\?[\w=]*)?$/.test(path) && !path.startsWith('//');
 
 export async function enterDemo(form: FormData) {
   const person = form.get('person');

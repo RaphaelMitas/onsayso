@@ -35,7 +35,9 @@ function impact({ tool, subject, subjectName, level }: AccessChange, { size, gai
       lines.push(
         lose > 0
           ? `${who} loses this access, in the browser and through agents.`
-          : `${who} keeps ${tool.name} through a group.`,
+          : keep > 0
+            ? `${who} keeps ${tool.name} through a group.`
+            : `Nothing changes for ${who}.`,
       );
     } else {
       if (lose > 0) lines.push(`${peopleWords(lose)} ${verb(lose, 'loses', 'lose')} this access.`);
@@ -54,7 +56,9 @@ function impact({ tool, subject, subjectName, level }: AccessChange, { size, gai
         ? `${who} can only ${levelWords[level]} from now on.`
         : gain > 0
           ? `${who} can ${levelWords[level]}, in the browser and through agents, until you close it.`
-          : `${who} can already ${levelWords[level]} through a group.`,
+          : keep > 0
+            ? `${who} can already ${levelWords[level]} through a group.`
+            : `Nothing changes for ${who}.`,
     );
   } else {
     if (gain > 0) lines.push(`${peopleWords(gain)} can newly ${levelWords[level]}, in the browser and through agents.`);
@@ -63,9 +67,17 @@ function impact({ tool, subject, subjectName, level }: AccessChange, { size, gai
     if (subject.type === 'group') lines.push(`Anyone who joins ${subjectName} later gets it too.`);
     if (subject.type === 'everyone') lines.push('Anyone who joins the company later gets it too.');
   }
+  if (lose > 0) {
+    return {
+      title: `Limit ${tool.name} to looking up for ${isPerson ? who : peopleWords(lose)}?`,
+      button: 'Limit to looking up',
+      lines,
+    };
+  }
+  if (gain === 0) return { title: `Change ${tool.name} for ${who}?`, button: 'Save', lines };
   return {
     title: `Open ${tool.name} for ${who}?`,
-    button: lose > 0 ? 'Limit to looking up' : `Open for ${isPerson ? who : peopleWords(gain || size)}`,
+    button: `Open for ${isPerson ? who : peopleWords(gain)}`,
     lines,
   };
 }

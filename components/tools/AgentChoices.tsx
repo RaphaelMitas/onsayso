@@ -4,7 +4,7 @@ import { useMutation } from 'convex/react';
 import type { FunctionReturnType } from 'convex/server';
 import { useId } from 'react';
 import { api } from '@/convex/_generated/api';
-import { covers } from '@/convex/lib/access';
+import { covers, modeOf } from '@/convex/lib/access';
 import { useRun } from '@/lib/useRun';
 import { firstName } from '@/lib/words';
 import { useViewer } from '../shell/viewer';
@@ -44,9 +44,6 @@ function ActionChoice({ tool, action }: { tool: ToolDetails; action: Action }) {
   const { run, problem } = useRun();
   const noteId = useId();
   const always = action.check === 'always';
-  const chosen = tool.choices[action.name];
-  const fallback = action.check === 'run' ? 'run' : 'ask';
-  const value = always && chosen === 'run' ? 'ask' : (chosen ?? fallback);
   return (
     <li className="py-3">
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
@@ -56,7 +53,7 @@ function ActionChoice({ tool, action }: { tool: ToolDetails; action: Action }) {
         </div>
         <Segmented
           label={action.title}
-          value={value}
+          value={modeOf(action.check, tool.choices[action.name])}
           describedBy={always ? noteId : undefined}
           onChange={(choice) =>
             void run(async () => void (await save({ toolId: tool.id, action: action.name, choice })))

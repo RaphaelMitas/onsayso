@@ -55,13 +55,13 @@ function Conversation({ scene }: { scene: Scene }) {
   );
 }
 
-function GoOn({ label }: { label: string }) {
+function GoOn({ label, look = 'primary' }: { label: string; look?: 'primary' | 'secondary' }) {
   const say = useAction(api.demoAgent.say);
   const { run, pending, problem } = useRun();
   return (
     <>
       <Button
-        look="primary"
+        look={look}
         className="justify-self-start"
         pending={pending}
         onClick={() => void run(async () => void (await say({})))}
@@ -84,7 +84,7 @@ function Asked({ scene, request }: { scene: Scene; request: NonNullable<Scene['r
           on as soon as there is an answer.
         </p>
         <form action={enterDemo}>
-          <input type="hidden" name="next" value={`/requests/${request.id}`} />
+          <input type="hidden" name="next" value={`/requests/${request.id}?from=watch`} />
           <Button type="submit" look="primary" name="person" value={owner.key}>
             Be {name} and decide
           </Button>
@@ -113,10 +113,12 @@ function Checked({ check, toolName }: { check: NonNullable<Scene['check']>; tool
     running: 'On it.',
     done: 'Done. €14.20 is on its way back to Jule Peters.',
     failed: `${toolName} did not accept the refund. Nothing was paid back.`,
+    unknown: `It is not clear if the refund went through. Look in ${toolName} before you try again.`,
     stopped: 'All right, I did not refund anything.',
     expired: 'That took longer than 15 minutes, so I stopped. Nothing was refunded.',
   };
-  const needsRestart = check.status === 'failed' || check.status === 'stopped' || check.status === 'expired';
+  const isFinished = check.status !== 'waiting' && check.status !== 'running';
+  const isDone = check.status === 'done';
   return (
     <>
       <ToolCall name="billing_create_refund" answer={`Allowed for ${me.name}. Needs an OK first.`} />
@@ -127,12 +129,12 @@ function Checked({ check, toolName }: { check: NonNullable<Scene['check']>; tool
             Look at it
           </ButtonLink>
         )}
-        {check.status === 'done' && (
-          <ButtonLink href="/activity" className="justify-self-start">
+        {isDone && (
+          <ButtonLink href="/activity" look="primary" className="justify-self-start">
             See what was recorded
           </ButtonLink>
         )}
-        {needsRestart && <GoOn label="Try again" />}
+        {isFinished && <GoOn label="Watch it again" look={isDone ? 'secondary' : 'primary'} />}
       </Said>
     </>
   );

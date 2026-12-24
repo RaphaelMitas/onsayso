@@ -2,7 +2,7 @@
 
 import type { FunctionReturnType } from 'convex/server';
 import type { api } from '@/convex/_generated/api';
-import { callSentence } from '@/lib/callSentence';
+import { callSentence, isVisit } from '@/lib/callSentence';
 import { useNow } from '@/lib/useNow';
 import { clock, dayWords } from '@/lib/words';
 import { Button } from '../ui/Button';
@@ -21,7 +21,7 @@ const states = {
   stopped: { tone: 'off', word: 'Stopped' },
   refused: { tone: 'no', word: 'Not allowed' },
   expired: { tone: 'off', word: 'Ran out' },
-  unknown: { tone: 'wait', word: 'Result not known' },
+  unknown: { tone: 'wait', word: 'Not clear if it worked' },
 } satisfies Record<Call['status'], { tone: Tone; word: string }>;
 
 const accounts = {
@@ -78,7 +78,7 @@ function Entry({ call, who }: { call: Call; who: string }) {
             <span className="font-medium">{callSentence(call, who)}</span>
             {!call.agentVerified && <Tag>name not verified</Tag>}
           </div>
-          {call.door === 'agent' && <Status tone={state.tone}>{state.word}</Status>}
+          {!isVisit(call) && <Status tone={state.tone}>{state.word}</Status>}
         </div>
         {details.length > 0 && <p className="text-soft">{details.join('. ')}</p>}
         {inputs.length > 0 && (

@@ -1,6 +1,6 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import type { FormEvent, ReactNode } from 'react';
 import { useId } from 'react';
 import { Button, IconButton } from './Button';
 import { CloseIcon } from './icons';
@@ -52,22 +52,41 @@ type ConfirmProps = {
   disabled?: boolean;
   pending: boolean;
   problem: string | null;
+  cancel?: string;
   onConfirm: () => void;
   onClose: () => void;
   children?: ReactNode;
 };
 
-export function ConfirmDialog({ confirm, danger, disabled, pending, problem, onConfirm, ...props }: ConfirmProps) {
+export function ConfirmDialog({
+  title,
+  mark,
+  confirm,
+  danger,
+  disabled,
+  pending,
+  problem,
+  cancel = 'Cancel',
+  onConfirm,
+  onClose,
+  children,
+}: ConfirmProps) {
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    onConfirm();
+  };
   return (
-    <Dialog title={props.title} mark={props.mark} onClose={props.onClose}>
-      {props.children}
-      <Problem>{problem}</Problem>
-      <div className="flex flex-wrap gap-2 pt-1">
-        <Button look={danger ? 'danger' : 'primary'} disabled={disabled} pending={pending} onClick={onConfirm}>
-          {confirm}
-        </Button>
-        <Button onClick={props.onClose}>Cancel</Button>
-      </div>
+    <Dialog title={title} mark={mark} onClose={onClose}>
+      <form onSubmit={submit} className="grid gap-4">
+        {children}
+        <Problem>{problem}</Problem>
+        <div className="flex flex-wrap gap-2 pt-1">
+          <Button type="submit" look={danger ? 'danger' : 'primary'} disabled={disabled} pending={pending}>
+            {confirm}
+          </Button>
+          <Button onClick={onClose}>{cancel}</Button>
+        </div>
+      </form>
     </Dialog>
   );
 }

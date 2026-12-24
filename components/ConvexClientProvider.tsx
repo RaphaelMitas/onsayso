@@ -52,8 +52,7 @@ function useAuthFromAuthKit() {
       if (!user) return null;
       try {
         return (await (forceRefreshToken ? refresh() : getAccessToken())) ?? null;
-      } catch (error) {
-        console.error('Failed to get access token:', error);
+      } catch {
         return null;
       }
     },
