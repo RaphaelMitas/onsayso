@@ -1,0 +1,444 @@
+import type { FunctionArgs } from 'convex/server';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { api, internal } from '@/convex/_generated/api';
+import type { Id } from '@/convex/_generated/dataModel';
+import { plainTitle } from '@/convex/lib/composioApi';
+import { newCompany } from './company';
+import type { OutsideCall } from './outside';
+import { stubOutside } from './outside';
+
+const page = (items: unknown[], next: string | null = null) => ({
+  body: { items, next_cursor: next, total_pages: 1, current_page: 1, total_items: items.length },
+});
+
+const failure = (status: number, message: string) => ({
+  status,
+  body: { error: { message, code: 1, slug: 'Error', status, request_id: 'req_1' } },
+});
+
+const listedToolkit = (slug: string, more = {}) => ({
+  slug,
+  name: 'Linear',
+  type: 'native',
+  no_auth: false,
+  meta: { description: 'Issues and projects', logo: 'https://logos.composio.dev/api/linear' },
+  ...more,
+});
+
+const toolkit = (more = {}) => ({
+  slug: 'linear',
+  name: 'Linear',
+  enabled: true,
+  composio_managed_auth_schemes: ['OAUTH2'],
+  auth_config_details: [],
+  meta: { app_url: 'https://linear.app', description: 'Issues and projects', logo: '' },
+  ...more,
+});
+
+const remoteTool = (slug: string, name: string, tags: string[], more = {}) => ({
+  slug,
+  name,
+  description: `Technical words about ${name}`,
+  human_description: `${name} in Linear`,
+  toolkit: { slug: 'linear', name: 'Linear', logo: '' },
+  input_parameters: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] },
+  tags,
+  ...more,
+});
+
+const tools = [
+  remoteTool('LINEAR_SEARCH_ISSUES', 'Search Issues', ['readOnlyHint', 'idempotentHint']),
+  remoteTool('LINEAR_CREATE_LINEAR_ISSUE', 'Create Linear Issue', ['createHint']),
+  remoteTool('LINEAR_DELETE_LINEAR_ISSUE', 'LINEAR_DELETE_LINEAR_ISSUE', ['readOnlyHint', 'destructiveHint']),
+  remoteTool('LINEAR_RUN_QUERY_OR_MUTATION', 'Run query or mutation', []),
+];
+
+const authConfig = { id: 'ac_1', status: 'ENABLED', is_composio_managed: true, toolkit: { slug: 'linear' } };
+
+const activeAccount = (call: OutsideCall, more = {}) => ({
+  id: 'ca_1',
+  status: 'ACTIVE',
+  is_disabled: false,
+  user_id: call.query.user_ids,
+  toolkit: { slug: 'linear' },
+  auth_config: { id: 'ac_1', is_disabled: false },
+  ...more,
+});
+
+const linear = {
+  'GET /toolkits': () => page([listedToolkit('linear'), listedToolkit('hackernews', { no_auth: true })]),
+  'GET /toolkits/linear': () => ({ body: toolkit() }),
+  'GET /tools': ({ query }: OutsideCall) => (query.cursor ? page(tools.slice(2)) : page(tools.slice(0, 2), 'page2')),
+  'GET /auth_configs': () => page([authConfig]),
+  'POST /connected_accounts/link': () => ({
+    status: 201,
+    body: {
+      link_token: 'lt_1',
+      redirect_url: 'https://connect.composio.dev/link/lt_1',
+      expires_at: '2027-01-01T00:00:00Z',
+      connected_account_id: 'ca_1',
+    },
+  }),
+  'GET /connected_accounts': (call: OutsideCall) => page([activeAccount(call)]),
+  'DELETE /connected_accounts/ca_1': () => ({ body: { success: true, revoke_job_id: 'job_1' } }),
+  'POST /tools/execute/LINEAR_SEARCH_ISSUES': () => ({
+    body: { data: { issues: ['Dock 14'] }, error: null, successful: true, log_id: 'log_1' },
+  }),
+};
+
+const stubComposio = (routes: Parameters<typeof stubOutside>[1] = {}) =>
+  stubOutside('https://backend.composio.dev/api/v3.1', { ...linear, ...routes });
+
+const choice = {
+  app: 'linear',
+  name: 'Linear',
+  description: 'Issues',
+  account: 'personal' as const,
+  actions: [
+    { remoteName: 'LINEAR_SEARCH_ISSUES', level: 'look' as const, check: 'run' as const },
+    { remoteName: 'LINEAR_CREATE_LINEAR_ISSUE', level: 'change' as const, check: 'ask' as const },
+  ],
+};
+
+beforeEach(() => {
+  vi.stubEnv('COMPOSIO_API_KEY', 'ak_secret');
+  vi.stubEnv('APP_URL', 'https://tools.rackline.example/');
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
+
+async function companyWithLinear(account: 'personal' | 'shared' = 'personal') {
+  const company = await newCompany();
+  const { slug } = await company.as('jonas').action(api.cloud.addTool, { ...choice, account });
+  const toolId = await company.toolId(slug);
+  const open = async (key: string) =>
+    await company.t.run(async (ctx) => {
+      const [personId, openedBy] = [await company.personId(key), await company.personId('jonas')];
+      await ctx.db.insert('grants', { toolId, subject: { type: 'person', id: personId }, level: 'look', openedBy });
+    });
+  const accounts = async () => await company.t.run(async (ctx) => await ctx.db.query('accounts').take(10));
+  const run = async (key: string, input = '{"query":"dock"}') =>
+    await company.t.action(internal.composio.run, {
+      toolId,
+      personId: await company.personId(key),
+      remoteName: 'LINEAR_SEARCH_ISSUES',
+      input,
+    });
+  const connect = async (key: string) => {
+    await company.as(key).action(api.cloud.connectAccount, { toolId });
+    return await company.as(key).action(api.cloud.confirmAccount, { toolId });
+  };
+  return { ...company, linear: toolId, open, accounts, run, connect };
+}
+
+async function savedTool({ t }: Awaited<ReturnType<typeof newCompany>>, toolId: Id<'tools'>) {
+  return await t.run(async (ctx) => ({
+    tool: await ctx.db.get('tools', toolId),
+    actions: await ctx.db
+      .query('actions')
+      .withIndex('by_tool', (q) => q.eq('toolId', toolId))
+      .take(50),
+  }));
+}
+
+describe('choosing a cloud app', () => {
+  test('without a key or without signing in there is nothing to search', async () => {
+    const { t, as } = await newCompany();
+    const { calls } = stubComposio();
+    await expect(t.action(api.cloud.searchApps, { text: '' })).rejects.toThrow('Sign in first');
+    vi.stubEnv('COMPOSIO_API_KEY', undefined);
+    await expect(as('mira').action(api.cloud.searchApps, { text: '' })).rejects.toThrow(
+      'Cloud apps are not set up yet. An admin has to add a Composio key.',
+    );
+    expect(calls).toHaveLength(0);
+  });
+
+  test('search lists apps that need an account', async () => {
+    const { as } = await newCompany();
+    const { calls } = stubComposio();
+    const apps = await as('mira').action(api.cloud.searchApps, { text: ' lin ' });
+    expect(apps).toEqual([
+      {
+        slug: 'linear',
+        name: 'Linear',
+        description: 'Issues and projects',
+        logo: 'https://logos.composio.dev/api/linear',
+      },
+    ]);
+    expect(calls[0].query).toMatchObject({ search: 'lin' });
+    expect(calls[0].headers.get('x-api-key')).toBe('ak_secret');
+  });
+
+  test('actions come from every page, and anything unclear counts as a change', async () => {
+    const { as } = await newCompany();
+    stubComposio();
+    const actions = await as('mira').action(api.cloud.appActions, { app: 'linear' });
+    expect(actions.map(({ title, level }) => [title, level])).toEqual([
+      ['Create Linear issue', 'change'],
+      ['Delete Linear issue', 'change'],
+      ['Run query or mutation', 'change'],
+      ['Search issues', 'look'],
+    ]);
+  });
+
+  test('titles read like plain words', () => {
+    const google = { slug: 'googlecalendar', name: 'Google Calendar' };
+    expect(plainTitle({ name: 'GOOGLECALENDAR_FIND_FREE_SLOTS', toolkit: google })).toBe('Find free slots');
+    expect(plainTitle({ name: 'List Google Calendar Events As PDF', toolkit: google })).toBe(
+      'List Google Calendar events as PDF',
+    );
+  });
+
+  test('a rejected key or an outage gives a plain sentence', async () => {
+    const { as } = await newCompany();
+    stubComposio({ 'GET /toolkits': () => failure(401, 'Invalid API key: ak_secret') });
+    await expect(as('mira').action(api.cloud.searchApps, { text: '' })).rejects.toThrow('check the Composio key');
+    stubComposio({ 'GET /toolkits': () => failure(500, 'Traceback') });
+    await expect(as('mira').action(api.cloud.searchApps, { text: '' })).rejects.toThrow('cannot be reached right now');
+  });
+});
+
+describe('adding a cloud app', () => {
+  test('stays a draft until an admin turns it on, with the real schemas', async () => {
+    const company = await newCompany();
+    const { calls } = stubComposio();
+    const { slug } = await company.as('mira').action(api.cloud.addTool, choice);
+    expect(slug).toBe('linear');
+    const { tool, actions } = await savedTool(company, await company.toolId(slug));
+    expect(tool).toMatchObject({
+      kind: 'cloud',
+      status: 'draft',
+      toolkit: 'linear',
+      browser: 'own',
+      webUrl: 'https://linear.app',
+      ownerId: await company.personId('mira'),
+    });
+    expect(actions.map((action) => action.name)).toEqual(['create_linear_issue', 'search_issues']);
+    expect(actions[1]).toMatchObject({ level: 'look', check: 'run', title: 'Search issues' });
+    expect(JSON.parse(actions[1].inputSchema)).toEqual(tools[0].input_parameters);
+    expect(await company.levelOf('mira', slug)).toBeNull();
+    const toolId = await company.toolId(slug);
+    await expect(company.as('mira').mutation(api.tools.update, { toolId, status: 'active' })).rejects.toThrow(
+      'Only admins',
+    );
+    await company.as('jonas').mutation(api.tools.update, { toolId, status: 'active' });
+    expect(await company.levelOf('mira', slug)).toBe('change');
+    expect(calls.every((call) => call.route.startsWith('GET'))).toBe(true);
+  });
+
+  test('an admin adds it ready to use, a second one gets its own address', async () => {
+    const { as, levelOf } = await newCompany();
+    stubComposio();
+    await as('jonas').action(api.cloud.addTool, choice);
+    expect(await levelOf('jonas', 'linear')).toBe('change');
+    expect(await as('jonas').action(api.cloud.addTool, choice)).toEqual({ slug: 'linear2' });
+  });
+
+  test('agent names stay short and unique', async () => {
+    const company = await newCompany();
+    const long = `LINEAR_${'GET_A_VERY_LONG_NAME_'.repeat(5)}`;
+    const remoteNames = [`${long}ONE`, `${long}TWO`, 'LINEAR_ODD-NAME.V2'];
+    stubComposio({ 'GET /tools': () => page(remoteNames.map((name) => remoteTool(name, 'Long', []))) });
+    const { slug } = await company.as('jonas').action(api.cloud.addTool, {
+      ...choice,
+      actions: remoteNames.map((remoteName) => ({ ...choice.actions[1], remoteName })),
+    });
+    const { actions } = await savedTool(company, await company.toolId(slug));
+    const names = actions.map((action) => `${slug}_${action.name}`);
+    expect(new Set(names).size).toBe(3);
+    for (const name of names) expect(name).toMatch(/^[a-zA-Z0-9_]{1,64}$/);
+    expect(names).toContain('linear_odd_name_v2');
+  });
+
+  test('refuses unknown actions, shared accounts by non-admins and apps nobody can sign in to', async () => {
+    const { as } = await newCompany();
+    stubComposio();
+    const add = (key: string, change: Partial<FunctionArgs<typeof api.cloud.addTool>>) =>
+      as(key).action(api.cloud.addTool, { ...choice, ...change });
+    const foreign = [{ ...choice.actions[0], remoteName: 'GMAIL_SEND_EMAIL' }];
+    await expect(add('mira', { actions: foreign })).rejects.toThrow('does not offer one of these actions');
+    await expect(add('mira', { actions: [] })).rejects.toThrow('Choose at least one action');
+    await expect(add('mira', { account: 'shared' })).rejects.toThrow('Only admins can set up a shared account');
+    stubComposio({
+      'GET /auth_configs': () => page([]),
+      'GET /toolkits/linear': () => ({
+        body: toolkit({
+          composio_managed_auth_schemes: [],
+          auth_config_details: [
+            { mode: 'OAUTH2', fields: { auth_config_creation: { required: [{ name: 'client_id' }], optional: [] } } },
+          ],
+        }),
+      }),
+    });
+    await expect(add('mira', {})).rejects.toThrow('An admin has to set up sign-in for Linear');
+  });
+});
+
+describe('connecting an account', () => {
+  test('the link belongs to the signed-in person and only Composio can confirm it', async () => {
+    const outside = stubComposio();
+    const { as, linear: toolId, personId, open, accounts } = await companyWithLinear();
+    await expect(as('mira').action(api.cloud.connectAccount, { toolId })).rejects.toThrow(
+      'Ask for access to Linear first',
+    );
+    await open('mira');
+    expect(await as('mira').action(api.cloud.confirmAccount, { toolId })).toEqual({ connected: false });
+    expect(await as('mira').action(api.cloud.connectAccount, { toolId })).toEqual({
+      url: 'https://connect.composio.dev/link/lt_1',
+    });
+    const mira = await personId('mira');
+    expect(outside.to('POST /connected_accounts/link')[0].body).toEqual({
+      auth_config_id: 'ac_1',
+      user_id: mira,
+      callback_url: 'https://tools.rackline.example/tools/linear',
+    });
+    expect(await accounts()).toMatchObject([{ personId: mira, externalId: 'ca_1', status: 'pending' }]);
+    expect(await as('mira').action(api.cloud.confirmAccount, { toolId })).toEqual({ connected: true });
+    expect(outside.to('GET /connected_accounts')[0].query).toEqual({
+      connected_account_ids: 'ca_1',
+      user_ids: mira,
+      toolkit_slugs: 'linear',
+      statuses: 'ACTIVE',
+    });
+    expect((await as('mira').query(api.tools.get, { slug: 'linear' }))?.account).toEqual({
+      type: 'personal',
+      connected: true,
+    });
+    await expect(as('mira').action(api.cloud.connectAccount, { toolId })).rejects.toThrow('already connected');
+  });
+
+  test.each([
+    ['another person', { user_id: 'someone_else' }],
+    ['another account', { id: 'ca_other' }],
+    ['another app', { toolkit: { slug: 'gmail' } }],
+    ['a link nobody finished', { status: 'INITIATED' }],
+    ['a disabled account', { is_disabled: true }],
+  ])('%s is never accepted', async (_, wrong) => {
+    stubComposio({ 'GET /connected_accounts': (call) => page([activeAccount(call, wrong)]) });
+    const { connect, accounts, run } = await companyWithLinear();
+    expect(await connect('jonas')).toEqual({ connected: false });
+    expect(await accounts()).toMatchObject([{ status: 'pending' }]);
+    expect(await run('jonas')).toMatchObject({ ok: false });
+  });
+
+  test('sign-in is set up once when the app has none yet', async () => {
+    const outside = stubComposio({
+      'GET /auth_configs': () => page([]),
+      'POST /auth_configs': () => ({ status: 201, body: { toolkit: {}, auth_config: { id: 'ac_new' } } }),
+    });
+    const { connect } = await companyWithLinear();
+    expect(outside.to('POST /auth_configs')).toHaveLength(0);
+    await connect('jonas');
+    expect(outside.to('POST /auth_configs')[0].body).toEqual({
+      toolkit: { slug: 'linear' },
+      auth_config: { type: 'use_composio_managed_auth' },
+    });
+    expect(outside.to('POST /connected_accounts/link')[0].body).toMatchObject({ auth_config_id: 'ac_new' });
+  });
+
+  test('a shared account is connected by the owner or an admin and used by everyone with access', async () => {
+    const outside = stubComposio();
+    const { as, linear: toolId, open, connect, run } = await companyWithLinear('shared');
+    await open('mira');
+    expect(await run('mira')).toMatchObject({ problem: expect.stringContaining('shared Linear account') });
+    await expect(as('mira').action(api.cloud.connectAccount, { toolId })).rejects.toThrow('Only the owner');
+    await connect('jonas');
+    expect(await run('mira')).toMatchObject({ ok: true });
+    expect(outside.to('POST /tools/execute/LINEAR_SEARCH_ISSUES')[0].body).toMatchObject({ user_id: `tool_${toolId}` });
+    await expect(as('mira').action(api.cloud.disconnectAccount, { toolId })).rejects.toThrow('Only the owner');
+  });
+
+  test('disconnecting also ends it at Composio, and keeps it when that fails', async () => {
+    stubComposio({ 'DELETE /connected_accounts/ca_1': () => failure(500, 'Oops') });
+    const { as, linear: toolId, connect, accounts, t } = await companyWithLinear();
+    await connect('jonas');
+    await expect(as('jonas').action(api.cloud.disconnectAccount, { toolId })).rejects.toThrow('Could not disconnect');
+    expect(await accounts()).toHaveLength(1);
+    await t.run(async (ctx) => {
+      for (const grant of await ctx.db.query('grants').take(100)) await ctx.db.delete('grants', grant._id);
+    });
+    const outside = stubComposio();
+    await as('jonas').action(api.cloud.disconnectAccount, { toolId });
+    expect(outside.calls[0].query).toEqual({ revoke_on_delete: 'true' });
+    expect(await accounts()).toHaveLength(0);
+  });
+});
+
+describe('running a cloud action', () => {
+  const execute = 'POST /tools/execute/LINEAR_SEARCH_ISSUES';
+
+  test('uses the account of the person who asks, never someone else’s', async () => {
+    const outside = stubComposio();
+    const { personId, open, connect, run } = await companyWithLinear();
+    await open('mira');
+    await connect('jonas');
+    expect(await run('mira')).toEqual({
+      ok: false,
+      problem: 'Connect your Linear account first, then try again: https://tools.rackline.example/tools/linear',
+    });
+    expect(outside.to(execute)).toHaveLength(0);
+    const outcome = await run('jonas');
+    expect(outcome.ok && JSON.parse(outcome.text)).toEqual({ issues: ['Dock 14'] });
+    expect(outside.to(execute)[0].body).toEqual({
+      user_id: await personId('jonas'),
+      connected_account_id: 'ca_1',
+      arguments: { query: 'dock' },
+    });
+  });
+
+  test('long results are cut', async () => {
+    stubComposio({
+      [execute]: () => ({ body: { data: { text: 'x'.repeat(90_000) }, error: null, successful: true } }),
+    });
+    const { connect, run } = await companyWithLinear();
+    await connect('jonas');
+    const outcome = await run('jonas');
+    expect(outcome.ok && outcome.text.length).toBeLessThan(51_000);
+    expect(outcome.ok && outcome.text).toContain('The rest was cut off');
+  });
+
+  test.each([
+    [
+      { body: { data: {}, error: 'Issue not found', successful: false } },
+      'Linear did not accept this: Issue not found',
+    ],
+    [
+      { body: { data: {}, error: 'Traceback (most recent call last):\n  File "a.py"', successful: false } },
+      'Linear did not accept this.',
+    ],
+    [failure(400, 'Missing required field: query\n    at run (/srv/app.js:3)'), 'Missing required field: query'],
+    [failure(401, 'Invalid key ak_secret'), 'An admin has to check the Composio key.'],
+    [failure(429, 'Slow down'), 'Linear is busy.'],
+    [failure(502, 'Bad gateway'), 'Check in Linear whether it worked'],
+  ])('a failure is told in plain words (%#)', async (answer, words) => {
+    stubComposio({ [execute]: () => answer });
+    const { connect, run } = await companyWithLinear();
+    await connect('jonas');
+    const outcome = await run('jonas');
+    expect(outcome).toEqual({ ok: false, problem: expect.stringContaining(words) });
+    expect(JSON.stringify(outcome)).not.toMatch(/ak_secret|a\.py|app\.js/);
+  });
+
+  test('an account that stopped working asks to connect again', async () => {
+    stubComposio();
+    const { as, linear: toolId, connect, run } = await companyWithLinear();
+    await connect('jonas');
+    stubComposio({ [execute]: () => failure(422, 'Account expired'), 'GET /connected_accounts': () => page([]) });
+    expect(await run('jonas')).toMatchObject({ problem: expect.stringContaining('Connect your Linear account') });
+    expect((await as('jonas').query(api.tools.get, { slug: 'linear' }))?.account?.connected).toBe(false);
+    await as('jonas').action(api.cloud.connectAccount, { toolId });
+  });
+
+  test('without a key, or with unreadable details, nothing is sent', async () => {
+    const outside = stubComposio();
+    const { connect, run } = await companyWithLinear();
+    await connect('jonas');
+    expect(await run('jonas', '[1]')).toMatchObject({ problem: expect.stringContaining('could not be read') });
+    vi.stubEnv('COMPOSIO_API_KEY', undefined);
+    expect(await run('jonas')).toMatchObject({ problem: expect.stringContaining('Cloud apps are not set up yet') });
+    expect(outside.to(execute)).toHaveLength(0);
+  });
+});
