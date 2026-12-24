@@ -12,7 +12,8 @@ import { activeAdmins, decidingOwner } from './lib/viewer';
 import { actionsOf } from './tools';
 
 const DAY = 24 * 60 * 60 * 1000;
-const MAX_REMINDERS = 50;
+const MAX_REMINDERS = 5;
+const MAX_AT_ONCE = 50;
 const MAX_RECIPIENTS = 50;
 
 const firstName = (name: string) => name.trim().split(/\s+/)[0];
@@ -88,7 +89,9 @@ export async function requestDecided(ctx: MutationCtx, requestId: Id<'requests'>
   const decider = firstName((await nameOf(ctx, request.decidedBy)) ?? 'Someone');
   if (request.status === 'approved') {
     const opened = `${decider} opened ${tool.name}`;
-    const next = request.agent ? ` Go back to ${request.agent} and say: try again.` : '';
+    const next = request.agent
+      ? ` If ${request.agent} is still waiting, it carries on by itself. If it has stopped, tell it: go on.`
+      : '';
     const ownAccount = `You also need your own account in ${tool.name}. You can connect it on the tool page.`;
     await send(ctx, [
       {
@@ -176,9 +179,15 @@ export const escalate = internalMutation({
     const overdue = await ctx.db
       .query('requests')
       .withIndex('by_status', (q) => q.eq('status', 'waiting').eq('escalated', false).lt('_creationTime', cutoff))
-      .take(MAX_REMINDERS);
-    for (const { _id: requestId } of overdue) {
-      await ctx.db.patch('requests', requestId, { escalated: true });
+      .take(MAX_AT_ONCE);
+    const stillWaiting = await ctx.db
+      .query('requests')
+      .withIndex('by_reminder', (q) => q.eq('status', 'waiting').gt('remindedAt', undefined).lte('remindedAt', cutoff))
+      .take(MAX_AT_ONCE);
+    for (const { _id: requestId, reminders: sent = 0 } of [...overdue, ...stillWaiting]) {
+      const reminders = sent + 1;
+      const remindedAt = reminders < MAX_REMINDERS ? Date.now() : undefined;
+      await ctx.db.patch('requests', requestId, { escalated: true, reminders, remindedAt });
       await requestOverdue(ctx, requestId);
     }
   },
@@ -186,14 +195,15 @@ export const escalate = internalMutation({
 
 async function requestOverdue(ctx: MutationCtx, requestId: Id<'requests'>) {
   const waiting = await loadWaiting(ctx, requestId);
-  if (!waiting) return;
+  if (waiting?.person.status !== 'active') return;
   const { request, person, tool, owner, admins } = waiting;
   const message = {
     subject: `${firstName(person.name)} is still waiting for ${tool.name}`,
     quote: reasonOf(request),
     button: reviewButton(request),
   };
-  const asked = `${person.name} wants to ${await wish(ctx, waiting)} and has waited for more than a working day.`;
+  const days = request.reminders === 1 ? 'a working day' : `${request.reminders} working days`;
+  const asked = `${person.name} wants to ${await wish(ctx, waiting)} and has waited for more than ${days}.`;
   const silent = `${(await nameOf(ctx, tool.ownerId)) ?? ''} has not answered yet. As an admin you can decide too.`;
   await send(ctx, [
     ...(owner ? [{ ...message, to: [owner.email], lines: [asked] }] : []),

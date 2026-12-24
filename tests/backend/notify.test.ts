@@ -117,7 +117,7 @@ describe('after a decision', () => {
     const [{ to, subject, html }] = sent();
     expect(to).toEqual(['mira@rackline.example']);
     expect(subject).toBe('Selin opened Billing admin');
-    expect(html).toContain('Selin opened Billing admin. Go back to Claude and say: try again.');
+    expect(html).toContain('If Claude is still waiting, it carries on by itself. If it has stopped, tell it: go on.');
     expect(html).toContain('You can now look things up.');
     expect(html).toContain('https://tools.rackline.example/tools/billing');
   });
@@ -176,7 +176,7 @@ describe('requests nobody answers', () => {
     expect(oneWorkingDayBefore(MONDAY - 48 * HOUR)).toBeNull();
   });
 
-  test('owner and admins are reminded once', async () => {
+  test('owner and admins are reminded every further working day, five times at most', async () => {
     const { sent } = stubResend();
     const { t, as, ask, settle } = await company();
     await as('mira').mutation(api.requests.withdraw, {
@@ -197,6 +197,20 @@ describe('requests nobody answers', () => {
     expect(mails[0].subject).toBe('Noor is still waiting for Billing admin');
     expect(mails[1].html).toContain('Selin Kaya has not answered yet. As an admin you can decide too.');
     expect((await as('jonas').query(api.requests.inbox, {})).others[0].escalated).toBe(true);
-    expect(await escalate(MONDAY + 50 * HOUR)).toHaveLength(2);
+    expect(await escalate(MONDAY + 26 * HOUR)).toHaveLength(2);
+    const again = await escalate(MONDAY + 49 * HOUR);
+    expect(again).toHaveLength(4);
+    expect(again[2].html).toContain('has waited for more than 2 working days');
+    for (const [days, expected] of [
+      [3, 6],
+      [4, 8],
+      [5, 8],
+      [6, 8],
+      [7, 10],
+      [8, 10],
+      [9, 10],
+    ]) {
+      expect(await escalate(MONDAY + (days * 24 + 1) * HOUR), `day ${days}`).toHaveLength(expected);
+    }
   });
 });
