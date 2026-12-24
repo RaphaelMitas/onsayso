@@ -65,6 +65,7 @@ export default defineSchema({
     team: v.optional(v.string()),
     status: v.union(v.literal('active'), v.literal('suspended')),
     isAdmin: v.boolean(),
+    directoryId: v.optional(v.string()),
     directoryUserId: v.optional(v.string()),
     suspendedByDirectory: v.optional(v.boolean()),
   })
@@ -157,10 +158,14 @@ export default defineSchema({
     openedLevel: v.optional(level),
     openedFor: v.optional(subject),
     escalated: v.boolean(),
+    reminders: v.optional(v.number()),
+    remindedAt: v.optional(v.number()),
   })
     .index('by_person', ['personId', 'toolId'])
+    .index('by_decision', ['personId', 'status', 'decidedAt'])
     .index('by_tool', ['toolId', 'status'])
-    .index('by_status', ['status', 'escalated']),
+    .index('by_status', ['status', 'escalated'])
+    .index('by_reminder', ['status', 'remindedAt']),
 
   agentKeys: defineTable({
     personId: v.id('people'),
@@ -192,6 +197,8 @@ export default defineSchema({
     door,
     account: v.union(v.literal('personal'), v.literal('shared'), v.literal('none')),
     inputs: v.optional(v.string()),
+    label: v.optional(v.string()),
+    confirmedAt: v.optional(v.number()),
     status: callStatus,
     problem: v.optional(v.string()),
   }).index('by_person', ['personId']),

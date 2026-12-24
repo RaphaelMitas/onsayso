@@ -1,3 +1,6 @@
+import type { ActionInput } from './input';
+import { fillLabel } from './input';
+
 const MAX_LENGTH = 2000;
 const HIDDEN = 'hidden';
 
@@ -32,14 +35,20 @@ function looksSecret(text: string) {
 
 function mask(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(mask);
-  if (typeof value === 'object' && value !== null) {
-    return Object.fromEntries(
-      Object.entries(value).map(([key, inner]) => [key, SECRET_KEY.test(key) ? HIDDEN : mask(inner)]),
-    );
-  }
+  if (typeof value === 'object' && value !== null) return maskFields(value);
   return (typeof value === 'string' || typeof value === 'number') && looksSecret(String(value)) ? HIDDEN : value;
 }
 
-export function maskedInputs(input: Record<string, unknown>) {
-  return JSON.stringify(mask(input)).slice(0, MAX_LENGTH);
+function maskFields(fields: object) {
+  return Object.fromEntries(
+    Object.entries(fields).map(([key, inner]) => [key, SECRET_KEY.test(key) ? HIDDEN : mask(inner)]),
+  );
+}
+
+export function maskedInputs(input: ActionInput) {
+  return JSON.stringify(maskFields(input)).slice(0, MAX_LENGTH);
+}
+
+export function maskedLabel(template: string, input: ActionInput) {
+  return fillLabel(template, maskFields(input)).slice(0, MAX_LENGTH);
 }

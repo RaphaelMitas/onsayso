@@ -10,6 +10,7 @@ import { log, requireAdmin, requirePerson } from './lib/viewer';
 
 const VIEW_MS = 30 * 60 * 1000;
 const MAX_REASON = 300;
+const MAX_OPENED = 50;
 
 function callCard(call: Doc<'calls'>) {
   return {
@@ -22,6 +23,8 @@ function callCard(call: Doc<'calls'>) {
     door: call.door,
     account: call.account,
     inputs: call.inputs ?? null,
+    label: call.label ?? null,
+    confirmedAt: call.confirmedAt ?? null,
     status: call.status,
     problem: call.problem ?? null,
   };
@@ -43,6 +46,36 @@ export const mine = query({
       .order('desc')
       .paginate(paginationOpts);
     return { ...calls, page: calls.page.map(callCard) };
+  },
+});
+
+export const opened = query({
+  args: {},
+  handler: async (ctx) => {
+    const person = await requirePerson(ctx);
+    const answered = async (status: 'approved' | 'declined') =>
+      await ctx.db
+        .query('requests')
+        .withIndex('by_decision', (q) => q.eq('personId', person._id).eq('status', status))
+        .order('desc')
+        .take(MAX_OPENED);
+    const requests = [...(await answered('approved')), ...(await answered('declined'))];
+    const rows = await Promise.all(
+      requests.map(async (request) => {
+        const tool = await ctx.db.get('tools', request.toolId);
+        return {
+          id: request._id,
+          at: request.decidedAt ?? request._creationTime,
+          by: await nameOf(ctx, request.decidedBy),
+          tool: tool?.name ?? '',
+          slug: tool?.slug ?? '',
+          level: request.openedLevel ?? request.level,
+          note: request.note ?? null,
+          kind: request.status === 'approved' ? ('opened' as const) : ('declined' as const),
+        };
+      }),
+    );
+    return rows.sort((a, b) => b.at - a.at).slice(0, MAX_OPENED);
   },
 });
 

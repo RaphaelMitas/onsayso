@@ -4,8 +4,8 @@ import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
 import type { callStatus, door } from '../schema';
 import { accessOf, levelIn, ruleFor } from './access';
-import { maskedInputs } from './mask';
-import { readInput } from './input';
+import { inputProblem, readInput } from './input';
+import { maskedInputs, maskedLabel } from './mask';
 import { nameOf } from './present';
 import { refuse } from './refuse';
 import { countUse } from './usage';
@@ -64,6 +64,14 @@ export async function ruleOn(
   return { allowed: true, mode: rule };
 }
 
+function keptInput(tool: Doc<'tools'>, action: Doc<'actions'> | undefined, sent: string | undefined) {
+  if (!tool.logInputs || sent === undefined) return {};
+  const input = readInput(sent);
+  const inputs = maskedInputs(input);
+  if (!action?.confirmLabel || inputProblem(action.inputSchema, sent)) return { inputs };
+  return { inputs, label: maskedLabel(action.confirmLabel, input) };
+}
+
 export async function recordCall(
   ctx: MutationCtx,
   args: {
@@ -89,7 +97,7 @@ export async function recordCall(
     agentVerified: agent.verified,
     door: args.door,
     account: tool.account ?? 'none',
-    inputs: tool.logInputs && input !== undefined ? maskedInputs(readInput(input)) : undefined,
+    ...keptInput(tool, action, input),
     status: args.status,
     problem: args.problem,
   });

@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { api } from '@/convex/_generated/api';
+import { newCompanyWithAgents } from './agent';
 import { newCompany } from './company';
 
 const firstPage = { numItems: 20, cursor: null };
@@ -52,5 +53,61 @@ describe('usage', () => {
     const { tools } = await as('jonas').query(api.usage.month, { month });
     expect(tools.find((tool) => tool.slug === 'dock')).toMatchObject({ hidden: true, uses: null, through: [] });
     expect(tools.find((tool) => tool.slug === 'billing')).toMatchObject({ hidden: false, uses: 486 });
+  });
+});
+
+describe('what a person sees about themselves', () => {
+  const page = { paginationOpts: firstPage };
+
+  test('a confirmed change says exactly what was done and when it was confirmed', async () => {
+    const { as, agentOf, waitingCheck, runScheduled } = await newCompanyWithAgents();
+    const { call } = await agentOf('selin');
+    await call('billing_create_refund', { ride: '88213', rider: 'Jule Peters', amount: '14.20' });
+    const latest = async () => (await as('selin').query(api.activity.mine, page)).page[0];
+    expect(await latest()).toMatchObject({ label: 'Refund €14.20 to Jule Peters', confirmedAt: null });
+    const { id } = await waitingCheck('selin');
+    await as('selin').mutation(api.checks.decide, { checkId: id, go: true, remember: false });
+    await runScheduled();
+    expect(await latest()).toMatchObject({ status: 'done', confirmedAt: expect.any(Number) });
+    await call('billing_find_payment', { ride: '88213' });
+    expect(await latest()).toMatchObject({ label: null, confirmedAt: null });
+  });
+
+  test('the label hides secrets, stays away with the inputs, and is never half filled', async () => {
+    const { as, toolId, agentOf } = await newCompanyWithAgents();
+    const { call } = await agentOf('selin');
+    const latest = async () => (await as('selin').query(api.activity.mine, page)).page[0].label;
+    await call('billing_create_refund', { ride: '88213', rider: '4111 1111 1111 1111', amount: '14.20' });
+    expect(await latest()).toBe('Refund €14.20 to hidden');
+    await as('selin').mutation(api.tools.update, { toolId: await toolId('billing'), logInputs: false });
+    await call('billing_create_refund', { ride: '88213', rider: 'Jule Peters', amount: '14.20' });
+    expect(await latest()).toBeNull();
+    const mira = await agentOf('mira');
+    await as('selin').mutation(api.tools.update, { toolId: await toolId('billing'), logInputs: true });
+    await mira.call('billing_create_refund', { ride: '88213' });
+    const [refused] = (await as('mira').query(api.activity.mine, page)).page;
+    expect(refused).toMatchObject({ status: 'refused', label: null, inputs: '{"ride":"88213"}' });
+  });
+
+  test('answers to requests show who decided, newest first, and only the own ones', async () => {
+    const { as, personId, waitingRequest } = await newCompany();
+    const decline = { type: 'decline' as const, note: 'Send refunds to me.' };
+    await as('selin').mutation(api.requests.decide, { requestId: await waitingRequest(), decision: decline });
+    expect(await as('mira').query(api.activity.opened, {})).toMatchObject([
+      { kind: 'declined', by: 'Selin Kaya', slug: 'billing', level: 'change', note: 'Send refunds to me.' },
+    ]);
+    const billing = (await as('mira').query(api.tools.get, { slug: 'billing' }))?.id;
+    if (!billing) throw new Error('No billing');
+    const again = { toolId: billing, level: 'change' as const, reason: 'Refund' };
+    const requestId = await as('mira').mutation(api.requests.make, again);
+    const subject = { type: 'person' as const, id: await personId('mira') };
+    const decision = { type: 'open' as const, subject, level: 'look' as const };
+    await as('selin').mutation(api.requests.decide, { requestId, decision });
+    const opened = await as('mira').query(api.activity.opened, {});
+    expect(opened.map(({ kind, level }) => [kind, level])).toEqual([
+      ['opened', 'look'],
+      ['declined', 'change'],
+    ]);
+    expect(await as('selin').query(api.activity.opened, {})).toEqual([]);
   });
 });

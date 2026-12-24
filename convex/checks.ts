@@ -126,6 +126,7 @@ export const decide = mutation({
     if (check.status !== 'waiting' || check.input === undefined) refuse('You already decided this.');
     if (!go) return await endCall(ctx, check.callId, { status: 'stopped' });
     if (remember && action.check === 'always') refuse('The owner wants a check every time.');
+    await ctx.db.patch('calls', check.callId, { confirmedAt: Date.now() });
 
     const rule = await ruleOn(ctx, { personId: person._id, actionId: action._id, door: 'agent' });
     if (!rule.allowed) return await endCall(ctx, check.callId, { status: 'refused', problem: rule.problem });
