@@ -1,0 +1,33 @@
+import { expect, test } from './demo';
+
+const everyone = ['/', '/tools/tickets', '/groups', '/activity', '/connect', '/tools/new', '/what-we-store'];
+const owner = ['/requests', '/tools/billing', '/usage'];
+const admin = ['/access', '/usage', '/settings', '/welcome', '/requests'];
+
+const visits = [
+  { name: 'Noor Haddad', paths: everyone },
+  { name: 'Selin Kaya', paths: owner },
+  { name: 'Jonas Weil', paths: admin },
+];
+
+for (const { name, paths } of visits) {
+  test(`every page of ${name} works on a phone and a desktop`, async ({ demo }) => {
+    const page = await demo.as(name);
+    for (const width of [360, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      for (const path of paths) {
+        await page.goto(path);
+        await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+        const spill = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+        expect(spill, `${path} at ${width}`).toBeLessThanOrEqual(0);
+      }
+    }
+  });
+}
+
+test('people without the role see nothing of the admin pages', async ({ demo }) => {
+  const mira = await demo.as('Mira Adler');
+  await expect(mira.getByRole('link', { name: 'Settings' })).toHaveCount(0);
+  await mira.goto('/access');
+  await expect(mira.getByRole('main').getByRole('link', { name: /Refund crew/ })).toHaveCount(0);
+});

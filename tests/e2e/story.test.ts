@@ -1,0 +1,97 @@
+import { expect, idIn, linkIn, test } from './demo';
+
+const refund = { ride: '88213', rider: 'Jule Peters', amount: '14.20' };
+
+test('Claude asks, Selin opens, Mira confirms, and the record has a name on it', async ({ demo }) => {
+  const mira = await demo.as('Mira Adler');
+  const claude = await demo.connectAgent(mira, 'Claude');
+  expect(await claude.tools()).not.toContain('billing_create_refund');
+
+  const refused = await claude.call('billing_create_refund', refund);
+  expect(refused).toContain('Selin Kaya');
+
+  const asked = await claude.call('request_access', {
+    tool: 'billing',
+    level: 'change',
+    reason: 'Refund ride 88213, the dock never locked.',
+  });
+  const requestLink = linkIn(asked, 'requests');
+  const decision = claude.call('wait_for', { id: idIn(requestLink) });
+
+  const selin = await demo.as('Selin Kaya');
+  await selin.getByRole('link', { name: /Requests/ }).click();
+  await selin.getByRole('link', { name: /Mira Adler/ }).click();
+  await expect(selin.getByRole('heading', { name: 'Mira wants to issue refunds in Billing admin' })).toBeVisible();
+  await expect(selin.getByText('Written by Claude')).toBeVisible();
+  await selin.getByRole('button', { name: 'Open for Mira' }).click();
+  const opened = selin.getByRole('heading', { name: 'Billing admin is open for Mira' });
+  await expect(opened).toBeFocused();
+  expect(await decision).toMatch(/open/i);
+
+  const paused = await claude.call('billing_create_refund', refund);
+  const checkLink = linkIn(paused, 'checks');
+  await mira.goto(checkLink);
+  await expect(mira.getByText('88213')).toBeVisible();
+  await expect(mira.getByLabel(/Don.t ask again/)).toHaveCount(0);
+  await mira.getByRole('button', { name: 'Refund €14.20 to Jule Peters' }).click();
+  expect(await claude.call('wait_for', { id: idIn(checkLink) })).toMatch(/refund/i);
+  expect(await claude.call('wait_for', { id: idIn(checkLink) })).not.toMatch(/14\.20/);
+
+  await mira.goto('/activity');
+  await expect(mira.getByText(/Claude.*Billing admin/).first()).toBeVisible();
+});
+
+test('one approval opens the browser too, and closing shuts both doors', async ({ demo }) => {
+  const mira = await demo.as('Mira Adler');
+  const claude = await demo.connectAgent(mira, 'Claude');
+  const selin = await demo.as('Selin Kaya');
+  await selin.goto('/requests');
+  await selin.getByRole('link', { name: /Mira Adler/ }).click();
+  await selin.getByRole('button', { name: 'Open for more people' }).click();
+  await selin.getByText('Refund crew, 4 people').click();
+  await expect(selin.getByText('Mira can add anyone without asking you.')).toBeVisible();
+  await selin.getByRole('button', { name: 'Open for 4 people' }).click();
+  await expect(selin.getByRole('heading', { name: 'Billing admin is open for Refund crew' })).toBeVisible();
+
+  await mira.goto('/tools/billing');
+  const popup = mira.context().waitForEvent('page');
+  await mira.getByRole('button', { name: 'Open Billing admin in the browser' }).click();
+  const billing = await popup;
+  await expect(billing.getByRole('heading', { name: 'Billing admin' })).toBeVisible();
+  await expect(billing.getByText('signed in as Mira Adler')).toBeVisible();
+  expect(await claude.tools()).toContain('billing_create_refund');
+
+  const jonas = await demo.as('Jonas Weil');
+  await jonas.goto('/access');
+  await jonas
+    .getByRole('main')
+    .getByRole('link', { name: /Refund crew/ })
+    .click();
+  await jonas.getByRole('group', { name: 'Billing admin for Refund crew' }).getByText('Closed').click();
+  await jonas.getByRole('button', { name: /Review/ }).click();
+  await jonas.getByRole('dialog').getByRole('button', { name: 'Close for 4 people' }).click();
+  await expect(jonas.getByText('Billing admin updated')).toBeVisible();
+
+  await billing.reload();
+  await expect(billing.getByRole('heading', { name: 'This tool is not open for you' })).toBeVisible();
+  expect(await claude.tools()).not.toContain('billing_create_refund');
+  expect(await claude.call('billing_find_payment', { ride: '88213' })).toContain('Selin Kaya');
+});
+
+test('an intranet tool answers through the connector', async ({ demo }) => {
+  const mira = await demo.as('Mira Adler');
+  const claude = await demo.connectAgent(mira, 'Claude');
+  expect(await claude.call('dock_dock_status', { dock: '14' })).toMatch(/14/);
+  expect(await claude.call('dock_restart_dock', { dock: '14' })).toContain('Tomasz Brandt');
+});
+
+test('declining tells Mira what to do instead', async ({ demo }) => {
+  const selin = await demo.as('Selin Kaya');
+  await selin.goto('/requests');
+  await selin.getByRole('link', { name: /Mira Adler/ }).click();
+  await selin.getByRole('button', { name: 'Decline' }).click();
+  await selin.getByLabel('What should Mira do instead?').fill('Send refunds to me for now.');
+  await selin.getByRole('button', { name: 'Decline and send' }).click();
+  const mira = await demo.as('Mira Adler');
+  await expect(mira.getByText(/Send refunds to me for now/)).toBeVisible();
+});

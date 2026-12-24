@@ -15,6 +15,7 @@
     "connector": "node connector/index.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:e2e": "playwright test",
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",

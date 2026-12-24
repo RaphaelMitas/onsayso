@@ -28,6 +28,7 @@ export function OpenInBrowser({ tool, label = 'Open', look }: OpenInBrowserProps
 
   const open = () => {
     const tab = window.open('', '_blank');
+    if (tab) tab.opener = null;
     void run(async () => {
       const { url } = await createTicket({ toolId: tool.id }).catch((error) => {
         tab?.close();
