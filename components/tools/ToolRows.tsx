@@ -5,7 +5,7 @@ import type { FunctionReturnType } from 'convex/server';
 import { useState } from 'react';
 import { useViewer } from '@/components/shell/viewer';
 import { api } from '@/convex/_generated/api';
-import { firstName, levelLabel, momentWords, yourReasons } from '@/lib/words';
+import { asSentence, firstName, levelLabel, momentWords, yourReasons } from '@/lib/words';
 import { useNow } from '@/lib/useNow';
 import { useRun } from '@/lib/useRun';
 import { Button } from '../ui/Button';
@@ -66,7 +66,7 @@ export function LockedToolRow({ tool }: ToolProps) {
             </>
           ) : (
             <>
-              {tool.description} {owner} decides who gets it.
+              {asSentence(tool.description)} {owner} decides who gets it.
             </>
           )}
         </>

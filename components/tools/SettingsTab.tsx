@@ -117,7 +117,7 @@ export function SettingsTab({ tool }: { tool: ToolDetails }) {
           <p>
             {tool.browser === 'own'
               ? `Agents can’t use it from then on, whoever they work for. ${ownSignIn(tool.name)}`
-              : `It stops for everyone right away, ${doorWords(tool.browser)}.`}{' '}
+              : `It stops for everyone right away ${doorWords(tool.browser)}.`}{' '}
             You can turn it on again any time.
           </p>
         </ConfirmDialog>

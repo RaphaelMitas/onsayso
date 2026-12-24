@@ -14,6 +14,8 @@ const list = new Intl.ListFormat('en-GB');
 
 export const upperFirst = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
+export const asSentence = (text: string) => (/[^.!?…]$/.test(text) ? `${text}.` : text);
+
 export const joinWords = (words: string[]) => list.format(words);
 
 const MAX_TITLES = 3;

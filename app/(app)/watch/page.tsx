@@ -209,7 +209,7 @@ function Recorded({ call, slug }: { call: Call; slug: string }) {
         ]}
       />
       <div className="mt-5 flex flex-wrap gap-2">
-        <ButtonLink href="/activity" look="primary">
+        <ButtonLink href="/activity" look={call.status === 'done' ? 'primary' : 'secondary'}>
           See your activity
         </ButtonLink>
         <Button onClick={() => setRestarting(true)}>Watch from the start</Button>

@@ -27,7 +27,7 @@ import { Status } from '@/components/ui/Status';
 import { api } from '@/convex/_generated/api';
 import type { Level } from '@/convex/lib/access';
 import { youGetWords } from '@/lib/doors';
-import { doingWords, firstName } from '@/lib/words';
+import { asSentence, doingWords, firstName } from '@/lib/words';
 
 type Tab = { key: string; label: string; view: ComponentType<{ tool: ToolDetails }> };
 
@@ -64,7 +64,8 @@ export default function ToolPage() {
       title={tool.name}
       intro={
         <>
-          {tool.description} {tool.owner.id === me.id ? 'You decide' : `${tool.owner.name} decides`} who gets it.
+          {asSentence(tool.description)} {tool.owner.id === me.id ? 'You decide' : `${tool.owner.name} decides`} who
+          gets it.
         </>
       }
       actions={tool.level && <OpenInBrowser tool={tool} label="Open in browser" look="primary" />}

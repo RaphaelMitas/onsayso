@@ -38,7 +38,7 @@ export function RequestResult({ request, mark, back, focus }: ResultProps) {
       tone: 'ok' as const,
       word: 'Open',
       title: `${tool.name} is open for ${isGroup ? openedFor.name : isMine ? 'you' : name}`,
-      text: `${isMine ? 'You' : isGroup ? `${peopleWords(openedFor.size)}` : name} can now ${doing}, ${tool.browser === 'linked' ? 'in the browser and through' : 'through'} ${isMine ? 'your' : 'their'} agents.${tool.browser === 'own' ? ` ${ownSignIn(tool.name)}` : ''}`,
+      text: `${isMine ? 'You' : isGroup ? `${peopleWords(openedFor.size)}` : name} can now ${doing} ${tool.browser === 'linked' ? 'in the browser and through' : 'through'} ${isMine ? 'your' : 'their'} agents.${tool.browser === 'own' ? ` ${ownSignIn(tool.name)}` : ''}`,
     },
     declined: {
       tone: 'no' as const,

@@ -41,7 +41,7 @@ function impact(
     if (isPerson) {
       lines.push(
         lose > 0
-          ? `${who} loses this access, ${through}.`
+          ? `${who} loses this access ${through}.`
           : keep > 0
             ? `${who} keeps ${tool.name} through a group.`
             : `Nothing changes for ${who}.`,
@@ -62,13 +62,13 @@ function impact(
       lose > 0
         ? `${who} can only ${levelWords[level]} from now on.`
         : gain > 0
-          ? `${who} can ${levelWords[level]}, ${through}, until you close it.`
+          ? `${who} can ${levelWords[level]} ${through} until you close it.`
           : keep > 0
             ? `${who} can already ${levelWords[level]} through a group.`
             : `Nothing changes for ${who}.`,
     );
   } else {
-    if (gain > 0) lines.push(`${peopleWords(gain)} can newly ${levelWords[level]}, ${through}.`);
+    if (gain > 0) lines.push(`${peopleWords(gain)} can newly ${levelWords[level]} ${through}.`);
     if (lose > 0) lines.push(`${peopleWords(lose)} can only ${levelWords[level]} from now on.`);
     if (keep > 0) lines.push(`Nothing changes for ${peopleWords(keep)}.`);
     if (subject.type === 'group') lines.push(`Anyone who joins ${subjectName} later gets it too.`);
