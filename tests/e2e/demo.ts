@@ -54,7 +54,7 @@ async function connectAgent(page: Page, name: string) {
 type Demo = { as: (name: string) => Promise<Page>; connectAgent: typeof connectAgent };
 
 export const test = base.extend<{ demo: Demo }>({
-  demo: async ({ browser }, use) => {
+  demo: async ({ browser }, provide) => {
     const pages: { page: Page; problems: string[] }[] = [];
     const as = async (name: string) => {
       const page = await playAs(browser, name);
@@ -65,7 +65,7 @@ export const test = base.extend<{ demo: Demo }>({
     await starter.getByRole('button', { name: /start (the demo )?over/i }).click();
     await starter.getByRole('dialog').getByRole('button', { name: 'Start over' }).click();
     await expect(starter.getByText('The demo is back at the start')).toBeVisible();
-    await use({ as, connectAgent });
+    await provide({ as, connectAgent });
     for (const { page, problems } of pages) {
       expect(problems).toEqual([]);
       await page.context().close();
