@@ -21,6 +21,13 @@ export async function requireAdmin(ctx: QueryCtx) {
   return person.isAdmin ? person : refuse('Only admins can do this.');
 }
 
+export async function personWith(ctx: QueryCtx, email: string) {
+  return await ctx.db
+    .query('people')
+    .withIndex('by_email', (q) => q.eq('email', email))
+    .first();
+}
+
 export function runsTool(person: Doc<'people'>, tool: Doc<'tools'>) {
   return person.isAdmin || tool.ownerId === person._id;
 }

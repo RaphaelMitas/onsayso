@@ -6,7 +6,7 @@ import { stubOutside } from './outside';
 
 type User = { id: string; email: string | null; name?: string; state?: string; department?: string };
 type Group = { id: string; name: string; members: string[] };
-type Directory = { state?: string; users: User[]; groups: Group[] };
+type Directory = { id?: string; state?: string; users: User[]; groups: Group[] };
 
 const PAGE = 2;
 
@@ -19,20 +19,21 @@ function paged({ query }: OutsideCall, items: { id: string }[]) {
 }
 
 function stubWorkOS(directories: Directory[], broken: Parameters<typeof stubOutside>[1] = {}) {
-  const listed = directories.map(({ state = 'linked' }, index) => ({
+  const listed = directories.map(({ id, state = 'linked' }, index) => ({
     object: 'directory',
-    id: `directory_${index}`,
+    id: id ?? `directory_${index}`,
     name: `Rackline ${index}`,
     state,
   }));
   const routes: Parameters<typeof stubOutside>[1] = { 'GET /directories': (call) => paged(call, listed) };
   directories.forEach(({ users, groups }, index) => {
-    routes[`GET /directories/directory_${index}/groups`] = (call) =>
+    const { id: directoryId } = listed[index];
+    routes[`GET /directories/${directoryId}/groups`] = (call) =>
       paged(
         call,
         groups.map(({ id, name }) => ({ object: 'directory_group', id, name, idp_id: `idp_${id}` })),
       );
-    routes[`GET /directories/directory_${index}/users`] = (call) => {
+    routes[`GET /directories/${directoryId}/users`] = (call) => {
       const members = groups.find((group) => group.id === call.query.group)?.members;
       const wanted = users.filter((user) => !call.query.group || members?.includes(user.id));
       return paged(
@@ -107,6 +108,7 @@ describe('people from the company directory', () => {
   test('an unchanged directory changes nothing', async () => {
     const { sync, everything, settings } = await realCompany();
     const { calls } = stubWorkOS([{ users: staff(), groups: teams }]);
+    await sync();
     const before = await everything();
     expect(await sync()).toEqual({ people: 12, groups: 4 });
     expect(await everything()).toEqual(before);
@@ -160,6 +162,20 @@ describe('people from the company directory', () => {
     expect(await levelOf('mira', 'dock')).toBe('look');
   });
 
+  test('whoever comes back finds requests answered that were opened meanwhile', async () => {
+    const { as, sync, toolId } = await realCompany();
+    stubWorkOS([{ users: staff({ mira: null }), groups: teams }]);
+    await sync();
+    await as('selin').mutation(api.grants.set, {
+      toolId: await toolId('billing'),
+      subject: { type: 'everyone' },
+      level: 'change',
+    });
+    stubWorkOS([{ users: staff(), groups: teams }]);
+    await sync();
+    expect(await as('mira').query(api.activity.opened, {})).toMatchObject([{ kind: 'opened', by: 'Selin Kaya' }]);
+  });
+
   test('a new entry with the email of someone who left starts from nothing', async () => {
     const { t, as, sync, person, personId, toolId, membersOf } = await realCompany();
     const former = await personId('selin');
@@ -169,6 +185,8 @@ describe('people from the company directory', () => {
       subject: { type: 'person', id: former },
       level: 'change',
     });
+    stubWorkOS([{ users: staff(), groups: teams }]);
+    await sync();
     stubWorkOS([{ users: staff({ selin: null }), groups: teams }]);
     await sync();
     stubWorkOS([{ users: staff({ selin: { id: 'demo_other_selin', name: 'Selin Kurt' } }), groups: teams }]);
@@ -183,6 +201,77 @@ describe('people from the company directory', () => {
     const { rows } = await as('tomasz').query(api.tools.whoCanUse, { toolId: await toolId('stock') });
     expect(rows.map((row) => row.name)).not.toContain('Selin Kurt');
     expect(await membersOf('Finance')).toEqual(['Greta Lind']);
+  });
+
+  test('people keep everything when the company moves to another directory that fills slowly', async () => {
+    const { t, as, sync, personId, toolId, levelOf } = await realCompany();
+    await as('jonas').mutation(api.people.update, { personId: await personId('karla'), status: 'suspended' });
+    await as('tomasz').mutation(api.grants.set, {
+      toolId: await toolId('stock'),
+      subject: { type: 'person', id: await personId('noor') },
+      level: 'change',
+    });
+    stubWorkOS([{ users: staff(), groups: teams }]);
+    await sync();
+    const rows = async () =>
+      await t.run(async (ctx) =>
+        (await ctx.db.query('people').take(100)).map(({ _id, subject, email, status, isAdmin }) => {
+          return { _id, subject, email, status, isAdmin };
+        }),
+      );
+    const before = await rows();
+    const moved = staff().map((user) => ({ ...user, id: `new_${user.id}` }));
+    const support = { id: 'new_support', name: 'Support', members: ['new_demo_mira'] };
+    stubWorkOS([{ id: 'directory_new', users: moved.slice(0, 1), groups: [support] }]);
+    await sync();
+    expect((await rows()).filter(({ status }) => status === 'active')).toHaveLength(2);
+    stubWorkOS([{ id: 'directory_new', users: moved, groups: [support] }]);
+    await sync();
+    expect(await rows()).toEqual(before);
+    expect(await levelOf('noor', 'stock')).toBe('change');
+  });
+
+  test('an email that comes back is someone new, also when the former person was paused by hand', async () => {
+    const { t, as, sync, person, personId } = await realCompany();
+    const former = await personId('mira');
+    stubWorkOS([{ users: staff(), groups: teams }]);
+    await sync();
+    await as('jonas').mutation(api.people.update, { personId: former, status: 'suspended' });
+    stubWorkOS([{ users: staff({ mira: null }), groups: teams }]);
+    await sync();
+    stubWorkOS([{ users: staff({ mira: { id: 'demo_other_mira', name: 'Mira Berg' } }), groups: teams }]);
+    await sync();
+    expect(await person('mira@rackline.example')).toMatchObject({ name: 'Mira Berg', status: 'active' });
+    expect(await t.run(async (ctx) => await ctx.db.get('people', former))).toMatchObject({
+      name: 'Mira Adler',
+      status: 'suspended',
+    });
+  });
+
+  test('the email of someone who left goes to a colleague who has it now', async () => {
+    const { t, sync, person, personId } = await realCompany();
+    const [former, colleague] = [await personId('mira'), await personId('noor')];
+    stubWorkOS([{ users: staff(), groups: teams }]);
+    await sync();
+    stubWorkOS([{ users: staff({ mira: null }), groups: teams }]);
+    await sync();
+    stubWorkOS([{ users: staff({ mira: null, noor: { email: 'mira@rackline.example' } }), groups: teams }]);
+    await sync();
+    expect((await person('mira@rackline.example'))?._id).toBe(colleague);
+    expect((await t.run(async (ctx) => await ctx.db.get('people', former)))?.subject).toBeUndefined();
+  });
+
+  test('nobody new takes over the only admin', async () => {
+    const { sync, person, personId, settings, membersOf } = await realCompany();
+    const jonas = await personId('jonas');
+    stubWorkOS([{ users: staff(), groups: teams }]);
+    await sync();
+    const groups = [{ ...teams[0], members: ['demo_other_jonas'] }, ...teams.slice(1)];
+    stubWorkOS([{ users: staff({ jonas: { id: 'demo_other_jonas', name: 'Jonas Berg' } }), groups }]);
+    await sync();
+    expect(await person('jonas@rackline.example')).toMatchObject({ _id: jonas, name: 'Jonas Weil', subject: 'jonas' });
+    expect(await membersOf('Support')).toEqual([]);
+    expect((await settings())?.directoryError).toContain('Make someone else an admin');
   });
 
   test('someone an admin paused by hand stays paused', async () => {
@@ -270,6 +359,19 @@ describe('groups from the company directory', () => {
   });
 });
 
+test('admins see the state of the directory', async () => {
+  const { t, as, sync } = await realCompany();
+  const state = async () => (await as('jonas').query(api.settings.get, {})).connected.directory;
+  expect(await state()).toBe('none');
+  stubWorkOS([{ users: staff(), groups: teams }]);
+  await sync();
+  expect(await state()).toBe('connected');
+  await t.mutation(internal.directory.note, { isApplied: false, problem: 'WorkOS did not accept the key' });
+  expect(await state()).toBe('problem');
+  vi.stubEnv('DEMO_JWKS', '{"keys":[]}');
+  expect(await state()).toBe('sample');
+});
+
 describe('when the directory cannot be trusted', () => {
   test.each([
     ['is suddenly empty', [{ users: [], groups: [] }], 'empty or not connected'],
@@ -299,8 +401,9 @@ describe('when the directory cannot be trusted', () => {
     expect((await settings())?.directoryError).toContain('Nothing was changed');
   });
 
-  test('without a directory the scheduled run stays quiet', async () => {
+  test('without a directory the scheduled run stays quiet and forgets an old problem', async () => {
     const { t, settings } = await realCompany();
+    await t.mutation(internal.directory.note, { isApplied: false, problem: 'WorkOS did not accept the key' });
     await t.run(async (ctx) => {
       for (const person of await ctx.db.query('people').take(100)) {
         await ctx.db.patch('people', person._id, { directoryUserId: undefined });

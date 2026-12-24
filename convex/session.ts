@@ -4,6 +4,7 @@ import { action, env, internalMutation, internalQuery } from './_generated/serve
 import type { ActionCtx } from './_generated/server';
 import { refuse } from './lib/refuse';
 import { loadSettings } from './lib/settings';
+import { personWith } from './lib/viewer';
 
 type Profile = { email: string; name: string };
 
@@ -23,10 +24,7 @@ export const admit = internalMutation({
   handler: async (ctx, { subject, name, ...args }) => {
     const email = args.email.toLowerCase();
     const isAdmin = email === env.ADMIN_EMAIL?.toLowerCase();
-    const existing = await ctx.db
-      .query('people')
-      .withIndex('by_email', (q) => q.eq('email', email))
-      .unique();
+    const existing = await personWith(ctx, email);
     if (existing) {
       if (existing.subject && existing.subject !== subject) refuse('This email already belongs to another account.');
       if (existing.status === 'suspended') refuse('Your access is paused. Ask an admin.');

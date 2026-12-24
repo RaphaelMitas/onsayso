@@ -1,11 +1,14 @@
 import { v } from 'convex/values';
 import { mutation, query } from './_generated/server';
 import { activePeople } from './lib/access';
+import { closeAnswered, waitingOf } from './lib/openAccess';
 import { personCard } from './lib/present';
 import { refuse } from './lib/refuse';
-import { currentPerson, isOnlyAdmin, log, requireAdmin, requirePerson } from './lib/viewer';
+import { currentPerson, isOnlyAdmin, log, personWith, requireAdmin, requirePerson } from './lib/viewer';
 
 const SEARCH_LIMIT = 20;
+const MAX_NAME = 100;
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export const me = query({
   args: {},
@@ -64,6 +67,22 @@ export const list = query({
   },
 });
 
+export const invite = mutation({
+  args: { email: v.string(), name: v.string() },
+  handler: async (ctx, args) => {
+    const admin = await requireAdmin(ctx);
+    const email = args.email.trim().toLowerCase();
+    const name = args.name.trim().slice(0, MAX_NAME);
+    if (!name) refuse('Enter a name.');
+    if (!EMAIL.test(email)) refuse('Enter a full email address, like name@company.com.');
+    const known = await personWith(ctx, email);
+    if (known) refuse(`${known.name} already has this email here.`);
+    const personId = await ctx.db.insert('people', { email, name, status: 'active', isAdmin: false });
+    await log(ctx, { kind: 'person.changed', actorId: admin._id, personId, detail: 'Invited' });
+    return personId;
+  },
+});
+
 export const update = mutation({
   args: {
     personId: v.id('people'),
@@ -82,5 +101,6 @@ export const update = mutation({
       change.status === undefined ? null : change.status === 'active' ? 'Access resumed' : 'Access paused',
     ];
     await log(ctx, { kind: 'person.changed', actorId: admin._id, personId, detail: detail.filter(Boolean).join(', ') });
+    if (change.status === 'active') await closeAnswered(ctx, await waitingOf(ctx, personId));
   },
 });

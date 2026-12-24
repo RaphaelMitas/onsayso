@@ -1,6 +1,7 @@
 import { v } from 'convex/values';
 import { env, mutation, query } from './_generated/server';
 import { refuse } from './lib/refuse';
+import type { Settings } from './lib/settings';
 import { loadSettings, saveSettings } from './lib/settings';
 import { log, requireAdmin, requirePerson } from './lib/viewer';
 import { usageVisibility } from './schema';
@@ -31,6 +32,12 @@ export const whatWeStore = query({
   },
 });
 
+function directoryState({ directoryError, directorySyncedAt }: Settings) {
+  if (env.DEMO_JWKS) return 'sample';
+  if (directoryError !== undefined) return 'problem';
+  return directorySyncedAt === undefined ? 'none' : 'connected';
+}
+
 export const get = query({
   args: {},
   handler: async (ctx) => {
@@ -41,7 +48,7 @@ export const get = query({
       connected: {
         composio: env.COMPOSIO_API_KEY !== undefined,
         email: env.RESEND_API_KEY !== undefined && env.EMAIL_FROM !== undefined,
-        directory: env.WORKOS_API_KEY !== undefined,
+        directory: directoryState(settings),
         agentSignIn: env.AUTHKIT_DOMAIN !== undefined,
       },
     };
