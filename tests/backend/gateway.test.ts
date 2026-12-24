@@ -297,6 +297,21 @@ describe('asking the person first', () => {
     expect((await selin.call('billing_find_payment', { ride: '88213' })).text).toContain('needs an OK');
   });
 
+  test('"go ahead" for a look up ends when the owner turns it into a change', async () => {
+    const { as, agentOf, toolId, actionId } = await newCompanyWithAgents();
+    const mira = await agentOf('mira');
+    await as('mira').mutation(api.agentSettings.set, {
+      toolId: await toolId('rider'),
+      action: 'find_ride',
+      choice: 'run',
+    });
+    await as('lena').mutation(api.tools.updateAction, {
+      actionId: await actionId('rider', 'find_ride'),
+      level: 'change',
+    });
+    expect((await mira.call('rider_find_ride', { ride: '88213' })).text).toContain('needs an OK');
+  });
+
   test('a finished check forgets input and result', async () => {
     const { runScheduled, t, as, agentOf, waitingCheck } = await newCompanyWithAgents();
     const { call } = await agentOf('mira');

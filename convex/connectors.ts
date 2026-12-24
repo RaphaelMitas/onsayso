@@ -6,6 +6,7 @@ import type { MutationCtx, QueryCtx } from './_generated/server';
 import { action, env, internalMutation, mutation, query } from './_generated/server';
 import { DEMO_OFFICE } from './lib/demoCompany';
 import { openForOwner } from './lib/openAccess';
+import { askAgainAsChange } from './lib/becomeChange';
 import { refuse } from './lib/refuse';
 import { hashOf, newSecret } from './lib/secrets';
 import { log, requireAdmin } from './lib/viewer';
@@ -125,8 +126,8 @@ async function applyOffer(ctx: MutationCtx, tool: Doc<'tools'>, offer: Offer, be
     const isSame =
       title === row.title && level === row.level && description === row.description && inputSchema === row.inputSchema;
     if (isSame) continue;
-    const check = level === 'change' && row.level === 'look' && row.check === 'run' ? 'ask' : row.check;
-    await ctx.db.patch('actions', row._id, { title, level, check, description, inputSchema, enabled: false });
+    await ctx.db.patch('actions', row._id, { title, level, description, inputSchema, enabled: false });
+    if (level === 'change' && row.level === 'look') await askAgainAsChange(ctx, row);
     turnedOff.push(title);
   }
   for (const row of rows) {

@@ -7,6 +7,7 @@ import { cloudAccountOf } from './lib/cloudAccount';
 import { levelWords } from './lib/describe';
 import { allowSelfGain, closeAnswered, waitingOn } from './lib/openAccess';
 import { nameOf, reason, subjectCard } from './lib/present';
+import { askAgainAsChange } from './lib/becomeChange';
 import { refuse } from './lib/refuse';
 import { log, needsAdmin, requireAdmin, requirePerson, requireToolRunner, runsTool } from './lib/viewer';
 import { selfGain } from './notify';
@@ -233,6 +234,7 @@ export const updateAction = mutation({
     }
     const detail = `Moved "${action.title}" from "${levelWords[action.level]}" to "${levelWords[change.level]}"`;
     await log(ctx, { kind: 'tool.changed', actorId: person._id, toolId, detail });
+    if (change.level === 'change' && change.check === undefined) await askAgainAsChange(ctx, action);
     if (change.level === 'look' && !covers(levelIn((await accessOf(ctx, person)).get(toolId)), 'change')) {
       await allowSelfGain(ctx, person);
       await selfGain(ctx, { actor: person, toolId, detail: `${person.name}: ${detail}` });

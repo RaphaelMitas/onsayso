@@ -177,7 +177,9 @@ export default defineSchema({
     toolId: v.id('tools'),
     key: v.string(),
     choice: agentChoice,
-  }).index('by_person', ['personId', 'toolId', 'key']),
+  })
+    .index('by_person', ['personId', 'toolId', 'key'])
+    .index('by_action', ['toolId', 'key', 'choice']),
 
   calls: defineTable({
     personId: v.id('people'),
