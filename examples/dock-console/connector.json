@@ -1,0 +1,38 @@
+{
+  "tools": [
+    {
+      "slug": "dock",
+      "name": "Dock console",
+      "description": "See and restart the docks. Runs inside the office network.",
+      "webUrl": "http://localhost:4600/",
+      "actions": [
+        {
+          "name": "dock_status",
+          "title": "See dock status",
+          "description": "Check whether a dock is online and locks correctly.",
+          "level": "look",
+          "input": {
+            "properties": { "dock": { "type": "string", "description": "Dock number" } },
+            "required": ["dock"]
+          },
+          "method": "GET",
+          "url": "http://localhost:4600/api/docks/{dock}",
+          "headersFromEnv": { "X-Dock-Key": "DOCK_API_KEY" }
+        },
+        {
+          "name": "restart_dock",
+          "title": "Restart a dock",
+          "description": "Restart a dock. It is offline for about a minute.",
+          "level": "change",
+          "input": {
+            "properties": { "dock": { "type": "string", "description": "Dock number" } },
+            "required": ["dock"]
+          },
+          "method": "POST",
+          "url": "http://localhost:4600/api/docks/{dock}/restart",
+          "headersFromEnv": { "X-Dock-Key": "DOCK_API_KEY" }
+        }
+      ]
+    }
+  ]
+}

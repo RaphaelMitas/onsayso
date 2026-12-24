@@ -1,5 +1,5 @@
 import { v } from 'convex/values';
-import type { Id } from './_generated/dataModel';
+import type { Doc, Id } from './_generated/dataModel';
 import type { MutationCtx } from './_generated/server';
 import { env, internalMutation, mutation, query } from './_generated/server';
 import { demoGroups, demoPeople, demoRecords, demoTools } from './lib/demoCompany';
@@ -8,6 +8,7 @@ import { saveSettings } from './lib/settings';
 import { monthOf } from './lib/usage';
 import { requirePerson } from './lib/viewer';
 import schema from './schema';
+import { visibleTools } from './tools';
 
 const CLEAR_LIMIT = 4000;
 const tables = Object.keys(schema.tables) as (keyof typeof schema.tables)[];
@@ -16,8 +17,17 @@ function requireDemo() {
   if (!env.DEMO_JWKS) refuse('Demo mode is off.');
 }
 
+type Wiring = Pick<Doc<'tools'>, 'connectorId' | 'keyHash' | 'webUrl'>;
+
+async function currentWiring(ctx: MutationCtx) {
+  const tools = await visibleTools(ctx);
+  return new Map<string, Wiring>(
+    tools.map(({ slug, connectorId, keyHash, webUrl }) => [slug, { connectorId, keyHash, webUrl }]),
+  );
+}
+
 async function clear(ctx: MutationCtx) {
-  for (const table of tables) {
+  for (const table of tables.filter((name) => name !== 'connectors')) {
     for (const row of await ctx.db.query(table).take(CLEAR_LIMIT)) await ctx.db.delete(table, row._id);
   }
 }
@@ -26,7 +36,7 @@ function pick<T>(map: Map<string, T>, key: string) {
   return map.get(key) ?? refuse(`The demo company has no "${key}".`);
 }
 
-async function fill(ctx: MutationCtx) {
+async function fill(ctx: MutationCtx, wiring?: Map<string, Wiring>) {
   await saveSettings(ctx, { companyName: 'Rackline', emailDomains: ['rackline.example'], setupDone: true });
 
   const people = new Map<string, Id<'people'>>();
@@ -63,7 +73,13 @@ async function fill(ctx: MutationCtx) {
   const tools = new Map<string, Id<'tools'>>();
   for (const { actions, grants, owner, usage, ...tool } of demoTools) {
     const ownerId = pick(people, owner);
-    const toolId = await ctx.db.insert('tools', { ...tool, ownerId, status: 'active', logInputs: true });
+    const toolId = await ctx.db.insert('tools', {
+      ...tool,
+      ...wiring?.get(tool.slug),
+      ownerId,
+      status: 'active',
+      logInputs: true,
+    });
     tools.set(tool.slug, toolId);
     await ctx.db.insert('usage', { toolId, month, ...usage });
     for (const { input, ...action } of actions) {
@@ -161,7 +177,8 @@ export const startOver = mutation({
   handler: async (ctx) => {
     requireDemo();
     await requirePerson(ctx);
+    const wiring = await currentWiring(ctx);
     await clear(ctx);
-    await fill(ctx);
+    await fill(ctx, wiring);
   },
 });

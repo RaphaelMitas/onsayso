@@ -391,12 +391,12 @@ describe('running a cloud action', () => {
 
   test('long results are cut', async () => {
     stubComposio({
-      [execute]: () => ({ body: { data: { text: 'x'.repeat(90_000) }, error: null, successful: true } }),
+      [execute]: () => ({ body: { data: { text: 'x'.repeat(190_000) }, error: null, successful: true } }),
     });
     const { connect, run } = await companyWithLinear();
     await connect('jonas');
     const outcome = await run('jonas');
-    expect(outcome.ok && outcome.text.length).toBeLessThan(51_000);
+    expect(outcome.ok && outcome.text.length).toBeLessThan(101_000);
     expect(outcome.ok && outcome.text).toContain('The rest was cut off');
   });
 
@@ -412,7 +412,6 @@ describe('running a cloud action', () => {
     [failure(400, 'Missing required field: query\n    at run (/srv/app.js:3)'), 'Missing required field: query'],
     [failure(401, 'Invalid key ak_secret'), 'An admin has to check the Composio key.'],
     [failure(429, 'Slow down'), 'Linear is busy.'],
-    [failure(502, 'Bad gateway'), 'Check in Linear whether it worked'],
   ])('a failure is told in plain words (%#)', async (answer, words) => {
     stubComposio({ [execute]: () => answer });
     const { connect, run } = await companyWithLinear();
@@ -420,6 +419,17 @@ describe('running a cloud action', () => {
     const outcome = await run('jonas');
     expect(outcome).toEqual({ ok: false, problem: expect.stringContaining(words) });
     expect(JSON.stringify(outcome)).not.toMatch(/ak_secret|a\.py|app\.js/);
+  });
+
+  test('an unclear answer is reported as unknown, so nobody repeats the change blindly', async () => {
+    stubComposio({ [execute]: () => failure(502, 'Bad gateway') });
+    const { connect, run } = await companyWithLinear();
+    await connect('jonas');
+    expect(await run('jonas')).toEqual({
+      ok: false,
+      ended: 'unknown',
+      problem: expect.stringContaining('Check in Linear whether it worked'),
+    });
   });
 
   test('an account that stopped working asks to connect again', async () => {

@@ -1,0 +1,76 @@
+import { exportJWK, generateKeyPair, SignJWT } from 'jose';
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import { newCompanyWithAgents, siteUrl } from './agent';
+
+const domain = 'rackline.authkit.example';
+const claude = 'https://claude.ai/oauth/client.json';
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+
+async function newSignIn() {
+  vi.stubEnv('AUTHKIT_DOMAIN', domain);
+  const { publicKey, privateKey } = await generateKeyPair('RS256', { extractable: true });
+  const jwk = { ...(await exportJWK(publicKey)), kid: 'one', alg: 'RS256', use: 'sig' };
+  vi.stubGlobal('fetch', async (url: string | URL) => {
+    if (String(url) === `https://${domain}/oauth2/jwks`) return Response.json({ keys: [jwk] });
+    throw new Error(`Unexpected request to ${url}`);
+  });
+  const token = async (
+    change: { aud?: string; iss?: string; expires?: string; claims?: Record<string, string> } = {},
+  ) =>
+    await new SignJWT({ sub: 'mira', client_id: claude, ...change.claims })
+      .setProtectedHeader({ alg: 'RS256', kid: 'one' })
+      .setIssuer(change.iss ?? `https://${domain}`)
+      .setAudience(change.aud ?? `${siteUrl}/mcp`)
+      .setExpirationTime(change.expires ?? '5m')
+      .sign(privateKey);
+  return { token, ...(await newCompanyWithAgents()) };
+}
+
+describe('agents that sign in through WorkOS', () => {
+  test('a token for this address acts as its person, with the agent named after its app', async () => {
+    const { token, agentWith, lastCalls } = await newSignIn();
+    const { call } = await agentWith(await token());
+    expect((await call('rider_find_ride', { ride: '88213' })).failed).toBe(false);
+    expect((await lastCalls())[0]).toMatchObject({ agent: 'Claude', agentVerified: true });
+  });
+
+  test('an app that registered itself stays unknown', async () => {
+    const { token, agentWith, lastCalls } = await newSignIn();
+    const { call } = await agentWith(await token({ claims: { client_id: 'client_01ABC' } }));
+    await call('rider_find_ride', { ride: '88213' });
+    expect((await lastCalls())[0]).toMatchObject({ agent: 'Unknown agent', agentVerified: false });
+  });
+
+  test('tokens for something else, from someone else, too old or without a person are refused', async () => {
+    const { token, post } = await newSignIn();
+    const wrong = [
+      await token({ aud: 'client_01ABC' }),
+      await token({ aud: 'https://other.example/mcp' }),
+      await token({ iss: 'https://evil.example' }),
+      await token({ expires: '-1m' }),
+      await token({ claims: { sub: 'client_01ABC', client_id: 'client_01ABC' } }),
+      await token({ claims: { sub_profile: 'ai_agent' } }),
+      `${await token()}x`,
+      'not-a-token',
+    ];
+    for (const each of wrong) {
+      const answer = await post('/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/list' }, each);
+      expect(answer.status).toBe(401);
+      expect(answer.headers.get('WWW-Authenticate')).toContain('invalid_token');
+    }
+  });
+
+  test('the address tells agents where to sign in', async () => {
+    const { t } = await newSignIn();
+    for (const path of ['/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp']) {
+      expect(await (await t.fetch(path)).json()).toMatchObject({
+        resource: `${siteUrl}/mcp`,
+        authorization_servers: [`https://${domain}`],
+      });
+    }
+  });
+});

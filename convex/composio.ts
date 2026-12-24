@@ -8,9 +8,9 @@ import { cloudAccountOf } from './lib/cloudAccount';
 import { callComposio, isConnected, KEY_REJECTED } from './lib/composioApi';
 import { appLink } from './lib/links';
 import type { Outcome } from './lib/outcome';
+import { clip } from './lib/outcome';
 import { refuse } from './lib/refuse';
 
-const MAX_TEXT = 50_000;
 const MAX_PROBLEM = 300;
 const NO_CLEAR_ANSWER = [0, 200, 408];
 
@@ -54,7 +54,7 @@ function howToConnect({ name, slug, isShared }: { name: string; slug: string; is
     : `Connect your ${name} account first, then try again: ${link}`;
 }
 
-async function execute(ctx: ActionCtx, { toolId, personId, remoteName, input }: Run) {
+async function execute(ctx: ActionCtx, { toolId, personId, remoteName, input }: Run): Promise<Outcome> {
   const seat = await ctx.runQuery(internal.composio.account, { toolId, personId });
   const { account, name, toolkit, userId } = seat;
   if (account?.status !== 'active') refuse(howToConnect(seat));
@@ -64,13 +64,13 @@ async function execute(ctx: ActionCtx, { toolId, personId, remoteName, input }: 
     body: { user_id: userId, connected_account_id: externalId, arguments: readInput(input) },
   });
   if (reply.ok && reply.data.successful) {
-    const text = JSON.stringify(reply.data.data ?? {}, null, 2);
-    return text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT)}\n(The rest was cut off.)` : text;
+    return { ok: true, text: clip(JSON.stringify(reply.data.data ?? {}, null, 2)) };
   }
   if (!reply.ok && reply.status === 401) refuse(KEY_REJECTED);
   if (!reply.ok && reply.status === 429) refuse(`${name} is busy. Try again in a minute.`);
   if (!reply.ok && (NO_CLEAR_ANSWER.includes(reply.status) || reply.status >= 500)) {
-    refuse(`${name} did not give a clear answer. Check in ${name} whether it worked before trying again.`);
+    const problem = `${name} did not give a clear answer. Check in ${name} whether it worked before trying again.`;
+    return { ok: false, problem, ended: 'unknown' };
   }
   if (!(await isConnected({ externalId, userId, toolkit }).catch(() => true))) {
     const lost = { accountId: account.id, externalId, status: 'pending' as const };
@@ -85,7 +85,7 @@ export const run = internalAction({
   args: { toolId: v.id('tools'), personId: v.id('people'), remoteName: v.string(), input: v.string() },
   handler: async (ctx, args): Promise<Outcome> => {
     try {
-      return { ok: true, text: await execute(ctx, args) };
+      return await execute(ctx, args);
     } catch (error) {
       if (error instanceof ConvexError) return { ok: false, problem: String(error.data) };
       throw error;
