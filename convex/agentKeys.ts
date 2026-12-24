@@ -1,7 +1,7 @@
 import { v } from 'convex/values';
 import { internal } from './_generated/api';
 import type { Id } from './_generated/dataModel';
-import type { QueryCtx } from './_generated/server';
+import type { MutationCtx, QueryCtx } from './_generated/server';
 import { action, internalMutation, mutation, query } from './_generated/server';
 import { refuse } from './lib/refuse';
 import { hashOf, newSecret } from './lib/secrets';
@@ -19,6 +19,10 @@ async function keysOf(ctx: QueryCtx, personId: Id<'people'>) {
     .withIndex('by_person', (q) => q.eq('personId', personId).eq('revoked', false))
     .order('desc')
     .take(MAX_KEYS);
+}
+
+export async function revokeKeys(ctx: MutationCtx, personId: Id<'people'>) {
+  for (const { _id } of await keysOf(ctx, personId)) await ctx.db.patch('agentKeys', _id, { revoked: true });
 }
 
 export const list = query({

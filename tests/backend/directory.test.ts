@@ -143,24 +143,46 @@ describe('people from the company directory', () => {
     expect(await membersOf('Support')).toEqual(['Early Bird', 'Karla Voss', 'Lena Okafor', 'Mira Adler', 'New Person']);
   });
 
-  test('whoever leaves is paused, and returns with a new directory entry', async () => {
-    const { as, sync, person, membersOf } = await realCompany();
+  test('whoever leaves is paused without agent keys, and the same entry brings them back', async () => {
+    const { t, as, sync, person, membersOf, levelOf } = await realCompany();
+    await as('mira').action(api.agentKeys.create, { name: 'Claude' });
     stubWorkOS([{ users: staff({ mira: null, lena: { state: 'inactive' } }), groups: teams }]);
     await sync();
     expect(await person('mira@rackline.example')).toMatchObject({ status: 'suspended' });
     expect(await person('lena@rackline.example')).toMatchObject({ status: 'suspended' });
     expect(await membersOf('Support')).toEqual(['Karla Voss']);
     await expect(as('mira').query(api.tools.home, {})).rejects.toThrow('Sign in first');
-    const back = staff({ mira: { id: 'demo_mira_again' } });
-    const support = { ...teams[0], members: ['demo_mira_again', 'demo_lena', 'demo_karla'] };
-    stubWorkOS([{ users: back, groups: [support, ...teams.slice(1)] }]);
+    expect(await t.run(async (ctx) => (await ctx.db.query('agentKeys').first())?.revoked)).toBe(true);
+    stubWorkOS([{ users: staff(), groups: teams }]);
     await sync();
-    expect(await person('mira@rackline.example')).toMatchObject({
-      status: 'active',
-      directoryUserId: 'demo_mira_again',
-      subject: 'mira',
-    });
+    expect(await person('mira@rackline.example')).toMatchObject({ status: 'active', subject: 'mira' });
     expect(await membersOf('Support')).toEqual(['Karla Voss', 'Lena Okafor', 'Mira Adler']);
+    expect(await levelOf('mira', 'dock')).toBe('look');
+  });
+
+  test('a new entry with the email of someone who left starts from nothing', async () => {
+    const { t, as, sync, person, personId, toolId, membersOf } = await realCompany();
+    const former = await personId('selin');
+    await as('jonas').mutation(api.people.update, { personId: former, isAdmin: true });
+    await as('jonas').mutation(api.grants.set, {
+      toolId: await toolId('stock'),
+      subject: { type: 'person', id: former },
+      level: 'change',
+    });
+    stubWorkOS([{ users: staff({ selin: null }), groups: teams }]);
+    await sync();
+    stubWorkOS([{ users: staff({ selin: { id: 'demo_other_selin', name: 'Selin Kurt' } }), groups: teams }]);
+    await sync();
+    const newcomer = await person('selin@rackline.example');
+    expect(newcomer).toMatchObject({ name: 'Selin Kurt', status: 'active', isAdmin: false });
+    expect(newcomer?.subject).toBeUndefined();
+    expect(newcomer?._id).not.toBe(former);
+    const before = await t.run(async (ctx) => await ctx.db.get('people', former));
+    expect(before).toMatchObject({ name: 'Selin Kaya', status: 'suspended', isAdmin: false });
+    expect(before?.subject).toBeUndefined();
+    const { rows } = await as('tomasz').query(api.tools.whoCanUse, { toolId: await toolId('stock') });
+    expect(rows.map((row) => row.name)).not.toContain('Selin Kurt');
+    expect(await membersOf('Finance')).toEqual(['Greta Lind']);
   });
 
   test('someone an admin paused by hand stays paused', async () => {
@@ -201,6 +223,33 @@ describe('people from the company directory', () => {
 });
 
 describe('groups from the company directory', () => {
+  test('a group that comes back opens again what it opened before', async () => {
+    const { sync, levelOf, groupId } = await realCompany();
+    const support = await groupId('Support');
+    stubWorkOS([{ users: staff(), groups: teams.slice(1) }]);
+    await sync();
+    await sync();
+    expect(await levelOf('mira', 'rider')).toBeNull();
+    stubWorkOS([{ users: staff(), groups: teams }]);
+    await sync();
+    expect(await levelOf('mira', 'rider')).toBe('change');
+    expect(await groupId('Support')).toBe(support);
+  });
+
+  test('joining a group in the directory answers the request for its tools', async () => {
+    const { as, toolId, sync } = await realCompany();
+    const request = { toolId: await toolId('billing'), level: 'look' as const, reason: 'Checking' };
+    const requestId = await as('noor').mutation(api.requests.make, request);
+    const finance = { ...teams[1], members: [...teams[1].members, 'demo_noor'] };
+    stubWorkOS([{ users: staff(), groups: [teams[0], finance, ...teams.slice(2)] }]);
+    await sync();
+    expect(await as('noor').query(api.requests.get, { requestId })).toMatchObject({
+      status: 'approved',
+      decidedBy: 'Selin Kaya',
+      openedFor: { name: 'Finance' },
+    });
+  });
+
   test('a renamed group keeps its access, a removed one closes it, a namesake gets nothing', async () => {
     const { sync, levelOf, groupId, membersOf } = await realCompany();
     expect(await levelOf('mira', 'rider')).toBe('change');
@@ -226,6 +275,7 @@ describe('when the directory cannot be trusted', () => {
     ['is suddenly empty', [{ users: [], groups: [] }], 'empty or not connected'],
     ['was disconnected', [{ state: 'unlinked', users: staff(), groups: teams }], 'empty or not connected'],
     ['is gone', [], 'no longer has your company directory'],
+    ['has no groups', [{ users: staff({ mira: null }), groups: [] }], 'suddenly has no groups'],
   ])('nothing changes when it %s', async (_, directories, words) => {
     const { sync, everything, settings } = await realCompany();
     stubWorkOS(directories);

@@ -1,10 +1,11 @@
 import { ConvexError, v } from 'convex/values';
 import { internal } from './_generated/api';
-import type { Id } from './_generated/dataModel';
-import type { ActionCtx } from './_generated/server';
+import type { Doc, Id } from './_generated/dataModel';
+import type { ActionCtx, MutationCtx } from './_generated/server';
 import { action, env, internalAction, internalMutation, internalQuery } from './_generated/server';
-import { archiveGroup } from './groups';
+import { revokeKeys } from './agentKeys';
 import { batches } from './lib/batches';
+import { closeAnswered, waitingOf } from './lib/openAccess';
 import { refuse } from './lib/refuse';
 import { saveSettings } from './lib/settings';
 import { isOnlyAdmin, log, requireAdmin } from './lib/viewer';
@@ -34,7 +35,7 @@ export const groupsPage = internalQuery({
       .query('groups')
       .withIndex('by_external', (q) => q.gt('externalId', undefined))
       .paginate({ numItems: PAGE, cursor: args.cursor });
-    const rows = page.map(({ _id, externalId }) => ({ id: _id, externalId }));
+    const rows = page.map(({ _id, externalId, status }) => ({ id: _id, externalId, status }));
     return { rows, next: isDone ? null : continueCursor };
   },
 });
@@ -73,11 +74,24 @@ export const suspend = internalMutation({
         continue;
       }
       await ctx.db.patch('people', personId, { status: 'suspended', suspendedByDirectory: true });
+      await revokeKeys(ctx, personId);
       await log(ctx, { kind: 'person.changed', personId, detail: 'Left the company directory, access paused' });
     }
     return kept;
   },
 });
+
+async function makeWay(ctx: MutationCtx, former: Doc<'people'>) {
+  await ctx.db.patch('people', former._id, {
+    subject: undefined,
+    directoryUserId: undefined,
+    suspendedByDirectory: undefined,
+    isAdmin: false,
+    email: `${former.email} (left)`,
+  });
+  const detail = 'This email has a new person in the company directory, who starts without access';
+  await log(ctx, { kind: 'person.changed', personId: former._id, detail });
+}
 
 export const savePeople = internalMutation({
   args: {
@@ -102,9 +116,12 @@ export const savePeople = internalMutation({
               .query('people')
               .withIndex('by_email', (q) => q.eq('email', email))
               .first();
-      const person = known ?? sameEmail;
+      const match = known ?? sameEmail;
+      const hasLeft = match?.suspendedByDirectory === true && match.directoryUserId !== directoryUserId;
+      const person = hasLeft ? null : match;
       if (!person) {
         if (email === null) continue;
+        if (match) await makeWay(ctx, match);
         const created = { directoryUserId, email, name: name ?? email, team: team ?? undefined };
         const id = await ctx.db.insert('people', { ...created, status: 'active', isAdmin: false });
         saved.push({ directoryUserId, personId: id });
@@ -142,7 +159,9 @@ export const saveGroups = internalMutation({
         .query('groups')
         .withIndex('by_external', (q) => q.eq('externalId', externalId))
         .first();
-      if (existing && existing.name !== name) await ctx.db.patch('groups', existing._id, { name });
+      if (existing && (existing.name !== name || existing.status !== 'active')) {
+        await ctx.db.patch('groups', existing._id, { name, status: 'active' });
+      }
       const groupId =
         existing?._id ?? (await ctx.db.insert('groups', { externalId, name, source: 'directory', status: 'active' }));
       saved.push({ externalId, groupId });
@@ -156,7 +175,7 @@ export const archive = internalMutation({
   handler: async (ctx, { groupId }) => {
     const group = await ctx.db.get('groups', groupId);
     if (group?.status !== 'active') return;
-    await archiveGroup(ctx, groupId);
+    await ctx.db.patch('groups', groupId, { status: 'archived' });
     await log(ctx, { kind: 'group.removed', groupId, detail: `${group.name} left the company directory` });
   },
 });
@@ -177,6 +196,9 @@ export const addMembers = internalMutation({
         .withIndex('by_group', (q) => q.eq('groupId', groupId).eq('personId', personId))
         .first();
       if (!existing) await ctx.db.insert('memberships', { groupId, personId });
+    }
+    for (const personId of new Set(members.map((member) => member.personId))) {
+      await closeAnswered(ctx, await waitingOf(ctx, personId));
     }
   },
 });
@@ -210,12 +232,17 @@ async function reconcile(ctx: ActionCtx) {
   const returned = new Set(matched.map((user) => user.personId));
   const leaving = gone.filter((person) => person.status === 'active' && !returned.has(person.id));
   const currentGroups = new Set(groups.map((group) => group.externalId));
-  const goneGroups = knownGroups.filter((group) => !currentGroups.has(group.externalId ?? ''));
+  const goneGroups = knownGroups.filter(
+    (group) => group.status === 'active' && !currentGroups.has(group.externalId ?? ''),
+  );
 
   if (leaving.length + goneGroups.length > 0) {
     if (directories.length === 0) refuse('WorkOS no longer has your company directory. Nothing was changed.');
     const empty = directories.find((directory) => directory.users.length === 0);
     if (empty) refuse(`The company directory "${empty.name}" is empty or not connected. Nothing was changed.`);
+    if (groups.length === 0 && goneGroups.length > 0) {
+      refuse('The company directory suddenly has no groups. Nothing was changed.');
+    }
   }
 
   const kept: string[] = [];
