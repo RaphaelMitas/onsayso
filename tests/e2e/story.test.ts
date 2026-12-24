@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { expect, idIn, linkIn, test } from './demo';
 
 const refund = { ride: '88213', rider: 'Jule Peters', amount: '14.20' };
@@ -39,7 +40,7 @@ test('Claude asks, Selin opens, Mira confirms, and the record has a name on it',
   }
 
   await mira.goto('/activity');
-  await expect(mira.getByText(/Claude.*Billing admin/).first()).toBeVisible();
+  await expect(mira.getByText(/^Claude.*(Refund €14\.20 to Jule Peters|Billing admin)/).first()).toBeVisible();
 });
 
 test('one approval opens the browser too, and closing shuts both doors', async ({ demo }) => {
@@ -97,18 +98,42 @@ test('declining tells Mira what to do instead', async ({ demo }) => {
   await expect(mira.getByText(/Send refunds to me for now/)).toBeVisible();
 });
 
-test('someone without an agent can watch the scripted one do it', async ({ demo }) => {
-  const page = await demo.as('Mira Adler');
+async function watchUntilDone(page: Page) {
   await page.getByRole('main').getByRole('link', { name: 'Watch an agent' }).click();
   await page.getByRole('button', { name: 'Send' }).click();
   await page.getByRole('button', { name: 'Be Selin and decide' }).click();
   await page.getByRole('button', { name: 'Open for Mira' }).click();
   await page.getByRole('button', { name: 'Be Mira and see what the agent does' }).click();
-  await page.getByRole('button', { name: 'Go on' }).click();
   await page.getByRole('link', { name: 'Look at it' }).click();
   await page.getByRole('button', { name: 'Refund €14.20 to Jule Peters' }).click();
   await page.getByRole('link', { name: 'Back to the agent' }).click();
   await expect(page.getByText('Done. €14.20 is on its way back to Jule Peters.')).toBeVisible();
-  await page.getByRole('link', { name: 'See what was recorded' }).click();
-  await expect(page.getByText(/Scripted agent/).first()).toBeVisible();
+}
+
+test('the scripted agent carries on by itself after the yes', async ({ demo }) => {
+  await watchUntilDone(await demo.as('Mira Adler'));
+});
+
+test('the record says who opened the tool, what was done and that Mira confirmed it', async ({ demo }) => {
+  const page = await demo.as('Mira Adler');
+  await watchUntilDone(page);
+  await page.getByRole('link', { name: 'See your activity' }).click();
+  const done = page.getByRole('listitem').filter({ hasText: /You confirmed at \d/ });
+  await expect(done).toHaveCount(1);
+  await expect(done).toContainText('Scripted agent: Refund €14.20 to Jule Peters');
+  await expect(done).toContainText('Billing admin');
+  await expect(page.getByText('Selin Kaya opened Billing admin for you: look up and change')).toBeVisible();
+});
+
+test('an admin invites a person, who shows as not signed in yet', async ({ demo }) => {
+  const jonas = await demo.as('Jonas Weil');
+  await jonas.goto('/access');
+  await jonas.getByRole('button', { name: 'Invite a person' }).click();
+  const dialog = jonas.getByRole('dialog');
+  await dialog.getByLabel('Name').fill('Ada Moreau');
+  await dialog.getByLabel('Email').fill('ada@partner.example');
+  await dialog.getByRole('button', { name: /invite/i }).click();
+  await expect(dialog).toBeHidden();
+  const row = jonas.getByRole('navigation', { name: 'People and groups' }).getByRole('link', { name: /Ada Moreau/ });
+  await expect(row).toContainText(/not signed in/i);
 });
