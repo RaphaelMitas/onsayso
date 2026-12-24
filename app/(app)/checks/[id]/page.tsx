@@ -10,6 +10,7 @@ import { Problem } from '@/components/ui/Message';
 import { Missing, Page, PageLoading } from '@/components/ui/Page';
 import { Status } from '@/components/ui/Status';
 import { api } from '@/convex/_generated/api';
+import { SCRIPTED_AGENT } from '@/convex/lib/scriptedAgent';
 import { useRun } from '@/lib/useRun';
 import { clock } from '@/lib/words';
 
@@ -81,9 +82,14 @@ export default function CheckPage() {
       {isWaiting ? (
         <DecideCheck check={check} onDecided={() => setDecidedHere(true)} />
       ) : (
-        <ButtonLink href="/activity" className="justify-self-start">
-          See your activity
-        </ButtonLink>
+        <div className="flex flex-wrap gap-2">
+          {check.agent === SCRIPTED_AGENT && (
+            <ButtonLink href="/watch" look="primary">
+              Back to the agent
+            </ButtonLink>
+          )}
+          <ButtonLink href="/activity">See your activity</ButtonLink>
+        </div>
       )}
     </Page>
   );

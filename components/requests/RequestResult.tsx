@@ -5,6 +5,7 @@ import { peopleWords } from '@/convex/lib/describe';
 import { useNow } from '@/lib/useNow';
 import { doingWords, firstName, momentWords } from '@/lib/words';
 import { useViewer } from '../shell/viewer';
+import { BackToWatching } from '../watch/BackToWatching';
 import { ButtonLink } from '../ui/Button';
 import { Page } from '../ui/Page';
 import { Status } from '../ui/Status';
@@ -19,7 +20,7 @@ type ResultProps = {
 };
 
 export function RequestResult({ request, mark, back, focus }: ResultProps) {
-  const { me } = useViewer();
+  const { me, company } = useViewer();
   const now = useNow();
   const { tool, person, isMine, openedFor } = request;
   const name = firstName(person.name);
@@ -91,7 +92,10 @@ export function RequestResult({ request, mark, back, focus }: ResultProps) {
           {isMine ? (
             <ButtonLink href={`/tools/${tool.slug}`}>Go to {tool.name}</ButtonLink>
           ) : (
-            <ButtonLink href={manageHref}>See who can use {tool.name}</ButtonLink>
+            <>
+              {company.isDemo && <BackToWatching person={person.name} />}
+              <ButtonLink href={manageHref}>See who can use {tool.name}</ButtonLink>
+            </>
           )}
         </div>
       </div>

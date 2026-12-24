@@ -10,6 +10,7 @@ import { ButtonLink } from '@/components/ui/Button';
 import { SearchField } from '@/components/ui/Fields';
 import { NextIcon, PlusIcon } from '@/components/ui/icons';
 import { ToolMark } from '@/components/ui/marks';
+import { Hint } from '@/components/ui/Message';
 import { Page, PageLoading, Section } from '@/components/ui/Page';
 import { Empty, Row, Rows } from '@/components/ui/Rows';
 import { Status } from '@/components/ui/Status';
@@ -48,6 +49,7 @@ export default function ToolsPage() {
     >
       <SearchField label="Search tools" value={text} onChange={(event) => setText(event.target.value)} />
 
+      {company.isDemo && !words && <WatchBlock />}
       {!me.hasAgent && !words && <ConnectBlock />}
 
       {found.length === 0 && (
@@ -117,6 +119,19 @@ export default function ToolsPage() {
         </Section>
       )}
     </Page>
+  );
+}
+
+function WatchBlock() {
+  return (
+    <Hint>
+      <div className="flex flex-wrap items-center justify-between gap-3 py-1">
+        <p className="min-w-0 flex-1 basis-60">
+          New here? Watch an agent hit a locked tool, get it opened and finish the job. Takes about a minute.
+        </p>
+        <ButtonLink href="/watch">Watch an agent</ButtonLink>
+      </div>
+    </Hint>
   );
 }
 
