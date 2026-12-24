@@ -44,14 +44,14 @@ flowchart TD
 1. Create a Convex project with `npx convex dev`, and a WorkOS environment with AuthKit. Copy `.env.local.example` to `.env.local` and fill it in.
 2. Set these on the Convex deployment with `npx convex env set`:
 
-| Name | Needed for |
-| --- | --- |
-| `WORKOS_CLIENT_ID`, `WORKOS_API_KEY` | Sign-in, and the company directory |
-| `ADMIN_EMAIL` | The first admin |
-| `APP_URL` | Links in emails and agent answers |
-| `AUTHKIT_DOMAIN` | Agents signing in through the browser, for example `example.authkit.app` |
-| `COMPOSIO_API_KEY` | Cloud apps |
-| `RESEND_API_KEY`, `EMAIL_FROM` | Emails to owners and the people who asked |
+| Name                                 | Needed for                                                               |
+| ------------------------------------ | ------------------------------------------------------------------------ |
+| `WORKOS_CLIENT_ID`, `WORKOS_API_KEY` | Sign-in, and the company directory                                       |
+| `ADMIN_EMAIL`                        | The first admin                                                          |
+| `APP_URL`                            | Links in emails and agent answers                                        |
+| `AUTHKIT_DOMAIN`                     | Agents signing in through the browser, for example `example.authkit.app` |
+| `COMPOSIO_API_KEY`                   | Cloud apps                                                               |
+| `RESEND_API_KEY`, `EMAIL_FROM`       | Emails to owners and the people who asked                                |
 
 3. In WorkOS, turn on the MCP client registration you want under Connect, and add the address from the page "Connect an agent" as resource indicator.
 4. Sign in as the admin. The app walks you through the rest.
@@ -77,10 +77,10 @@ It only connects outward. The config file lists exactly which addresses it may c
 
 A tool's own website can ask who may come in, with a key from its settings page:
 
-| Request | Answer |
-| --- | --- |
+| Request                                          | Answer                           |
+| ------------------------------------------------ | -------------------------------- |
 | `POST /access/redeem` with `{ "ticket": "..." }` | The person and their level, once |
-| `POST /access/check` with `{ "email": "..." }` | `look`, `change` or `null` |
+| `POST /access/check` with `{ "email": "..." }`   | `look`, `change` or `null`       |
 
 Check on every request. Treat an error as "no".
 
