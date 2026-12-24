@@ -54,9 +54,6 @@ export default function ToolsPage() {
     >
       <SearchField label="Search tools" value={text} onChange={(event) => setText(event.target.value)} />
 
-      {company.isDemo && !words && <WatchOffer />}
-      {!me.hasAgent && !words && <ConnectBlock />}
-
       {found.length === 0 && (
         <Empty>
           {words
@@ -93,6 +90,9 @@ export default function ToolsPage() {
           </Rows>
         </Section>
       )}
+
+      {company.isDemo && !words && <WatchOffer />}
+      {!me.hasAgent && !words && <ConnectBlock />}
 
       {sleeping.length > 0 && (
         <Section title="Not on yet">

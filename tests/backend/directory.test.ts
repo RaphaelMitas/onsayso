@@ -234,6 +234,7 @@ describe('people from the company directory', () => {
   test('an email that comes back is someone new, also when the former person was paused by hand', async () => {
     const { t, as, sync, person, personId } = await realCompany();
     const former = await personId('mira');
+    await as('mira').action(api.agentKeys.create, { name: 'Claude' });
     stubWorkOS([{ users: staff(), groups: teams }]);
     await sync();
     await as('jonas').mutation(api.people.update, { personId: former, status: 'suspended' });
@@ -246,6 +247,7 @@ describe('people from the company directory', () => {
       name: 'Mira Adler',
       status: 'suspended',
     });
+    expect(await t.run(async (ctx) => (await ctx.db.query('agentKeys').first())?.revoked)).toBe(true);
   });
 
   test('the email of someone who left goes to a colleague who has it now', async () => {

@@ -114,11 +114,12 @@ function Say({ label, look = 'primary' }: { label: string; look?: 'primary' | 'q
 
 function Locked({ scene }: { scene: Scene }) {
   const { owner, tool, request } = scene;
+  const isAnswerable = request?.status === 'waiting' || request?.status === 'declined';
   return (
     <>
       <Said by={SCRIPTED_AGENT} isAgent>
         <ToolCall action={refund} answer={`Locked. ${owner.name} decides who can use it.`} />
-        {request && request.status !== 'withdrawn' ? (
+        {isAnswerable ? (
           <p>{askedWords(request, scene)}</p>
         ) : (
           <>

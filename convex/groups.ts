@@ -5,6 +5,7 @@ import { mutation, query } from './_generated/server';
 import type { Level } from './lib/access';
 import { accessOf, covers, grantsFor, groupsOf, includedGroups, levelIn, newRoster, peopleIn } from './lib/access';
 import { allowSelfGain, closeAnswered, waitingOf, waitingOn } from './lib/openAccess';
+import { levelWords } from './lib/describe';
 import { nameOf, personCard } from './lib/present';
 import { refuse } from './lib/refuse';
 import { log, requirePerson } from './lib/viewer';
@@ -27,11 +28,19 @@ async function requireManaged(ctx: QueryCtx, groupId: Id<'groups'>) {
 
 async function gainsFrom(ctx: QueryCtx, group: Doc<'groups'>, person: Doc<'people'>) {
   const access = await accessOf(ctx, person);
-  const gains: { slug: string; name: string; owner: string | null; ownerId: Id<'people'>; level: Level }[] = [];
+  const gains: {
+    toolId: Id<'tools'>;
+    slug: string;
+    name: string;
+    owner: string | null;
+    ownerId: Id<'people'>;
+    level: Level;
+  }[] = [];
   for (const grant of await grantsFor(ctx, { type: 'group', id: group._id })) {
     const tool = await ctx.db.get('tools', grant.toolId);
     if (!tool || covers(levelIn(access.get(tool._id)), grant.level)) continue;
     gains.push({
+      toolId: tool._id,
       slug: tool.slug,
       name: tool.name,
       owner: await nameOf(ctx, tool.ownerId),
@@ -40,6 +49,20 @@ async function gainsFrom(ctx: QueryCtx, group: Doc<'groups'>, person: Doc<'peopl
     });
   }
   return gains;
+}
+
+async function gainForSelf(
+  ctx: MutationCtx,
+  actor: Doc<'people'>,
+  group: Doc<'groups'>,
+  gains: Awaited<ReturnType<typeof gainsFrom>>,
+) {
+  if (gains.length === 0) return;
+  await allowSelfGain(ctx, actor);
+  for (const { toolId, level } of gains) {
+    const detail = `${actor.name} opened this for themselves through ${group.name}, as the only admin: ${levelWords[level]}`;
+    await log(ctx, { kind: 'access.opened', actorId: actor._id, personId: actor._id, toolId, detail });
+  }
 }
 
 export const list = query({
@@ -177,7 +200,7 @@ export const addMember = mutation({
       .unique();
     if (existing) return;
     const gains = await gainsFrom(ctx, group, person);
-    if (actor._id === personId && gains.length > 0) await allowSelfGain(ctx, actor);
+    if (actor._id === personId) await gainForSelf(ctx, actor, group, gains);
     await ctx.db.insert('memberships', { groupId, personId });
     await log(ctx, { kind: 'group.joined', actorId: actor._id, groupId, personId, detail: `Added ${person.name}` });
     const ownerIds = [...new Set(gains.map((gain) => gain.ownerId))].filter((id) => id !== actor._id);
@@ -220,7 +243,7 @@ export const includeGroup = mutation({
       const actorIsInside = (await peopleIn(ctx, { type: 'group', id: includedId }, await newRoster(ctx))).has(
         actor._id,
       );
-      if (actorIsInside && (await gainsFrom(ctx, group, actor)).length > 0) await allowSelfGain(ctx, actor);
+      if (actorIsInside) await gainForSelf(ctx, actor, group, await gainsFrom(ctx, group, actor));
       await ctx.db.insert('groupIncludes', { groupId, includedId });
       const grants = await grantsFor(ctx, { type: 'group', id: groupId });
       const tools = await Promise.all(grants.map((grant) => ctx.db.get('tools', grant.toolId)));

@@ -117,11 +117,15 @@ describe('the scripted agent while it waits', () => {
   });
 
   test('starting over ends it', async () => {
-    const { as, say, pass, open, checks, scene } = await waitingAgent();
+    const { as, say, pass, checks, scene, toolId, personId } = await waitingAgent();
     await say();
     await pass(2000);
     await as('jonas').mutation(api.demo.startOver, { confirm: true });
-    await open();
+    await as('selin').mutation(api.grants.set, {
+      toolId: await toolId('billing'),
+      subject: { type: 'person', id: await personId('mira') },
+      level: 'change',
+    });
     await pass(5000);
     expect(await checks()).toHaveLength(0);
     expect(await scene()).toMatchObject({ hasStarted: false, isOpen: true });

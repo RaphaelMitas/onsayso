@@ -88,6 +88,7 @@ export const suspend = internalMutation({
 });
 
 async function makeWay(ctx: MutationCtx, former: Doc<'people'>) {
+  await revokeKeys(ctx, former._id);
   await ctx.db.patch('people', former._id, {
     subject: undefined,
     directoryId: undefined,

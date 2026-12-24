@@ -115,6 +115,18 @@ describe('nobody opens a tool for themselves', () => {
     );
   });
 
+  test('what the only admin gains by joining a group is written down at the tool', async () => {
+    const { as, personId, groupId, toolId } = await newCompany();
+    await as('jonas').mutation(api.groups.addMember, {
+      groupId: await groupId('Refund crew'),
+      personId: await personId('jonas'),
+    });
+    const history = await as('tomasz').query(api.tools.history, { toolId: await toolId('dock') });
+    expect(history.map(({ detail }) => detail)).toContain(
+      'Jonas Weil opened this for themselves through Refund crew, as the only admin: look things up',
+    );
+  });
+
   test('calling a change a look up needs change access', async () => {
     const { as, personId, toolId, groupId } = await newCompany();
     const billing = await toolId('billing');

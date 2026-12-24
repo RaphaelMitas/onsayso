@@ -108,22 +108,23 @@ async function fill(ctx: MutationCtx, wiring?: Map<string, Wiring>) {
   for (const record of demoRecords) await ctx.db.insert('sampleRecords', record);
 
   const mira = pick(people, 'mira');
+  const lena = pick(people, 'lena');
   const billing = pick(tools, 'billing');
   await ctx.db.insert('requests', {
-    personId: mira,
+    personId: lena,
     toolId: billing,
     level: 'change',
-    reason: 'Refund ride 88213, the dock never locked.',
+    reason: 'Refund ride 88190, it was charged twice.',
     agent: 'Claude',
     status: 'waiting',
     escalated: false,
   });
   await ctx.db.insert('events', {
     kind: 'request.made',
-    actorId: mira,
-    personId: mira,
+    actorId: lena,
+    personId: lena,
     toolId: billing,
-    detail: 'Mira Adler asked to look up and change things',
+    detail: 'Lena Okafor asked to look up and change things',
   });
 
   const earlier = [

@@ -45,7 +45,7 @@ flowchart TD
 Convex hosts the database and the agent address. You host the web app anywhere Next.js runs. This setup has not been run against real accounts yet, so expect to adjust it.
 
 1. Create the production deployment. The region can't be changed later, so pick it now, for example `npx convex deployment create production --type prod --default --region aws-eu-west-1` for Ireland.
-2. Create a WorkOS environment with AuthKit. Copy `.env.local.example` to `.env.local` and fill it in. Your host needs the same values.
+2. Create a WorkOS environment with AuthKit. Copy `.env.local.example` to `.env.local` and fill it in. On your host, use the same values, but set `NEXT_PUBLIC_WORKOS_REDIRECT_URI` to `https://your-address/callback` and `NEXT_PUBLIC_CONVEX_URL` to the URL of the production deployment. Add the same callback address in WorkOS.
 3. Set these with `npx convex env set --prod`:
 
 | Name                                 | Needed for                                                               |
@@ -81,7 +81,7 @@ CONNECTOR_KEY=... CONVEX_URL=... node connector/index.ts --config connector.json
 
 It only connects outward. The config file lists exactly which addresses it may call, and the app can only ask for those by name. See `examples/dock-console/connector.json`.
 
-A tool's own website can ask who may come in, with a key from its settings page:
+A tool's own website can ask who may come in. Send the key from the tool's settings page as `Authorization: Bearer ...` to your Convex site address, the one that ends in `.convex.site`:
 
 | Request                                          | Answer                           |
 | ------------------------------------------------ | -------------------------------- |

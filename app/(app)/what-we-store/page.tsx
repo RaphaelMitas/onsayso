@@ -48,8 +48,8 @@ export default function WhatWeStorePage() {
       <Section title="What is recorded">
         <Points>
           <li>
-            Each use of a tool, and each try that was not allowed: who, through which agent or in the browser, which
-            action, when, and how it ended.
+            Each use of a tool, through which agent or in the browser, and each try by an agent that was not allowed:
+            who, which action, when, and how it ended. What you do on the website of a cloud app is not recorded here.
           </li>
           <li>
             What was sent, for example a ride number. Things that look like passwords, keys or card numbers are hidden.

@@ -20,7 +20,7 @@ export default function ActivityPage() {
   return (
     <Page
       title="My activity"
-      intro="What you and your agents did, and what was opened for you. Only you see this, unless an admin opens it with a reason."
+      intro="What you and your agents did, and how your requests were answered. Only you see this, unless an admin opens it with a reason."
       actions={<ButtonLink href="/what-we-store">What we store</ButtonLink>}
     >
       <Timeline
