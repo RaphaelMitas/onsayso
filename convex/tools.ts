@@ -1,0 +1,239 @@
+import { v } from 'convex/values';
+import { mutation, query } from './_generated/server';
+import type { QueryCtx } from './_generated/server';
+import type { Doc, Id } from './_generated/dataModel';
+import { accessOf, grantsOn, levelIn, levelsWith, newRoster } from './lib/access';
+import { nameOf, reason, subjectCard } from './lib/present';
+import { refuse } from './lib/refuse';
+import { log, requireAdmin, requirePerson, requireToolRunner, runsTool } from './lib/viewer';
+import { actionCheck, level } from './schema';
+
+const MAX_TOOLS = 500;
+const MAX_ACTIONS = 200;
+
+export async function visibleTools(ctx: QueryCtx) {
+  return await ctx.db
+    .query('tools')
+    .withIndex('by_status', (q) => q.eq('status', 'active'))
+    .take(MAX_TOOLS);
+}
+
+export async function actionsOf(ctx: QueryCtx, toolId: Id<'tools'>) {
+  return await ctx.db
+    .query('actions')
+    .withIndex('by_tool', (q) => q.eq('toolId', toolId))
+    .take(MAX_ACTIONS);
+}
+
+async function latestRequest(ctx: QueryCtx, personId: Id<'people'>, toolId: Id<'tools'>) {
+  return await ctx.db
+    .query('requests')
+    .withIndex('by_person', (q) => q.eq('personId', personId).eq('toolId', toolId))
+    .order('desc')
+    .first();
+}
+
+async function requestCard(ctx: QueryCtx, tool: Doc<'tools'>, personId: Id<'people'>) {
+  const request = await latestRequest(ctx, personId, tool._id);
+  if (request?.status !== 'waiting' && request?.status !== 'declined') return null;
+  return {
+    id: request._id,
+    status: request.status,
+    level: request.level,
+    note: request.note ?? null,
+    escalated: request.escalated,
+    decidedBy: await nameOf(ctx, request.decidedBy),
+    askedAt: request._creationTime,
+  };
+}
+
+function toolCard(tool: Doc<'tools'>) {
+  return {
+    id: tool._id,
+    slug: tool.slug,
+    name: tool.name,
+    description: tool.description,
+    kind: tool.kind,
+    status: tool.status,
+    browser: tool.browser,
+  };
+}
+
+export const home = query({
+  args: {},
+  handler: async (ctx) => {
+    const person = await requirePerson(ctx);
+    const access = await accessOf(ctx, person);
+    const owned = await ctx.db
+      .query('tools')
+      .withIndex('by_owner', (q) => q.eq('ownerId', person._id))
+      .take(MAX_TOOLS);
+    const drafts = person.isAdmin
+      ? await ctx.db
+          .query('tools')
+          .withIndex('by_status', (q) => q.eq('status', 'draft'))
+          .take(MAX_TOOLS)
+      : [];
+    const tools = new Map([...(await visibleTools(ctx)), ...owned, ...drafts].map((tool) => [tool._id, tool]));
+    const cards = [...tools.values()].map(async (tool) => {
+      const paths = access.get(tool._id) ?? [];
+      const held = tool.status === 'active' ? levelIn(paths) : null;
+      return {
+        ...toolCard(tool),
+        level: held,
+        reasons: held ? await Promise.all(paths.map((path) => reason(ctx, path))) : [],
+        owner: await nameOf(ctx, tool.ownerId),
+        isOwner: tool.ownerId === person._id,
+        request: held === 'change' ? null : await requestCard(ctx, tool, person._id),
+      };
+    });
+    return (await Promise.all(cards)).sort((a, b) => a.name.localeCompare(b.name));
+  },
+});
+
+export const get = query({
+  args: { slug: v.string() },
+  handler: async (ctx, { slug }) => {
+    const person = await requirePerson(ctx);
+    const tool = await ctx.db
+      .query('tools')
+      .withIndex('by_slug', (q) => q.eq('slug', slug))
+      .unique();
+    if (!tool || (tool.status !== 'active' && !runsTool(person, tool))) return null;
+    const paths = (await accessOf(ctx, person)).get(tool._id) ?? [];
+    const held = tool.status === 'active' ? levelIn(paths) : null;
+    const choices = await ctx.db
+      .query('agentSettings')
+      .withIndex('by_person', (q) => q.eq('personId', person._id).eq('toolId', tool._id))
+      .take(MAX_ACTIONS);
+    const account = await ctx.db
+      .query('accounts')
+      .withIndex('by_tool', (q) =>
+        q.eq('toolId', tool._id).eq('personId', tool.account === 'shared' ? undefined : person._id),
+      )
+      .first();
+    const actions = await actionsOf(ctx, tool._id);
+    return {
+      ...toolCard(tool),
+      level: held,
+      reasons: held ? await Promise.all(paths.map((path) => reason(ctx, path))) : [],
+      owner: { id: tool.ownerId, name: await nameOf(ctx, tool.ownerId) },
+      canManage: runsTool(person, tool),
+      request: held === 'change' ? null : await requestCard(ctx, tool, person._id),
+      allowGroups: tool.allowGroups,
+      logInputs: tool.logInputs,
+      hasKey: tool.keyHash !== undefined,
+      webUrl: tool.webUrl ?? null,
+      account: tool.account ? { type: tool.account, connected: account?.status === 'active' } : null,
+      choices: Object.fromEntries(choices.map((choice) => [choice.key, choice.choice])),
+      actions: actions
+        .filter((action) => action.enabled || runsTool(person, tool))
+        .map((action) => ({
+          id: action._id,
+          name: action.name,
+          title: action.title,
+          description: action.description,
+          level: action.level,
+          check: action.check,
+          enabled: action.enabled,
+        })),
+    };
+  },
+});
+
+export const whoCanUse = query({
+  args: { toolId: v.id('tools') },
+  handler: async (ctx, { toolId }) => {
+    const { tool } = await requireToolRunner(ctx, toolId);
+    const grants = await grantsOn(ctx, toolId);
+    const roster = await newRoster(ctx);
+    const rows = await Promise.all(
+      grants.map(async (grant) => ({
+        grantId: grant._id,
+        level: grant.level,
+        openedBy: await nameOf(ctx, grant.openedBy),
+        openedAt: grant._creationTime,
+        ...(await subjectCard(ctx, grant.subject, roster)),
+      })),
+    );
+    const total = (await levelsWith(ctx, grants, roster)).size;
+    return { total: tool.status === 'active' ? total : 0, rows };
+  },
+});
+
+export const history = query({
+  args: { toolId: v.id('tools') },
+  handler: async (ctx, { toolId }) => {
+    await requireToolRunner(ctx, toolId);
+    const events = await ctx.db
+      .query('events')
+      .withIndex('by_tool', (q) => q.eq('toolId', toolId))
+      .order('desc')
+      .take(50);
+    return await Promise.all(
+      events.map(async (event) => ({
+        id: event._id,
+        at: event._creationTime,
+        actor: await nameOf(ctx, event.actorId),
+        detail: event.detail,
+      })),
+    );
+  },
+});
+
+export const update = mutation({
+  args: {
+    toolId: v.id('tools'),
+    name: v.optional(v.string()),
+    description: v.optional(v.string()),
+    allowGroups: v.optional(v.boolean()),
+    logInputs: v.optional(v.boolean()),
+    status: v.optional(v.union(v.literal('active'), v.literal('paused'))),
+    ownerId: v.optional(v.id('people')),
+  },
+  handler: async (ctx, { toolId, ...change }) => {
+    const { person, tool } = await requireToolRunner(ctx, toolId);
+    if (tool.status === 'draft' && change.status) await requireAdmin(ctx);
+    if (change.ownerId) {
+      await requireAdmin(ctx);
+      const owner = await ctx.db.get('people', change.ownerId);
+      if (owner?.status !== 'active') refuse('Choose someone who is active.');
+    }
+    if (change.name !== undefined && !change.name.trim()) refuse('Enter a name.');
+    if (change.allowGroups === false) {
+      const grants = await grantsOn(ctx, toolId);
+      if (grants.some((grant) => grant.subject.type !== 'person')) {
+        refuse('Close this tool for groups and everyone first.');
+      }
+    }
+    await ctx.db.patch('tools', toolId, change);
+    const detail = change.status
+      ? change.status === 'paused'
+        ? 'Paused'
+        : 'Turned on'
+      : `Changed ${Object.keys(change).join(', ')}`;
+    await log(ctx, { kind: 'tool.changed', actorId: person._id, toolId, detail });
+  },
+});
+
+export const updateAction = mutation({
+  args: {
+    actionId: v.id('actions'),
+    enabled: v.optional(v.boolean()),
+    check: v.optional(actionCheck),
+    level: v.optional(level),
+    title: v.optional(v.string()),
+  },
+  handler: async (ctx, { actionId, ...change }) => {
+    const action = (await ctx.db.get('actions', actionId)) ?? refuse('This action no longer exists.');
+    const { person } = await requireToolRunner(ctx, action.toolId);
+    if (change.title !== undefined && !change.title.trim()) refuse('Enter a name.');
+    await ctx.db.patch('actions', actionId, change);
+    await log(ctx, {
+      kind: 'tool.changed',
+      actorId: person._id,
+      toolId: action.toolId,
+      detail: `Changed "${action.title}"`,
+    });
+  },
+});

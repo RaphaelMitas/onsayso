@@ -8,7 +8,37 @@
  * @module
  */
 
-import type * as myFunctions from "../myFunctions.js";
+import type * as access from "../access.js";
+import type * as activity from "../activity.js";
+import type * as agentKeys from "../agentKeys.js";
+import type * as agentSettings from "../agentSettings.js";
+import type * as checks from "../checks.js";
+import type * as cloud from "../cloud.js";
+import type * as composio from "../composio.js";
+import type * as connection from "../connection.js";
+import type * as connectors from "../connectors.js";
+import type * as demo from "../demo.js";
+import type * as directory from "../directory.js";
+import type * as grants from "../grants.js";
+import type * as groups from "../groups.js";
+import type * as http from "../http.js";
+import type * as lib_access from "../lib/access.js";
+import type * as lib_demoCompany from "../lib/demoCompany.js";
+import type * as lib_describe from "../lib/describe.js";
+import type * as lib_outcome from "../lib/outcome.js";
+import type * as lib_present from "../lib/present.js";
+import type * as lib_refuse from "../lib/refuse.js";
+import type * as lib_settings from "../lib/settings.js";
+import type * as lib_usage from "../lib/usage.js";
+import type * as lib_viewer from "../lib/viewer.js";
+import type * as notify from "../notify.js";
+import type * as people from "../people.js";
+import type * as requests from "../requests.js";
+import type * as session from "../session.js";
+import type * as settings from "../settings.js";
+import type * as tickets from "../tickets.js";
+import type * as tools from "../tools.js";
+import type * as usage from "../usage.js";
 
 import type {
   ApiFromModules,
@@ -17,7 +47,37 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
-  myFunctions: typeof myFunctions;
+  access: typeof access;
+  activity: typeof activity;
+  agentKeys: typeof agentKeys;
+  agentSettings: typeof agentSettings;
+  checks: typeof checks;
+  cloud: typeof cloud;
+  composio: typeof composio;
+  connection: typeof connection;
+  connectors: typeof connectors;
+  demo: typeof demo;
+  directory: typeof directory;
+  grants: typeof grants;
+  groups: typeof groups;
+  http: typeof http;
+  "lib/access": typeof lib_access;
+  "lib/demoCompany": typeof lib_demoCompany;
+  "lib/describe": typeof lib_describe;
+  "lib/outcome": typeof lib_outcome;
+  "lib/present": typeof lib_present;
+  "lib/refuse": typeof lib_refuse;
+  "lib/settings": typeof lib_settings;
+  "lib/usage": typeof lib_usage;
+  "lib/viewer": typeof lib_viewer;
+  notify: typeof notify;
+  people: typeof people;
+  requests: typeof requests;
+  session: typeof session;
+  settings: typeof settings;
+  tickets: typeof tickets;
+  tools: typeof tools;
+  usage: typeof usage;
 }>;
 
 /**
@@ -46,4 +106,6 @@ export declare const internal: FilterApi<
   FunctionReference<any, "internal">
 >;
 
-export declare const components: {};
+export declare const components: {
+  rateLimiter: import("@convex-dev/rate-limiter/_generated/component.js").ComponentApi<"rateLimiter">;
+};

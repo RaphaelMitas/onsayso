@@ -1,0 +1,167 @@
+import { v } from 'convex/values';
+import type { Id } from './_generated/dataModel';
+import type { MutationCtx } from './_generated/server';
+import { env, internalMutation, mutation, query } from './_generated/server';
+import { demoGroups, demoPeople, demoRecords, demoTools } from './lib/demoCompany';
+import { refuse } from './lib/refuse';
+import { saveSettings } from './lib/settings';
+import { monthOf } from './lib/usage';
+import { requirePerson } from './lib/viewer';
+import schema from './schema';
+
+const CLEAR_LIMIT = 4000;
+const tables = Object.keys(schema.tables) as (keyof typeof schema.tables)[];
+
+function requireDemo() {
+  if (!env.DEMO_JWKS) refuse('Demo mode is off.');
+}
+
+async function clear(ctx: MutationCtx) {
+  for (const table of tables) {
+    for (const row of await ctx.db.query(table).take(CLEAR_LIMIT)) await ctx.db.delete(table, row._id);
+  }
+}
+
+function pick<T>(map: Map<string, T>, key: string) {
+  return map.get(key) ?? refuse(`The demo company has no "${key}".`);
+}
+
+async function fill(ctx: MutationCtx) {
+  await saveSettings(ctx, { companyName: 'Rackline', emailDomains: ['rackline.example'], setupDone: true });
+
+  const people = new Map<string, Id<'people'>>();
+  for (const { key, name, team, isAdmin } of demoPeople) {
+    const id = await ctx.db.insert('people', {
+      name,
+      team,
+      isAdmin,
+      subject: key,
+      email: `${key}@rackline.example`,
+      status: 'active',
+      directoryUserId: `demo_${key}`,
+    });
+    people.set(key, id);
+  }
+
+  const groups = new Map<string, Id<'groups'>>();
+  for (const group of demoGroups) {
+    const id = await ctx.db.insert('groups', {
+      name: group.name,
+      source: group.manager ? 'local' : 'directory',
+      status: 'active',
+      externalId: group.manager ? undefined : `demo_${group.key}`,
+      managerId: group.manager ? pick(people, group.manager) : undefined,
+    });
+    groups.set(group.key, id);
+    const members = group.team
+      ? demoPeople.filter((person) => person.team === group.team).map((person) => person.key)
+      : group.members;
+    for (const key of members) await ctx.db.insert('memberships', { groupId: id, personId: pick(people, key) });
+  }
+
+  const month = monthOf(Date.now());
+  const tools = new Map<string, Id<'tools'>>();
+  for (const { actions, grants, owner, usage, ...tool } of demoTools) {
+    const ownerId = pick(people, owner);
+    const toolId = await ctx.db.insert('tools', { ...tool, ownerId, status: 'active', logInputs: true });
+    tools.set(tool.slug, toolId);
+    await ctx.db.insert('usage', { toolId, month, ...usage });
+    for (const { input, ...action } of actions) {
+      await ctx.db.insert('actions', {
+        ...action,
+        toolId,
+        enabled: true,
+        remoteName: action.name,
+        inputSchema: JSON.stringify({ type: 'object', additionalProperties: false, ...input }),
+      });
+    }
+    for (const { to, level } of grants) {
+      const group = groups.get(to);
+      const subject =
+        to === 'everyone'
+          ? { type: 'everyone' as const }
+          : group
+            ? { type: 'group' as const, id: group }
+            : { type: 'person' as const, id: pick(people, to) };
+      await ctx.db.insert('grants', { toolId, subject, level, openedBy: ownerId });
+    }
+  }
+
+  for (const record of demoRecords) await ctx.db.insert('sampleRecords', record);
+
+  const mira = pick(people, 'mira');
+  const billing = pick(tools, 'billing');
+  await ctx.db.insert('requests', {
+    personId: mira,
+    toolId: billing,
+    level: 'change',
+    reason: 'Refund ride 88213, the dock never locked.',
+    agent: 'Claude',
+    status: 'waiting',
+    escalated: false,
+  });
+  await ctx.db.insert('events', {
+    kind: 'request.made',
+    actorId: mira,
+    personId: mira,
+    toolId: billing,
+    detail: 'Mira Adler asked to look up and change things',
+  });
+
+  const earlier = [
+    { tool: 'rider', action: 'Look up a ride', door: 'agent', agent: 'Claude', inputs: '{"ride":"88213"}' },
+    {
+      tool: 'tickets',
+      action: 'Create a ticket',
+      door: 'agent',
+      agent: 'Claude',
+      inputs: '{"title":"Dock 14 offline"}',
+    },
+    { tool: 'rider', action: 'Opened in the browser', door: 'browser', agent: 'Browser' },
+  ] as const;
+  for (const { tool, action, ...call } of earlier) {
+    await ctx.db.insert('calls', {
+      ...call,
+      personId: mira,
+      toolId: pick(tools, tool),
+      toolName: demoTools.find(({ slug }) => slug === tool)?.name ?? tool,
+      actionTitle: action,
+      agentVerified: true,
+      account: 'none',
+      status: 'done',
+      finishedAt: Date.now(),
+    });
+  }
+}
+
+export const personas = query({
+  args: {},
+  handler: async (ctx) => {
+    if (!env.DEMO_JWKS) return [];
+    const people = await ctx.db.query('people').take(200);
+    return demoPeople.flatMap(({ key, role }) => {
+      const person = people.find((candidate) => candidate.subject === key);
+      return person && role ? [{ key, name: person.name, team: person.team ?? '', role }] : [];
+    });
+  },
+});
+
+export const seed = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    requireDemo();
+    if (await ctx.db.query('people').first()) return 'kept';
+    await fill(ctx);
+    return 'filled';
+  },
+});
+
+export const startOver = mutation({
+  args: { confirm: v.literal(true) },
+  handler: async (ctx) => {
+    requireDemo();
+    await requirePerson(ctx);
+    await clear(ctx);
+    await fill(ctx);
+  },
+});

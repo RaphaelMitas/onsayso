@@ -1,0 +1,238 @@
+import type { Infer } from 'convex/values';
+import type { actionCheck } from '../schema';
+import type { Level } from './access';
+
+type DemoPerson = { key: string; name: string; team: string; isAdmin: boolean; role?: string };
+
+type DemoAction = {
+  name: string;
+  title: string;
+  description: string;
+  level: Level;
+  check: Infer<typeof actionCheck>;
+  confirmLabel?: string;
+  input: { properties: Record<string, { type: 'string' | 'number'; description: string }>; required: string[] };
+};
+
+type DemoTool = {
+  slug: string;
+  name: string;
+  description: string;
+  owner: string;
+  kind: 'sample' | 'intranet';
+  browser: 'linked' | 'none';
+  allowGroups: boolean;
+  grants: { to: string; level: Level }[];
+  usage: { uses: number; people: number; agents: Record<string, number> };
+  actions: DemoAction[];
+};
+
+const text = (description: string) => ({ type: 'string' as const, description });
+
+export const demoPeople: DemoPerson[] = [
+  { key: 'mira', name: 'Mira Adler', team: 'Support', isAdmin: false, role: 'Needs a refund made' },
+  { key: 'selin', name: 'Selin Kaya', team: 'Finance', isAdmin: false, role: 'Owns Billing admin' },
+  { key: 'jonas', name: 'Jonas Weil', team: 'IT', isAdmin: true, role: 'Runs access for the company' },
+  { key: 'tomasz', name: 'Tomasz Brandt', team: 'Hardware', isAdmin: false, role: 'Owns the intranet tools' },
+  { key: 'noor', name: 'Noor Haddad', team: 'Operations', isAdmin: false, role: 'New here, has almost nothing' },
+  { key: 'lena', name: 'Lena Okafor', team: 'Support', isAdmin: false },
+  { key: 'karla', name: 'Karla Voss', team: 'Support', isAdmin: false },
+  { key: 'priya', name: 'Priya Nair', team: 'Product', isAdmin: false },
+  { key: 'ines', name: 'Ines Faro', team: 'Hardware', isAdmin: false },
+  { key: 'omar', name: 'Omar Nasser', team: 'Hardware', isAdmin: false },
+  { key: 'greta', name: 'Greta Lind', team: 'Finance', isAdmin: false },
+  { key: 'paul', name: 'Paul Ziegler', team: 'Operations', isAdmin: false },
+];
+
+export const demoGroups: { key: string; name: string; team?: string; manager?: string; members: string[] }[] = [
+  { key: 'support', name: 'Support', team: 'Support', members: [] },
+  { key: 'finance', name: 'Finance', team: 'Finance', members: [] },
+  { key: 'hardware', name: 'Hardware', team: 'Hardware', members: [] },
+  { key: 'operations', name: 'Operations', team: 'Operations', members: [] },
+  { key: 'crew', name: 'Refund crew', manager: 'mira', members: ['mira', 'lena', 'ines', 'omar'] },
+];
+
+export const demoTools: DemoTool[] = [
+  {
+    slug: 'tickets',
+    name: 'Tickets',
+    description: 'Report problems and see what is being worked on.',
+    owner: 'priya',
+    kind: 'sample',
+    browser: 'linked',
+    allowGroups: true,
+    grants: [{ to: 'everyone', level: 'change' }],
+    usage: { uses: 2140, people: 12, agents: { Claude: 1310, Browser: 560, Cursor: 270 } },
+    actions: [
+      {
+        name: 'find_tickets',
+        title: 'Find tickets',
+        description: 'Search open tickets by words in the title.',
+        level: 'look',
+        check: 'run',
+        input: { properties: { words: text('Words to look for. Leave empty for all.') }, required: [] },
+      },
+      {
+        name: 'create_ticket',
+        title: 'Create a ticket',
+        description: 'Create a ticket for a problem or a task.',
+        level: 'change',
+        check: 'run',
+        input: { properties: { title: text('Short title'), detail: text('What happened') }, required: ['title'] },
+      },
+    ],
+  },
+  {
+    slug: 'rider',
+    name: 'Rider accounts',
+    description: 'Riders, their rides and contact details.',
+    owner: 'lena',
+    kind: 'sample',
+    browser: 'linked',
+    allowGroups: true,
+    grants: [
+      { to: 'support', level: 'change' },
+      { to: 'lena', level: 'change' },
+    ],
+    usage: { uses: 1312, people: 6, agents: { Browser: 800, Claude: 512 } },
+    actions: [
+      {
+        name: 'find_ride',
+        title: 'Look up a ride',
+        description: 'Find a ride by its number.',
+        level: 'look',
+        check: 'run',
+        input: { properties: { ride: text('Ride number') }, required: ['ride'] },
+      },
+      {
+        name: 'edit_rider_email',
+        title: 'Change a rider’s email',
+        description: 'Change the email address of a rider.',
+        level: 'change',
+        check: 'ask',
+        confirmLabel: 'Change the email of {rider}',
+        input: {
+          properties: { rider: text('Full name'), email: text('New email address') },
+          required: ['rider', 'email'],
+        },
+      },
+    ],
+  },
+  {
+    slug: 'billing',
+    name: 'Billing admin',
+    description: 'Payments, invoices and refunds.',
+    owner: 'selin',
+    kind: 'sample',
+    browser: 'linked',
+    allowGroups: true,
+    grants: [{ to: 'finance', level: 'change' }],
+    usage: { uses: 486, people: 5, agents: { Claude: 300, Browser: 186 } },
+    actions: [
+      {
+        name: 'find_payment',
+        title: 'Look up payments',
+        description: 'Find the payment for a ride, including the amount and the rider.',
+        level: 'look',
+        check: 'run',
+        input: { properties: { ride: text('Ride number') }, required: ['ride'] },
+      },
+      {
+        name: 'create_refund',
+        title: 'Issue refunds',
+        description: 'Refund a ride to the card it was paid with.',
+        level: 'change',
+        check: 'always',
+        confirmLabel: 'Refund €{amount} to {rider}',
+        input: {
+          properties: {
+            ride: text('Ride number'),
+            rider: text('Name of the rider'),
+            amount: text('Amount in euros, for example 14.20'),
+          },
+          required: ['ride', 'rider', 'amount'],
+        },
+      },
+    ],
+  },
+  {
+    slug: 'dock',
+    name: 'Dock console',
+    description: 'See and restart the docks. Runs inside the office network.',
+    owner: 'tomasz',
+    kind: 'intranet',
+    browser: 'linked',
+    allowGroups: true,
+    grants: [
+      { to: 'hardware', level: 'change' },
+      { to: 'crew', level: 'look' },
+    ],
+    usage: { uses: 97, people: 3, agents: { Cursor: 60, Browser: 37 } },
+    actions: [
+      {
+        name: 'dock_status',
+        title: 'See dock status',
+        description: 'Check whether a dock is online and locks correctly.',
+        level: 'look',
+        check: 'run',
+        input: { properties: { dock: text('Dock number') }, required: ['dock'] },
+      },
+      {
+        name: 'restart_dock',
+        title: 'Restart a dock',
+        description: 'Restart a dock. It is offline for about a minute.',
+        level: 'change',
+        check: 'ask',
+        confirmLabel: 'Restart dock {dock}',
+        input: { properties: { dock: text('Dock number') }, required: ['dock'] },
+      },
+    ],
+  },
+  {
+    slug: 'stock',
+    name: 'Warehouse stock',
+    description: 'Spare parts and where they are.',
+    owner: 'tomasz',
+    kind: 'sample',
+    browser: 'linked',
+    allowGroups: false,
+    grants: [
+      { to: 'tomasz', level: 'change' },
+      { to: 'omar', level: 'look' },
+    ],
+    usage: { uses: 41, people: 2, agents: { Browser: 41 } },
+    actions: [
+      {
+        name: 'find_part',
+        title: 'See stock',
+        description: 'Check how many of a part are left.',
+        level: 'look',
+        check: 'run',
+        input: { properties: { part: text('Part name') }, required: ['part'] },
+      },
+      {
+        name: 'book_part',
+        title: 'Book stock in and out',
+        description: 'Add or remove parts.',
+        level: 'change',
+        check: 'ask',
+        confirmLabel: 'Book {amount} of {part}',
+        input: {
+          properties: { part: text('Part name'), amount: { type: 'number', description: 'Negative to take out' } },
+          required: ['part', 'amount'],
+        },
+      },
+    ],
+  },
+];
+
+export const demoRecords = [
+  { slug: 'tickets', title: 'Dock 14 offline', detail: 'Reported by Support, Hardware is on it.' },
+  { slug: 'tickets', title: 'App shows the wrong station name', detail: 'Planned for next week.' },
+  { slug: 'rider', title: '88213', detail: 'Jule Peters, 14 December, dock 14, 38 minutes. The dock never locked.' },
+  { slug: 'rider', title: '88190', detail: 'Amir Sadeghi, 13 December, dock 3, 12 minutes.' },
+  { slug: 'billing', title: '88213', detail: 'Jule Peters, 14.20 euros, paid by card.' },
+  { slug: 'billing', title: '88190', detail: 'Amir Sadeghi, 4.80 euros, paid by card.' },
+  { slug: 'stock', title: 'Brake cable', detail: '42 left, shelf B3' },
+  { slug: 'stock', title: 'Dock lock motor', detail: '3 left, shelf A1' },
+];
