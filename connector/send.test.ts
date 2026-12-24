@@ -1,6 +1,6 @@
-import { describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import { offersOf, readConfig } from './config';
-import { addressOf, fillBody, requestFor } from './send';
+import { addressOf, fillBody, requestFor, send } from './send';
 
 const restart = {
   name: 'restart',
@@ -15,6 +15,10 @@ const restart = {
 };
 const configWith = (action: object) => ({
   tools: [{ slug: 'dock', name: 'Dock', description: '', actions: [action] }],
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
 });
 
 describe('connector requests', () => {
@@ -39,6 +43,21 @@ describe('connector requests', () => {
     expect(() => requestFor(actions[0], { input: { dock: '14' }, person: 'x', env: {} })).toThrow(
       'DOCK_KEY is missing',
     );
+  });
+
+  test.each([
+    [302, 'unknown'],
+    [408, 'unknown'],
+    [500, 'unknown'],
+    [503, 'unknown'],
+    [404, undefined],
+    [422, undefined],
+  ])('a change answered with %i ends as %s', async (status, ended) => {
+    vi.stubGlobal('fetch', async () => new Response('Oops', { status }));
+    const request = new Request('http://docks.local/', { method: 'POST' });
+    const outcome = await send(request, 'change');
+    expect(outcome.ok ? 'ok' : outcome.ended).toBe(ended);
+    expect(await send(request, 'look')).toEqual({ ok: false, problem: expect.any(String), detail: 'Oops' });
   });
 
   test('filled bodies cannot add fields', () => {

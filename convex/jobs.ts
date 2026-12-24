@@ -6,16 +6,15 @@ import { internalMutation, internalQuery, mutation, query } from './_generated/s
 import { UNKNOWN } from './calls';
 import { connectorWith } from './connectors';
 import { jobOf, ruleOn } from './lib/gateway';
+import { CLAIM_WITHIN_MS, REPORT_WITHIN_MS } from './lib/jobTimes';
 import type { Outcome } from './lib/outcome';
 import { clip, outcome } from './lib/outcome';
 
-const CLAIM_WITHIN_MS = 20_000;
-const ANSWER_WITHIN_MS = 45_000;
 const MAX_WAITING = 50;
 const OFFLINE = 'The office connector is offline, so nothing happened. Try again later.';
 
-async function settle(ctx: MutationCtx, job: Doc<'jobs'>, status: 'done' | 'failed' | 'expired', result: Outcome) {
-  await ctx.db.patch('jobs', job._id, { status, result: JSON.stringify(result) });
+async function settle(ctx: MutationCtx, job: Doc<'jobs'>, result: Outcome) {
+  await ctx.db.patch('jobs', job._id, { status: 'answered', result: JSON.stringify(result) });
 }
 
 export const queue = internalMutation({
@@ -77,11 +76,11 @@ export const claim = mutation({
     if (call?.status !== 'running' || tool?.connectorId !== connector._id || !person) return null;
     const rule = await ruleOn(ctx, { personId: person._id, actionId: job.actionId, door: call.door });
     if (!rule.allowed) {
-      await settle(ctx, job, 'failed', { ok: false, ended: 'refused', problem: rule.problem });
+      await settle(ctx, job, { ok: false, ended: 'refused', problem: rule.problem });
       return null;
     }
     await ctx.db.patch('jobs', jobId, { status: 'claimed' });
-    await ctx.scheduler.runAfter(ANSWER_WITHIN_MS, internal.jobs.abandon, { jobId });
+    await ctx.scheduler.runAfter(REPORT_WITHIN_MS, internal.jobs.abandon, { jobId });
     return { tool: job.toolSlug, action: job.action, input: job.input, person: person.email };
   },
 });
@@ -92,7 +91,7 @@ export const report = mutation({
     const connector = await connectorWith(ctx, key);
     const job = await ctx.db.get('jobs', jobId);
     if (job?.connectorId !== connector._id || job.status !== 'claimed') return;
-    await settle(ctx, job, result.ok ? 'done' : 'failed', result.ok ? { ok: true, text: clip(result.text) } : result);
+    await settle(ctx, job, result.ok ? { ok: true, text: clip(result.text) } : result);
   },
 });
 
@@ -100,7 +99,7 @@ export const expire = internalMutation({
   args: { jobId: v.id('jobs') },
   handler: async (ctx, { jobId }) => {
     const job = await ctx.db.get('jobs', jobId);
-    if (job?.status === 'queued') await settle(ctx, job, 'expired', { ok: false, problem: OFFLINE });
+    if (job?.status === 'queued') await settle(ctx, job, { ok: false, problem: OFFLINE });
   },
 });
 
@@ -113,7 +112,6 @@ export const abandon = internalMutation({
     await settle(
       ctx,
       job,
-      'failed',
       action?.level === 'look'
         ? { ok: false, problem: 'The office connector did not answer.' }
         : { ok: false, ended: 'unknown', problem: UNKNOWN },
