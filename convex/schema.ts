@@ -66,6 +66,7 @@ export default defineSchema({
     status: v.union(v.literal('active'), v.literal('suspended')),
     isAdmin: v.boolean(),
     directoryUserId: v.optional(v.string()),
+    suspendedByDirectory: v.optional(v.boolean()),
   })
     .index('by_subject', ['subject'])
     .index('by_email', ['email'])
