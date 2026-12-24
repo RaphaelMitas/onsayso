@@ -1,0 +1,153 @@
+import { v } from 'convex/values';
+import { internal } from './_generated/api';
+import type { Doc } from './_generated/dataModel';
+import type { ActionCtx } from './_generated/server';
+import { internalAction, internalMutation } from './_generated/server';
+import { openCheck } from './checks';
+import type { Level } from './lib/access';
+import { checkOf, endCall, recordCall, ruleOn, startCall } from './lib/gateway';
+import { inputProblem } from './lib/input';
+import type { Outcome } from './lib/outcome';
+import { clip, outcome } from './lib/outcome';
+import { findAction } from './lib/toolNames';
+
+const JOB_POLL_MS = 300;
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+export type Run = {
+  callId: Doc<'calls'>['_id'];
+  personId: Doc<'people'>['_id'];
+  kind: Doc<'tools'>['kind'];
+  toolId: Doc<'tools'>['_id'];
+  slug: string;
+  remoteName: string;
+  level: Level;
+  input: string;
+};
+
+type Started =
+  | { type: 'refused'; problem: string; locked: { slug: string; level: Level } | null }
+  | { type: 'run'; run: Run }
+  | { type: 'ask'; checkId: Doc<'checks'>['_id']; confirmLabel: string };
+
+function runOf(call: Pick<Run, 'callId' | 'personId' | 'input'>, tool: Doc<'tools'>, action: Doc<'actions'>): Run {
+  return {
+    ...call,
+    kind: tool.kind,
+    toolId: tool._id,
+    slug: tool.slug,
+    remoteName: action.remoteName,
+    level: action.level,
+  };
+}
+
+export const start = internalMutation({
+  args: {
+    personId: v.id('people'),
+    agent: v.object({ name: v.string(), verified: v.boolean() }),
+    name: v.string(),
+    input: v.string(),
+  },
+  handler: async (ctx, { personId, agent, name, input }): Promise<Started> => {
+    const no = (problem: string, locked: { slug: string; level: Level } | null = null) => ({
+      type: 'refused' as const,
+      problem,
+      locked,
+    });
+    const found = await findAction(ctx, personId, name);
+    if (!found) return no(`There is no action called "${name}". Use find_tools to see what there is.`);
+    const { tool, action } = found;
+    const entry = { personId, tool, action, agent, door: 'agent' as const, input };
+    const rule = await ruleOn(ctx, { personId, actionId: action._id, door: 'agent' });
+    if (!rule.allowed) {
+      await recordCall(ctx, { ...entry, status: 'refused', problem: rule.problem });
+      return no(rule.problem, rule.locked ? { slug: tool.slug, level: action.level } : null);
+    }
+    const problem = inputProblem(action.inputSchema, input);
+    if (problem) return no(`${problem} Expected: ${action.inputSchema}`);
+    if (rule.mode === 'ask') return { type: 'ask', ...(await openCheck(ctx, entry)) };
+    const callId = await recordCall(ctx, { ...entry, status: 'running' });
+    await startCall(ctx, callId);
+    return { type: 'run', run: runOf({ callId, personId, input }, tool, action) };
+  },
+});
+
+async function throughConnector(ctx: ActionCtx, { callId, input }: Run): Promise<Outcome> {
+  const problem = await ctx.runMutation(internal.jobs.queue, { callId, input });
+  if (problem) return { ok: false, problem };
+  for (;;) {
+    const answer = await ctx.runQuery(internal.jobs.answer, { callId });
+    if (answer) return answer;
+    await pause(JOB_POLL_MS);
+  }
+}
+
+async function outcomeOf(ctx: ActionCtx, run: Run): Promise<Outcome> {
+  const { personId, toolId, remoteName, input } = run;
+  try {
+    if (run.kind === 'sample')
+      return await ctx.runMutation(internal.samples.run, { personId, toolId, remoteName, input });
+    if (run.kind === 'cloud')
+      return await ctx.runAction(internal.composio.run, { personId, toolId, remoteName, input });
+    return await throughConnector(ctx, run);
+  } catch (error) {
+    console.error(error);
+    return run.level === 'look'
+      ? { ok: false, problem: 'The tool did not answer.' }
+      : { ok: false, ended: 'unknown', problem: UNKNOWN };
+  }
+}
+
+export const UNKNOWN = 'It is not clear if this went through. Look in the tool before you try again.';
+
+export async function carryOut(ctx: ActionCtx, run: Run): Promise<Outcome> {
+  const answer = await outcomeOf(ctx, run);
+  const result = answer.ok ? { ...answer, text: clip(answer.text) } : answer;
+  await ctx.runMutation(internal.calls.finish, { callId: run.callId, outcome: result });
+  return result;
+}
+
+export const finish = internalMutation({
+  args: { callId: v.id('calls'), outcome },
+  handler: async (ctx, { callId, outcome: result }) => {
+    await endCall(
+      ctx,
+      callId,
+      result.ok
+        ? { status: 'done', result: result.text }
+        : { status: result.ended ?? 'failed', problem: result.problem, result: result.detail },
+    );
+  },
+});
+
+export const beginApproved = internalMutation({
+  args: { callId: v.id('calls') },
+  handler: async (ctx, { callId }): Promise<Run | null> => {
+    const check = await checkOf(ctx, callId);
+    const action = check && (await ctx.db.get('actions', check.actionId));
+    const tool = action && (await ctx.db.get('tools', action.toolId));
+    if (!tool || check.status !== 'running' || check.input === undefined) return null;
+    const rule = await ruleOn(ctx, { personId: check.personId, actionId: action._id, door: 'agent' });
+    if (!rule.allowed) {
+      await endCall(ctx, callId, { status: 'refused', problem: rule.problem });
+      return null;
+    }
+    return runOf({ callId, personId: check.personId, input: check.input }, tool, action);
+  },
+});
+
+export const runApproved = internalAction({
+  args: { callId: v.id('calls') },
+  handler: async (ctx, { callId }) => {
+    const run = await ctx.runMutation(internal.calls.beginApproved, { callId });
+    if (run) await carryOut(ctx, run);
+  },
+});
+
+export const giveUp = internalMutation({
+  args: { callId: v.id('calls') },
+  handler: async (ctx, { callId }) => {
+    const call = await ctx.db.get('calls', callId);
+    if (call?.status === 'running') await endCall(ctx, callId, { status: 'unknown', problem: UNKNOWN });
+  },
+});
