@@ -1,61 +1,48 @@
 import { execFileSync, spawn } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { loadEnvFile } from 'node:process';
-import { ConvexHttpClient } from 'convex/browser';
-import { importJWK, SignJWT } from 'jose';
-import { api } from '../convex/_generated/api.js';
-
-const CONNECTOR_NAME = 'Demo office';
+import { setTimeout as pause } from 'node:timers/promises';
 
 loadEnvFile('.env.local');
-const { NEXT_PUBLIC_CONVEX_URL: url, NEXT_PUBLIC_CONVEX_SITE_URL: siteUrl, DEMO_PRIVATE_JWK: jwk } = process.env;
+const { NEXT_PUBLIC_CONVEX_URL: CONVEX_URL, NEXT_PUBLIC_CONVEX_SITE_URL: ACCESS_URL, PORT = '3000' } = process.env;
 
-async function signedInAs(person) {
-  const token = await new SignJWT({})
-    .setProtectedHeader({ alg: 'ES256', kid: 'demo', typ: 'JWT' })
-    .setSubject(person)
-    .setIssuer(`${siteUrl}/demo`)
-    .setAudience('demo')
-    .setIssuedAt()
-    .setExpirationTime('5m')
-    .sign(await importJWK(JSON.parse(jwk), 'ES256'));
-  const client = new ConvexHttpClient(url);
-  client.setAuth(token);
-  return client;
+const bin = (name) => `node_modules/.bin/${name}`;
+const agentMode = { CONVEX_AGENT_MODE: 'anonymous' };
+const run = (name, ...args) =>
+  execFileSync(bin(name), args, { stdio: 'inherit', env: { ...process.env, ...agentMode } });
+const newKey = (prefix) => `${prefix}_${randomBytes(32).toString('hex')}`;
+const hashOf = (key) => createHash('sha256').update(key).digest('hex');
+
+const CONNECTOR_KEY = newKey('klc');
+const ACCESS_KEY = newKey('klt');
+const DOCK_API_KEY = newKey('dock');
+const hashes = { connectorKeyHash: hashOf(CONNECTOR_KEY), dockKeyHash: hashOf(ACCESS_KEY) };
+
+run('convex', 'env', 'set', 'APP_URL', `http://localhost:${PORT}`);
+run('convex', 'run', 'demo:wireOffice', JSON.stringify(hashes));
+run('next', 'build');
+
+function start(command, args, env) {
+  return spawn(command, args, { stdio: ['ignore', 'inherit', 'inherit'], env: { ...process.env, ...env } });
 }
 
-async function newConnectorKey() {
-  const admin = await signedInAs('jonas');
-  for (const { id, name } of await admin.query(api.connectors.list)) {
-    if (name === CONNECTOR_NAME) await admin.mutation(api.connectors.revoke, { connectorId: id });
-  }
-  return (await admin.action(api.connectors.create, { name: CONNECTOR_NAME })).key;
+function startNeeded(...how) {
+  const program = start(...how);
+  program.once('exit', (code) => process.exit(code ?? 1));
 }
 
-async function newDockKey() {
-  const owner = await signedInAs('tomasz');
-  const dock = await owner.query(api.tools.get, { slug: 'dock' });
-  return (await owner.action(api.tickets.createToolKey, { toolId: dock.id })).key;
+startNeeded(bin('convex'), ['dev'], agentMode);
+while (!(await fetch(CONVEX_URL).catch(() => null))) await pause(100);
+startNeeded(bin('next'), ['start', '--port', PORT], {});
+
+const office = {
+  'dock console': start('node', ['examples/dock-console/server.mjs'], { ACCESS_URL, ACCESS_KEY, DOCK_API_KEY }),
+  'connector': start('node', ['connector/index.ts', '--config', 'examples/dock-console/connector.json'], {
+    CONVEX_URL,
+    CONNECTOR_KEY,
+    DOCK_API_KEY,
+  }),
+};
+for (const [name, program] of Object.entries(office)) {
+  program.once('exit', () => console.error(`The ${name} stopped. The app keeps running without it.`));
 }
-
-execFileSync('pnpm', ['exec', 'convex', 'env', 'set', 'APP_URL', `http://localhost:${process.env.PORT ?? 3000}`]);
-const DOCK_API_KEY = randomBytes(32).toString('hex');
-const [CONNECTOR_KEY, ACCESS_KEY] = await Promise.all([newConnectorKey(), newDockKey()]);
-
-const programs = [
-  ['pnpm', ['exec', 'next', 'dev'], {}],
-  ['node', ['examples/dock-console/server.mjs'], { ACCESS_URL: siteUrl, ACCESS_KEY, DOCK_API_KEY }],
-  [
-    'node',
-    ['connector/index.ts', '--config', 'examples/dock-console/connector.json'],
-    { CONVEX_URL: url, CONNECTOR_KEY, DOCK_API_KEY },
-  ],
-].map(([command, args, env]) => spawn(command, args, { stdio: 'inherit', env: { ...process.env, ...env } }));
-
-function stopAll(code) {
-  for (const program of programs) program.kill('SIGTERM');
-  process.exitCode = code;
-}
-
-for (const program of programs) program.once('exit', (code) => stopAll(code ?? 0));
-for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => stopAll(0));

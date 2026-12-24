@@ -11,7 +11,7 @@
   },
   "scripts": {
     "dev": "convex dev --start 'next dev'",
-    "demo": "node scripts/demo-setup.mjs && convex dev --start 'node scripts/demo-run.mjs'",
+    "demo": "exec node scripts/demo.mjs",
     "connector": "node connector/index.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
