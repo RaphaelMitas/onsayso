@@ -1,0 +1,217 @@
+'use client';
+
+import { useQuery } from 'convex/react';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import type { ComponentType, ReactNode } from 'react';
+import { useState } from 'react';
+import { leave } from '@/app/actions';
+import { api } from '@/convex/_generated/api';
+import { plural } from '@/convex/lib/describe';
+import { IconButton } from '../ui/Button';
+import { Dialog } from '../ui/Dialog';
+import {
+  AccessIcon,
+  ActivityIcon,
+  ConnectIcon,
+  GroupsIcon,
+  LeaveIcon,
+  MoreIcon,
+  RequestsIcon,
+  SettingsIcon,
+  ToolsIcon,
+  UsageIcon,
+} from '../ui/icons';
+import { PersonMark } from '../ui/marks';
+import { NoticeProvider } from '../ui/Notice';
+import { DemoBar } from './DemoBar';
+import { useViewer } from './viewer';
+
+type Item = { href: string; label: string; icon: ComponentType<{ className?: string }>; count?: number };
+
+const usage = { href: '/usage', label: 'Usage', icon: UsageIcon };
+const manage: Item[] = [
+  { href: '/access', label: 'Access', icon: AccessIcon },
+  usage,
+  { href: '/settings', label: 'Settings', icon: SettingsIcon },
+];
+
+function useItems() {
+  const { me } = useViewer();
+  const decides = me.isAdmin || me.ownsTools;
+  const counts = useQuery(api.requests.counts, decides ? {} : 'skip');
+  const canSeeUsage = useQuery(api.usage.canSee, me.isAdmin ? 'skip' : {});
+  const main: Item[] = [
+    { href: '/', label: 'Tools', icon: ToolsIcon },
+    ...(decides ? [{ href: '/requests', label: 'Requests', icon: RequestsIcon, count: counts?.yours }] : []),
+    { href: '/groups', label: 'Groups', icon: GroupsIcon },
+    { href: '/activity', label: 'My activity', icon: ActivityIcon },
+    { href: '/connect', label: 'Connect an agent', icon: ConnectIcon },
+    ...(canSeeUsage ? [usage] : []),
+  ];
+  return { main, manage: me.isAdmin ? manage : [] };
+}
+
+const alsoUnder: Record<string, string[]> = {
+  '/': ['/tools/', '/checks/'],
+  '/requests': ['/requests/'],
+  '/groups': ['/groups/'],
+  '/access': ['/activity/'],
+};
+
+function useIsActive() {
+  const path = usePathname();
+  return ({ href }: Item) => path === href || (alsoUnder[href] ?? []).some((prefix) => path.startsWith(prefix));
+}
+
+function Count({ count }: { count?: number }) {
+  if (!count) return null;
+  return (
+    <span className="grid h-5 min-w-5 place-items-center rounded-full bg-accent px-1.5 text-xs font-semibold text-onink">
+      <span aria-hidden="true">{count}</span>
+      <span className="sr-only">{plural(count, 'request waits', 'requests wait')} for you</span>
+    </span>
+  );
+}
+
+function SideLinks({ items, onNavigate }: { items: Item[]; onNavigate?: () => void }) {
+  const isActive = useIsActive();
+  return (
+    <ul className="grid gap-px">
+      {items.map((item) => (
+        <li key={item.href}>
+          <Link
+            href={item.href}
+            onClick={onNavigate}
+            aria-current={isActive(item) ? 'page' : undefined}
+            className="flex min-h-8.5 items-center gap-2.5 rounded-lg px-2.5 font-medium text-soft transition-colors hover:bg-fill hover:text-ink aria-[current=page]:bg-line/80 aria-[current=page]:text-ink max-md:min-h-11"
+          >
+            <item.icon />
+            <span className="flex-1">{item.label}</span>
+            <Count count={item.count} />
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function ManageLinks({ items, onNavigate }: { items: Item[]; onNavigate?: () => void }) {
+  if (items.length === 0) return null;
+  return (
+    <div>
+      <h2 className="mb-1 px-2.5 text-xs font-semibold text-soft">Manage</h2>
+      <SideLinks items={items} onNavigate={onNavigate} />
+    </div>
+  );
+}
+
+function Account() {
+  const { me } = useViewer();
+  return (
+    <div className="flex items-center gap-2.5">
+      <PersonMark name={me.name} />
+      <div className="min-w-0 flex-1 leading-tight">
+        <div className="truncate font-medium">{me.name}</div>
+        <div className="truncate text-xs text-soft">{me.team ?? me.email}</div>
+      </div>
+      <form action={leave}>
+        <IconButton label="Sign out" type="submit">
+          <LeaveIcon />
+        </IconButton>
+      </form>
+    </div>
+  );
+}
+
+function Sidebar() {
+  const { company } = useViewer();
+  const items = useItems();
+  return (
+    <nav
+      aria-label="Main"
+      className="sticky top-0 flex h-dvh w-60 flex-none flex-col gap-6 overflow-y-auto border-r border-line bg-side px-3 py-4 max-md:hidden print:hidden"
+    >
+      <div className="truncate px-2.5 pt-1 text-[15px] font-semibold tracking-tight">{company.name}</div>
+      <SideLinks items={items.main} />
+      <ManageLinks items={items.manage} />
+      <div className="mt-auto border-t border-line pt-3">
+        <Account />
+      </div>
+    </nav>
+  );
+}
+
+const tab =
+  'relative flex min-h-14 w-full flex-col items-center justify-center gap-0.5 text-[11px] font-medium text-soft aria-[current=page]:text-ink';
+
+function BottomBar() {
+  const { main, manage: extra } = useItems();
+  const isActive = useIsActive();
+  const [open, setOpen] = useState(false);
+  const close = () => setOpen(false);
+  const rest = main.slice(3);
+  return (
+    <nav
+      aria-label="Main"
+      className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-side pb-[env(safe-area-inset-bottom)] md:hidden print:hidden"
+    >
+      <ul className="grid grid-cols-4">
+        {main.slice(0, 3).map((item) => (
+          <li key={item.href}>
+            <Link href={item.href} aria-current={isActive(item) ? 'page' : undefined} className={tab}>
+              <item.icon className="size-5.5" />
+              {item.label}
+              <span className="absolute top-1 left-1/2 ml-1.5">
+                <Count count={item.count} />
+              </span>
+            </Link>
+          </li>
+        ))}
+        <li>
+          <button
+            type="button"
+            className={tab}
+            aria-haspopup="dialog"
+            aria-current={[...rest, ...extra].some(isActive) ? 'page' : undefined}
+            onClick={() => setOpen(true)}
+          >
+            <MoreIcon className="size-5.5" />
+            More
+          </button>
+        </li>
+      </ul>
+      {open && (
+        <Dialog title="More" onClose={close}>
+          <SideLinks items={rest} onNavigate={close} />
+          <ManageLinks items={extra} onNavigate={close} />
+          <div className="border-t border-line pt-3">
+            <Account />
+          </div>
+        </Dialog>
+      )}
+    </nav>
+  );
+}
+
+export function Shell({ children }: { children: ReactNode }) {
+  const { company } = useViewer();
+  return (
+    <NoticeProvider>
+      <a
+        href="#content"
+        className="sr-only z-40 rounded-lg bg-ink px-3 py-2 text-onink focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
+      >
+        Skip to content
+      </a>
+      <div className="flex">
+        <Sidebar />
+        <div className="min-w-0 flex-1 max-md:pb-[calc(3.5rem+env(safe-area-inset-bottom))]">
+          {company.isDemo && <DemoBar />}
+          <main id="content">{children}</main>
+        </div>
+      </div>
+      <BottomBar />
+    </NoticeProvider>
+  );
+}
