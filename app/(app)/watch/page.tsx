@@ -113,19 +113,19 @@ function Say({ label, look = 'primary' }: { label: string; look?: 'primary' | 'q
 }
 
 function Locked({ scene }: { scene: Scene }) {
-  const { owner, tool, request } = scene;
-  const isAnswerable = request?.status === 'waiting' || request?.status === 'declined';
+  const { owner, tool, request, isOpen } = scene;
+  const isStuck = !request || request.status === 'withdrawn' || (request.status === 'approved' && !isOpen);
   return (
     <>
       <Said by={SCRIPTED_AGENT} isAgent>
         <ToolCall action={refund} answer={`Locked. ${owner.name} decides who can use it.`} />
-        {isAnswerable ? (
-          <p>{askedWords(request, scene)}</p>
-        ) : (
+        {isStuck ? (
           <>
-            <p>{tool.name} is not open for you right now.</p>
+            <p>I can’t issue refunds in {tool.name} for you right now.</p>
             <Say label="Ask again" />
           </>
+        ) : (
+          <p>{askedWords(request, scene)}</p>
         )}
         {request?.status === 'waiting' && (
           <EnterAs person={owner.key} next={`/requests/${request.id}?from=watch`}>

@@ -49,7 +49,8 @@ export default function WhatWeStorePage() {
         <Points>
           <li>
             Each use of a tool, through which agent or in the browser, and each try by an agent that was not allowed:
-            who, which action, when, and how it ended. What you do on the website of a cloud app is not recorded here.
+            who, which action, when, and how it ended. What you do on a tool’s own website is not recorded here, only
+            that you opened it from this app, and not even that for cloud apps.
           </li>
           <li>
             What was sent, for example a ride number. Things that look like passwords, keys or card numbers are hidden.
