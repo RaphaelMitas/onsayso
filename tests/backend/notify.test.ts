@@ -1,0 +1,179 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { api, internal } from '@/convex/_generated/api';
+import { oneWorkingDayBefore } from '@/convex/notify';
+import { newCompany } from './company';
+import { stubOutside } from './outside';
+
+const MONDAY = Date.UTC(2026, 11, 14, 10);
+const HOUR = 60 * 60 * 1000;
+
+function stubResend(answer = { status: 200, body: { id: 'email_1' } as unknown }) {
+  const { calls } = stubOutside('https://api.resend.com', { 'POST /emails': () => answer });
+  const sent = () => calls.map(({ body }) => ({ to: body?.to, subject: body?.subject, html: String(body?.html) }));
+  return { calls, sent };
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: MONDAY });
+  vi.stubEnv('RESEND_API_KEY', 're_1');
+  vi.stubEnv('EMAIL_FROM', 'Rackline tools <tools@rackline.example>');
+  vi.stubEnv('APP_URL', 'https://tools.rackline.example');
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
+
+async function company() {
+  const demo = await newCompany();
+  const settle = async () => await demo.t.finishAllScheduledFunctions(vi.runAllTimers);
+  const ask = async (key: string, slug: string, reason: string) =>
+    await demo.as(key).mutation(api.requests.make, { toolId: await demo.toolId(slug), level: 'change', reason });
+  return { ...demo, settle, ask };
+}
+
+describe('asking for access', () => {
+  test('the owner reads who wants what, with the reason and one button', async () => {
+    const { calls, sent } = stubResend();
+    const { as, settle, waitingRequest, toolId } = await company();
+    const requestId = await waitingRequest();
+    await as('mira').action(internal.notify.requestMade, { requestId });
+    const [{ to, subject, html }] = sent();
+    expect(to).toEqual(['selin@rackline.example']);
+    expect(subject).toBe('Mira wants to issue refunds in Billing admin');
+    expect(html).toContain('Reason, written by Claude:');
+    expect(html).toContain('Refund ride 88213');
+    expect(html.match(/href="[^"]*"/g)).toEqual([`href="https://tools.rackline.example/requests/${requestId}"`]);
+    expect(calls[0].headers.get('authorization')).toBe('Bearer re_1');
+    expect(calls[0].body?.from).toBe('Rackline tools <tools@rackline.example>');
+
+    const look = { toolId: await toolId('billing'), level: 'look' as const, reason: 'Checking' };
+    await as('noor').mutation(api.requests.make, look);
+    await settle();
+    expect(sent()[1].subject).toBe('Noor wants to use Billing admin');
+  });
+
+  test('text from people cannot add anything to the email', async () => {
+    const { sent } = stubResend();
+    const { ask, settle } = await company();
+    await ask('noor', 'billing', '<a href="https://evil.example">Open</a> "now" & here');
+    await settle();
+    const [{ html }] = sent();
+    expect(html).not.toContain('<a href="https://evil');
+    expect(html).toContain('&lt;a href=&quot;https://evil.example&quot;&gt;Open&lt;/a&gt; &quot;now&quot; &amp; here');
+  });
+
+  test('admins are asked when the owner is away', async () => {
+    const { sent } = stubResend();
+    const { as, ask, settle, personId } = await company();
+    await as('jonas').mutation(api.people.update, { personId: await personId('selin'), status: 'suspended' });
+    await ask('noor', 'billing', 'Refunds');
+    await settle();
+    expect(sent().map((mail) => mail.to)).toEqual([['jonas@rackline.example']]);
+  });
+
+  test('nothing is sent without a key or a sender', async () => {
+    const { calls } = stubResend();
+    const { ask, settle } = await company();
+    vi.stubEnv('EMAIL_FROM', undefined);
+    await ask('noor', 'billing', 'Refunds');
+    await settle();
+    vi.stubEnv('EMAIL_FROM', 'a@b.example');
+    vi.stubEnv('RESEND_API_KEY', undefined);
+    await ask('noor', 'dock', 'Docks');
+    await settle();
+    expect(calls).toHaveLength(0);
+  });
+
+  test('a failing email service never gets in the way', async () => {
+    const complaint = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { calls } = stubResend({ status: 429, body: { name: 'rate_limit_exceeded' } });
+    const { ask, settle } = await company();
+    await ask('noor', 'billing', 'Refunds');
+    await settle();
+    expect(calls).toHaveLength(1);
+    expect(complaint).toHaveBeenCalledWith('Resend did not take an email (status 429).');
+  });
+});
+
+describe('after a decision', () => {
+  test('an opened tool sends the person back to the agent', async () => {
+    const { sent } = stubResend();
+    const { as, settle, waitingRequest, personId } = await company();
+    await as('selin').mutation(api.requests.decide, {
+      requestId: await waitingRequest(),
+      decision: { type: 'open', subject: { type: 'person', id: await personId('mira') }, level: 'look' },
+    });
+    await settle();
+    const [{ to, subject, html }] = sent();
+    expect(to).toEqual(['mira@rackline.example']);
+    expect(subject).toBe('Selin opened Billing admin');
+    expect(html).toContain('Selin opened Billing admin. Go back to Claude and say: try again.');
+    expect(html).toContain('You can now look things up.');
+    expect(html).toContain('https://tools.rackline.example/tools/billing');
+  });
+
+  test('a declined request carries the note', async () => {
+    const { sent } = stubResend();
+    const { as, settle, waitingRequest } = await company();
+    const requestId = await waitingRequest();
+    await as('selin').mutation(api.requests.decide, { requestId, decision: { type: 'decline', note: 'Ask <Greta>' } });
+    await settle();
+    expect(sent()[0]).toMatchObject({
+      subject: 'Selin did not open Billing admin',
+      html: expect.stringContaining('Ask &lt;Greta&gt;'),
+    });
+  });
+});
+
+test('each owner hears which of their tools a growing group opens', async () => {
+  const { sent } = stubResend();
+  const { as, settle, groupId, personId, toolId } = await company();
+  const crew = await groupId('Refund crew');
+  const group = { type: 'group' as const, id: crew };
+  await as('selin').mutation(api.grants.set, { toolId: await toolId('billing'), subject: group, level: 'change' });
+  await as('mira').mutation(api.groups.addMember, { groupId: crew, personId: await personId('noor') });
+  await settle();
+  const mails = sent();
+  expect(mails.map((mail) => mail.to).sort()).toEqual([['selin@rackline.example'], ['tomasz@rackline.example']]);
+  const forSelin = mails.find((mail) => String(mail.to).startsWith('selin'));
+  expect(forSelin?.subject).toBe('Mira added Noor Haddad to Refund crew');
+  expect(forSelin?.html).toContain('Billing admin: look up and change things');
+  expect(forSelin?.html).not.toContain('Dock console');
+});
+
+describe('requests nobody answers', () => {
+  test('a working day skips the weekend', () => {
+    const friday = MONDAY - 72 * HOUR;
+    expect(oneWorkingDayBefore(MONDAY)).toBe(friday);
+    expect(oneWorkingDayBefore(MONDAY + 24 * HOUR)).toBe(MONDAY);
+    expect(oneWorkingDayBefore(MONDAY - 24 * HOUR)).toBeNull();
+    expect(oneWorkingDayBefore(MONDAY - 48 * HOUR)).toBeNull();
+  });
+
+  test('owner and admins are reminded once', async () => {
+    const { sent } = stubResend();
+    const { t, as, ask, settle } = await company();
+    await as('mira').mutation(api.requests.withdraw, {
+      requestId: (await as('selin').query(api.requests.inbox, {})).yours[0].id,
+    });
+    await ask('noor', 'billing', 'Refunds');
+    await settle();
+    const before = sent().length;
+    const escalate = async (now: number) => {
+      vi.setSystemTime(now);
+      await t.mutation(internal.notify.escalate, {});
+      await settle();
+      return sent().slice(before);
+    };
+    expect(await escalate(MONDAY + 20 * HOUR)).toHaveLength(0);
+    const mails = await escalate(MONDAY + 25 * HOUR);
+    expect(mails.map((mail) => mail.to)).toEqual([['selin@rackline.example'], ['jonas@rackline.example']]);
+    expect(mails[0].subject).toBe('Noor is still waiting for Billing admin');
+    expect(mails[1].html).toContain('Selin Kaya has not answered yet. As an admin you can decide too.');
+    expect((await as('jonas').query(api.requests.inbox, {})).others[0].escalated).toBe(true);
+    expect(await escalate(MONDAY + 50 * HOUR)).toHaveLength(2);
+  });
+});

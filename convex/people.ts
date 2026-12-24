@@ -18,7 +18,7 @@ export const me = query({
       .first();
     const key = await ctx.db
       .query('agentKeys')
-      .withIndex('by_person', (q) => q.eq('personId', person._id))
+      .withIndex('by_person', (q) => q.eq('personId', person._id).eq('revoked', false))
       .first();
     const call = await ctx.db
       .query('calls')
@@ -75,7 +75,8 @@ export const update = mutation({
     const person = (await ctx.db.get('people', personId)) ?? refuse('This person no longer exists.');
     const losesAdmin = change.isAdmin === false || change.status === 'suspended';
     if (losesAdmin && (await isOnlyAdmin(ctx, person))) refuse('Make someone else an admin first.');
-    await ctx.db.patch('people', personId, change);
+    const byHand = change.status === undefined ? {} : { suspendedByDirectory: undefined };
+    await ctx.db.patch('people', personId, { ...change, ...byHand });
     const detail = [
       change.isAdmin === undefined ? null : change.isAdmin ? 'Made an admin' : 'No longer an admin',
       change.status === undefined ? null : change.status === 'active' ? 'Access resumed' : 'Access paused',
