@@ -30,6 +30,14 @@ import type { DataModel } from "./dataModel.js";
 type Env = {
   readonly CONVEX_CLOUD_URL: string;
   readonly CONVEX_SITE_URL: string;
+  readonly ADMIN_EMAIL: string | undefined;
+  readonly APP_URL: string | undefined;
+  readonly AUTHKIT_DOMAIN: string | undefined;
+  readonly COMPOSIO_API_KEY: string | undefined;
+  readonly DEMO_JWKS: string | undefined;
+  readonly EMAIL_FROM: string | undefined;
+  readonly RESEND_API_KEY: string | undefined;
+  readonly WORKOS_API_KEY: string | undefined;
   readonly WORKOS_CLIENT_ID: string;
 };
 

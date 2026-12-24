@@ -1,47 +1,57 @@
 'use client';
 
-import { ReactNode, useCallback, useState } from 'react';
-import { ConvexReactClient } from 'convex/react';
-import { ConvexProviderWithAuth } from 'convex/react';
-import { AuthKitProvider, useAuth, useAccessToken } from '@workos-inc/authkit-nextjs/components';
+import { AuthKitProvider, useAccessToken, useAuth } from '@workos-inc/authkit-nextjs/components';
+import { ConvexProviderWithAuth, ConvexReactClient } from 'convex/react';
+import { ReactNode, useCallback, useMemo, useState } from 'react';
 
-export function ConvexClientProvider({
-  expectAuth,
-  children,
-}: {
-  expectAuth: boolean;
-  children: ReactNode;
-}) {
-  const [convex] = useState(() => {
-    return new ConvexReactClient(process.env.NEXT_PUBLIC_CONVEX_URL!, { expectAuth });
-  });
+type Props = { expectAuth: boolean; children: ReactNode };
+
+function useConvexClient(expectAuth: boolean) {
+  const [client] = useState(() => new ConvexReactClient(process.env.NEXT_PUBLIC_CONVEX_URL!, { expectAuth }));
+  return client;
+}
+
+export function WorkOSProvider({ expectAuth, children }: Props) {
   return (
     <AuthKitProvider>
-      <ConvexProviderWithAuth client={convex} useAuth={useAuthFromAuthKit}>
+      <ConvexProviderWithAuth client={useConvexClient(expectAuth)} useAuth={useAuthFromAuthKit}>
         {children}
       </ConvexProviderWithAuth>
     </AuthKitProvider>
   );
 }
 
+export function DemoProvider({ person, children }: { person: string | null; children: ReactNode }) {
+  const useDemoAuth = useMemo(() => demoAuth(person), [person]);
+  return (
+    <ConvexProviderWithAuth client={useConvexClient(person !== null)} useAuth={useDemoAuth}>
+      {children}
+    </ConvexProviderWithAuth>
+  );
+}
+
+function demoAuth(person: string | null) {
+  const auth = {
+    isLoading: false,
+    isAuthenticated: person !== null,
+    fetchAccessToken: async () => {
+      const response = await fetch('/api/demo/token');
+      const { token }: { token: string | null } = await response.json();
+      return token;
+    },
+  };
+  return () => auth;
+}
+
 function useAuthFromAuthKit() {
   const { user, loading: isLoading } = useAuth();
   const { getAccessToken, refresh } = useAccessToken();
 
-  const isAuthenticated = !!user;
-
   const fetchAccessToken = useCallback(
-    async ({ forceRefreshToken }: { forceRefreshToken?: boolean } = {}): Promise<string | null> => {
-      if (!user) {
-        return null;
-      }
-
+    async ({ forceRefreshToken }: { forceRefreshToken?: boolean } = {}) => {
+      if (!user) return null;
       try {
-        if (forceRefreshToken) {
-          return (await refresh()) ?? null;
-        }
-
-        return (await getAccessToken()) ?? null;
+        return (await (forceRefreshToken ? refresh() : getAccessToken())) ?? null;
       } catch (error) {
         console.error('Failed to get access token:', error);
         return null;
@@ -50,9 +60,5 @@ function useAuthFromAuthKit() {
     [user, refresh, getAccessToken],
   );
 
-  return {
-    isLoading,
-    isAuthenticated,
-    fetchAccessToken,
-  };
+  return { isLoading, isAuthenticated: !!user, fetchAccessToken };
 }

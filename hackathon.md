@@ -23,6 +23,7 @@
 ## Log
 
 ### 2026-12-22
+
 Started from the Convex Next.js + WorkOS AuthKit template. Sign-in, sign-up, and
 callback routes go through AuthKit, and Convex trusts WorkOS tokens. Signed-in
 users add numbers through a mutation and see them live through `useQuery`, and a

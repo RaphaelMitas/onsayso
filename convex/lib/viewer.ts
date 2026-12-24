@@ -1,0 +1,50 @@
+import type { Doc, Id } from '../_generated/dataModel';
+import type { MutationCtx, QueryCtx } from '../_generated/server';
+import { refuse } from './refuse';
+
+export async function currentPerson(ctx: QueryCtx): Promise<Doc<'people'> | null> {
+  const identity = await ctx.auth.getUserIdentity();
+  if (!identity) return null;
+  const person = await ctx.db
+    .query('people')
+    .withIndex('by_subject', (q) => q.eq('subject', identity.subject))
+    .unique();
+  return person?.status === 'active' ? person : null;
+}
+
+export async function requirePerson(ctx: QueryCtx) {
+  return (await currentPerson(ctx)) ?? refuse('Sign in first.');
+}
+
+export async function requireAdmin(ctx: QueryCtx) {
+  const person = await requirePerson(ctx);
+  return person.isAdmin ? person : refuse('Only admins can do this.');
+}
+
+export function runsTool(person: Doc<'people'>, tool: Doc<'tools'>) {
+  return person.isAdmin || tool.ownerId === person._id;
+}
+
+export async function requireToolRunner(ctx: QueryCtx, toolId: Id<'tools'>) {
+  const person = await requirePerson(ctx);
+  const tool = (await ctx.db.get('tools', toolId)) ?? refuse('This tool no longer exists.');
+  if (!runsTool(person, tool)) refuse('Only the owner of this tool or an admin can do this.');
+  return { person, tool };
+}
+
+export async function activeAdmins(ctx: QueryCtx) {
+  return await ctx.db
+    .query('people')
+    .withIndex('by_admin', (q) => q.eq('isAdmin', true).eq('status', 'active'))
+    .take(100);
+}
+
+export async function isOnlyAdmin(ctx: QueryCtx, person: Doc<'people'>) {
+  return person.isAdmin && (await activeAdmins(ctx)).length === 1;
+}
+
+export type LogEntry = Omit<Doc<'events'>, '_id' | '_creationTime'>;
+
+export async function log(ctx: MutationCtx, entry: LogEntry) {
+  await ctx.db.insert('events', entry);
+}
