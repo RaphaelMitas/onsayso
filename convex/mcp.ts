@@ -335,7 +335,7 @@ async function answered<T>(work: Promise<T>): Promise<T | Reply> {
 
 function serverFor(session: Session) {
   const mcp = new McpServer(
-    { name: 'knowledge-library', title: session.company, version: '1.0.0' },
+    { name: 'onsayso', title: session.company, version: '1.0.0' },
     { capabilities: { tools: {} }, instructions: instructions(session) },
   );
   mcp.server.setRequestHandler('tools/list', async () => ({ tools: await listTools(session) }));

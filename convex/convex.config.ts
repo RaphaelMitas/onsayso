@@ -13,6 +13,7 @@ const app = defineApp({
     RESEND_API_KEY: v.optional(v.string()),
     EMAIL_FROM: v.optional(v.string()),
     DEMO_JWKS: v.optional(v.string()),
+    PUBLIC_DEMO: v.optional(v.string()),
   },
 });
 

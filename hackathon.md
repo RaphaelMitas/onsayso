@@ -1,19 +1,19 @@
 # Hackathon log
 
-- **Project:** Knowledge Library
+- **Project:** Onsayso
 - **Event:** Build Break
 - **What it does:** Lets people's AI apps use company tools with only the access their person has. A locked tool becomes a request to its owner, who can open it or allow one exact action once. The person confirms changes, and every action is recorded with the person, the AI app and the tool.
-- **Live app:** not deployed
-- **Repo:** private
-- **Frontend:** not deployed
-- **Convex deployment:** not deployed
+- **Live app:** https://onsayso.vercel.app (the demo with an invented company)
+- **Repo:** https://github.com/RaphaelMitas/onsayso
+- **Frontend:** Vercel
+- **Convex deployment:** insightful-marten-280 (production, only the demo)
 - **Components:** @convex-dev/rate-limiter
 - **Partner stack:** convex, workos, composio
 - **Convex features:** schema, indexes, text search, queries, mutations, actions, HTTP actions, scheduled functions, crons, paginated queries, realtime queries, custom JWT auth, typed environment variables
 - **Auth:** WorkOS
 - **AI models:** none
 - **Started:** 2026-12-22T10:47:06Z
-- **Last updated:** 2026-12-26T15:07:11Z
+- **Last updated:** 2026-12-26T15:59:06Z
 
 ## Partner evidence
 
@@ -85,3 +85,10 @@ reason, a pilot that ends in a decision, and a printable page without names.
 Claude Code was used as a real client in these rounds (`convex/requests.ts`,
 `convex/lib/passes.ts`, `convex/changes.ts`, `convex/searches.ts`,
 `convex/pilots.ts`, `convex/report.ts`, `convex/mcp.ts`).
+
+### 2026-12-26
+
+New name: Onsayso, from "on your say-so". The demo is online for everyone. It
+goes back to its start when nobody uses it, slows down when too much happens,
+and is paused by hard usage limits before it could cost anything
+(`convex/lib/publicDemo.ts`, `convex/demo.ts`, `convex/crons.ts`).

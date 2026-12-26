@@ -12,6 +12,7 @@ import type { Settings } from './lib/settings';
 import { loadSettings, saveSettings } from './lib/settings';
 import { ownersAndAdmins, tell } from './lib/tell';
 import { activeAdmins, log, requireAdmin, requirePerson } from './lib/viewer';
+import { isPublicDemo } from './lib/publicDemo';
 import { usageVisibility } from './schema';
 
 const DOMAIN = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/;
@@ -27,6 +28,7 @@ export const company = query({
       name: settings.companyName,
       setupDone: settings.setupDone,
       isDemo: env.DEMO_JWKS !== undefined,
+      isPublicDemo: isPublicDemo(),
       sendsMail: sendsMail(),
     };
   },

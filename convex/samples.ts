@@ -88,6 +88,17 @@ const work: Record<string, Record<string, (job: Job) => Promise<Outcome>>> = {
       return said(`Refunded ${euros(wanted)} to ${rider} for ride ${ride}.`);
     },
   },
+  dock: {
+    dock_status: async ({ records, text }) =>
+      said(listed(records.filter(({ title }) => title === text('dock').trim())) || `There is no dock ${text('dock')}.`),
+    restart_dock: async ({ records, text, change, person }) => {
+      const dock = records.find(({ title }) => title === text('dock').trim());
+      if (!dock) return cannot(`There is no dock ${text('dock')}.`);
+      const [place] = dock.detail.split(',');
+      await change(dock._id, `${place}, online, locks correctly. Restarted by ${person.name}.`);
+      return said(`Dock ${dock.title} was restarted and is online.`);
+    },
+  },
   stock: {
     find_part: async ({ records, text }) =>
       said(listed(records.filter(({ title }) => has(title, text('part')))) || `No part called ${text('part')}.`),

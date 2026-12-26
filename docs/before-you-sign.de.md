@@ -136,7 +136,7 @@ Den Code dürfen Sie behalten und ändern. Convex lässt sich auch auf einem eig
 
 ## Wer hilft
 
-Es gibt keinen Bereitschaftsdienst. Die Software ist quelloffen: Sie können ein Problem auf [GitHub](https://github.com/RaphaelMitas/knowledge-library/issues) melden, und vielleicht behebt es jemand, vielleicht nicht. Wenn Ihre Arbeit stillsteht, sobald diese App stillsteht, brauchen Sie im Haus oder bei einem Dienstleister jemanden, der TypeScript lesen kann und sich den Code vor dem Start angesehen hat.
+Es gibt keinen Bereitschaftsdienst. Die Software ist quelloffen: Sie können ein Problem auf [GitHub](https://github.com/RaphaelMitas/onsayso/issues) melden, und vielleicht behebt es jemand, vielleicht nicht. Wenn Ihre Arbeit stillsteht, sobald diese App stillsteht, brauchen Sie im Haus oder bei einem Dienstleister jemanden, der TypeScript lesen kann und sich den Code vor dem Start angesehen hat.
 
 ## Ein Pilotbetrieb von 30 Tagen
 

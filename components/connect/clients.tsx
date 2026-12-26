@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-const NAME = 'knowledge-library';
+const NAME = 'onsayso';
 const KEY_PLACEHOLDER = 'YOUR_KEY';
 
 export const FIRST_MESSAGE = 'What can I use here, and what could I ask for?';
@@ -44,7 +44,9 @@ export function obstacleFor(client: Chosen, { isLocal, hasSignIn }: Place, isDem
       : `This address only exists on this computer, so ${client.label} can’t reach it. Once it is online, you do this:`;
   }
   if (client.value === 'chatgpt' && !hasSignIn) {
-    return 'ChatGPT needs a sign-in through the browser, and that is not set up here yet. An admin can do that. Then you do this:';
+    return isDemo
+      ? 'ChatGPT needs a real sign-in, and this demo has none. In your company you would do this:'
+      : 'ChatGPT needs a sign-in through the browser, and that is not set up here yet. An admin can do that. Then you do this:';
   }
   return null;
 }
@@ -150,7 +152,7 @@ function code({ address, hasSignIn, key }: Setup): Guide {
   const run = (text: string): Step => ({ text: 'Run this in a terminal.', code: { label: 'Command', text } });
   return {
     steps: hasSignIn
-      ? [run(add), { text: 'Start Claude Code, type /mcp, pick knowledge-library and sign in with your work account.' }]
+      ? [run(add), { text: 'Start Claude Code, type /mcp, pick onsayso and sign in with your work account.' }]
       : [
           run(`${add} --header "Authorization: Bearer ${key ?? KEY_PLACEHOLDER}"`),
           { text: 'Start Claude Code. If it was already running, start it again.' },

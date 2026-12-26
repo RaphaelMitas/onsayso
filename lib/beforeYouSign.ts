@@ -1,1 +1,1 @@
-export const beforeYouSign = 'https://github.com/RaphaelMitas/knowledge-library/blob/main/docs/before-you-sign.md';
+export const beforeYouSign = 'https://github.com/RaphaelMitas/onsayso/blob/main/docs/before-you-sign.md';
