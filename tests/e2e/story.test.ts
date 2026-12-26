@@ -3,6 +3,16 @@ import { expect, idIn, linkIn, test } from './demo';
 
 const refund = { ride: '88213', rider: 'Jule Peters', amount: '14.20' };
 
+async function findOnAccess(admin: Page, name: string, typed: string) {
+  await admin.goto('/access');
+  await admin.getByRole('searchbox', { name: /Find a person/ }).fill(typed);
+  await admin
+    .getByRole('navigation', { name: 'People and groups' })
+    .getByRole('link', { name: new RegExp(`^${name}`) })
+    .click();
+  await expect(admin.getByRole('heading', { name, exact: true })).toBeVisible();
+}
+
 test('Claude asks, Selin opens, Mira confirms, and the record has a name on it', async ({ demo }) => {
   const mira = await demo.as('Mira Adler');
   const claude = await demo.connectAgent(mira, 'Claude');
@@ -65,11 +75,8 @@ test('one approval opens the browser too, and closing shuts both doors', async (
   expect(await claude.tools()).toContain('billing_create_refund');
 
   const jonas = await demo.as('Jonas Weil');
-  await jonas.goto('/access');
-  await jonas
-    .getByRole('main')
-    .getByRole('link', { name: /Refund crew/ })
-    .click();
+  await findOnAccess(jonas, 'Refund crew', 'crew refund');
+  await jonas.getByRole('button', { name: 'Change Billing admin for Refund crew' }).click();
   await jonas.getByRole('radiogroup', { name: 'Billing admin for Refund crew' }).getByText('Closed').click();
   await jonas.getByRole('button', { name: /Review/ }).click();
   await jonas.getByRole('alertdialog').getByRole('button', { name: 'Close for 4 people' }).click();
@@ -145,31 +152,86 @@ test('the record says who opened the tool, what was done and that Mira confirmed
   await expect(page.getByText('Selin Kaya opened Billing admin for you: look up and change')).toBeVisible();
 });
 
-test('an admin invites a person, who shows as not signed in yet', async ({ demo }) => {
+test('an admin invites a pasted list into a group and gets the message to send', async ({ demo }) => {
   const jonas = await demo.as('Jonas Weil');
   await jonas.goto('/access');
-  await jonas.getByRole('button', { name: 'Invite a person' }).click();
+  await jonas.getByRole('button', { name: 'Invite people' }).click();
   const dialog = jonas.getByRole('dialog');
-  await dialog.getByLabel('Name').fill('Ada Moreau');
-  await dialog.getByLabel('Email').fill('ada@partner.example');
-  await dialog.getByRole('button', { name: /invite/i }).click();
+  await dialog
+    .getByLabel('Names and work emails')
+    .fill('Ada Moreau, ada@partner.example\nBen Ito <ben@partner.example>\nno email here');
+  await expect(dialog.getByText('2 people understood, 1 line without an email')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Pick groups' }).click();
+  await dialog.getByRole('option').filter({ hasText: 'Refund crew' }).click();
+  await dialog.getByRole('button', { name: 'Invite 2 people' }).click();
+  await expect(jonas.getByRole('heading', { name: '2 people can sign in now' })).toBeVisible();
+  await jonas.getByRole('button', { name: 'Done' }).click();
   await expect(dialog).toBeHidden();
-  const row = jonas.getByRole('navigation', { name: 'People and groups' }).getByRole('link', { name: /Ada Moreau/ });
-  await expect(row).toContainText(/not signed in/i);
+  const finder = jonas.getByRole('navigation', { name: 'People and groups' });
+  await expect(finder.getByRole('link', { name: /Ada Moreau/ })).toContainText(/not signed in/i);
+  await expect(finder.getByRole('link', { name: /Refund crew/ })).toContainText('6');
 });
 
-test('closing the second step of a dialog puts the keyboard back where it started', async ({ demo }) => {
+test('several people join at once, and removing one can be undone from the keyboard', async ({ demo }) => {
   const mira = await demo.as('Mira Adler');
   await mira.goto('/groups');
+  await mira.getByRole('searchbox').fill('omar');
   await mira
     .getByRole('main')
     .getByRole('link', { name: /Refund crew/ })
     .click();
-  const start = mira.getByRole('button', { name: 'Add someone' });
+  const start = mira.getByRole('button', { name: 'Add people' });
   await start.press('Enter');
-  await mira.getByRole('combobox', { name: 'Find a person' }).fill('Selin');
-  await mira.getByRole('option').filter({ hasText: 'Selin Kaya' }).click();
-  await expect(mira.getByRole('heading', { name: 'Add Selin to Refund crew?' })).toBeVisible();
-  await mira.keyboard.press('Escape');
+  const search = mira.getByRole('combobox', { name: /Find by name/ });
+  for (const name of ['Selin Kaya', 'Noor Haddad']) {
+    await search.fill(name);
+    await expect(mira.getByRole('option')).toHaveCount(1);
+    await search.press('Enter');
+  }
+  await mira.getByRole('button', { name: 'Add 2 people' }).click();
+  const notice = mira.getByRole('region', { name: 'Notifications' });
+  await expect(notice).toContainText('2 people are in Refund crew');
+  await mira.getByRole('button', { name: 'Remove Noor Haddad' }).press('Enter');
+  await expect(notice).toContainText('Noor is out of Refund crew');
+  await expect(mira.getByRole('button', { name: 'Remove Omar Nasser' })).toBeFocused();
+  await notice.getByRole('button', { name: 'Undo' }).click();
+  await expect(notice).toContainText('Noor is back in Refund crew');
+  await expect(mira.getByRole('button', { name: 'Remove Noor Haddad' })).toBeVisible();
+});
+
+test('pausing an owner hands over their tools in the same step', async ({ demo }) => {
+  const jonas = await demo.as('Jonas Weil');
+  await findOnAccess(jonas, 'Selin Kaya', 'kaya selin');
+  await jonas.getByRole('button', { name: 'Pause', exact: true }).click();
+  const dialog = jonas.getByRole('alertdialog');
+  await expect(dialog.getByText('Goes to Greta Lind')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Pause Selin and hand over 1 tool' }).click();
+  await expect(jonas.getByRole('button', { name: 'Let Selin back in' })).toBeVisible();
+  await jonas.goto('/tools/billing');
+  await expect(jonas.getByText(/Greta/).first()).toBeVisible();
+});
+
+test('a wish for a tool waits until an admin answers it', async ({ demo }) => {
+  const noor = await demo.as('Noor Haddad');
+  await noor.goto('/tools/new');
+  await noor.getByRole('textbox', { name: /What do you need/ }).fill('A map of all docks');
+  await noor.getByRole('button', { name: 'Send to the admins' }).click();
+  const wish = noor.getByRole('listitem').filter({ hasText: 'A map of all docks' });
+  await expect(wish).toContainText('Waiting for an admin');
+  const jonas = await demo.as('Jonas Weil');
+  await jonas.goto('/wishes');
+  await jonas.getByRole('button', { name: 'Name a tool for: A map of all docks' }).click();
+  await jonas.getByRole('option').filter({ hasText: 'Dock console' }).click();
+  await expect(wish).toContainText('Dock console does this');
+});
+
+test('closing the second step of a dialog puts the keyboard back where it started', async ({ demo }) => {
+  const jonas = await demo.as('Jonas Weil');
+  await findOnAccess(jonas, 'Noor Haddad', 'noor@');
+  const start = jonas.getByRole('button', { name: 'Add to a group' });
+  await start.press('Enter');
+  await jonas.getByRole('option').filter({ hasText: 'Refund crew' }).click();
+  await expect(jonas.getByRole('heading', { name: 'Add Noor to Refund crew?' })).toBeVisible();
+  await jonas.keyboard.press('Escape');
   await expect(start).toBeFocused();
 });
