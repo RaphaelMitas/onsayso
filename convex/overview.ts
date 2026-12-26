@@ -58,11 +58,8 @@ async function changesIn(ctx: QueryCtx, events: Doc<'events'>[]) {
       topic,
       count,
       latest: topic === 'records' ? null : latest.detail,
-      about: latest.toolId
-        ? ((await ctx.db.get('tools', latest.toolId))?.name ?? null)
-        : topic === 'people'
-          ? await nameOf(ctx, latest.personId)
-          : null,
+      tool: (latest.toolId && (await ctx.db.get('tools', latest.toolId))?.name) ?? null,
+      person: topic === 'people' ? await nameOf(ctx, latest.personId) : null,
     })),
   );
 }

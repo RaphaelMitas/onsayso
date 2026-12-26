@@ -2,6 +2,7 @@
 
 import { useMutation } from 'convex/react';
 import type { FunctionArgs, FunctionReturnType } from 'convex/server';
+import Link from 'next/link';
 import type { FormEvent } from 'react';
 import { useState } from 'react';
 import { api } from '@/convex/_generated/api';
@@ -9,7 +10,7 @@ import { peopleWords, plural } from '@/convex/lib/describe';
 import { useRun } from '@/lib/useRun';
 import { asSentence, fullDate } from '@/lib/words';
 import { decisionWords } from '../overview/decisionWords';
-import { Button, ButtonLink } from '../ui/Button';
+import { Button } from '../ui/Button';
 import { TextField } from '../ui/Fields';
 import { Problem } from '../ui/Message';
 import { notify } from '../ui/Notice';
@@ -25,9 +26,12 @@ function PilotWords({ pilot: { id, people, days, endedAt, decision, words } }: {
       A pilot with {peopleWords(people)} ended on {fullDate(endedAt)} after {plural(days, 'day', 'days')}:{' '}
       <span className="font-medium">{decisionWords[decision].toLowerCase()}</span>. “{words}”
       {id && (
-        <ButtonLink href={`/overview/pilot/${id}`} look="quiet" className="ml-1 underline print:hidden">
-          See the pilot
-        </ButtonLink>
+        <>
+          {' '}
+          <Link href={`/overview/pilot/${id}`} className="font-medium underline underline-offset-3 print:hidden">
+            See the pilot
+          </Link>
+        </>
       )}
     </p>
   );
@@ -37,8 +41,8 @@ export function InOurWords({ report }: { report: Report }) {
   const { companyName, monthlyCost, workStopped, pilot, lastPilot } = report;
   if (!monthlyCost && !workStopped && !pilot && !lastPilot) return null;
   return (
-    <Section title={`What ${companyName} says`} note="Written by an admin, not counted here.">
-      <div className="grid max-w-prose gap-1.5 print:gap-0.5">
+    <Section title={`What ${companyName} says, not counted here`}>
+      <div className="grid max-w-prose print:max-w-none gap-1.5 print:gap-0.5">
         {monthlyCost && <p>What it costs us a month: {asSentence(monthlyCost)}</p>}
         {workStopped && <p>What people stopped doing by hand: {asSentence(workStopped)}</p>}
         {pilot && (

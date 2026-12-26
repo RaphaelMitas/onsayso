@@ -39,12 +39,12 @@ export async function runningPilot(ctx: QueryCtx, now: number) {
   return { ...(await pilotFacts(ctx, pilot)), days, isOver: days > PILOT_DAYS };
 }
 
-export async function finishedCard(ctx: QueryCtx, { _id, _creationTime, endedBy, ...pilot }: Doc<'pilots'>) {
+export async function finishedCard(ctx: QueryCtx, pilot: Doc<'pilots'>) {
   return {
     ...pilot,
-    id: _id,
+    id: pilot._id,
     days: daysBetween(pilot.startedAt, pilot.endedAt),
-    endedBy: await nameOf(ctx, endedBy),
+    endedBy: await nameOf(ctx, pilot.endedBy),
   };
 }
 

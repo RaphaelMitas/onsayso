@@ -7,6 +7,7 @@ import { checkWords } from '@/components/report/rules';
 import { Missing, Page, PageLoading } from '@/components/ui/Page';
 import { PrintButton } from '@/components/ui/PrintButton';
 import { Empty } from '@/components/ui/Rows';
+import { reachedWords } from '@/components/usage/words';
 import { api } from '@/convex/_generated/api';
 import { peopleWords, plural } from '@/convex/lib/describe';
 import { joinWords } from '@/lib/words';
@@ -67,7 +68,7 @@ export default function WhatCanChangePage() {
                         {checkWords[check].detail}
                         {check === 'ask' &&
                           (switchedOff
-                            ? ` ${peopleWords(switchedOff)} did.`
+                            ? ` ${reachedWords(switchedOff)} did.`
                             : ` Fewer than ${list.minPeople} people did, or nobody.`)}
                       </div>
                     </dd>

@@ -1,10 +1,10 @@
 import type { Doc, Id } from '../_generated/dataModel';
 import type { QueryCtx } from '../_generated/server';
 import { activePeople, grantsOn, levelsWith, newRoster } from './access';
+import { reached } from './counts';
 import { needsAdmin } from './viewer';
 import { actionsOf, visibleTools } from '../tools';
 import { subjectCard } from './present';
-import { MIN_PEOPLE_FOR_DETAILS } from './usage';
 import { localGroups } from './successors';
 
 const MAX_REQUESTS = 500;
@@ -51,14 +51,14 @@ export async function changeRules(ctx: QueryCtx) {
   };
 }
 
-async function switchedOff(ctx: QueryCtx, { toolId, name, check }: Doc<'actions'>) {
+async function switchedOff(ctx: QueryCtx, { toolId, name, check }: Doc<'actions'>, able: ReadonlySet<Id<'people'>>) {
   if (check !== 'ask') return null;
   const choices = await ctx.db
     .query('agentSettings')
     .withIndex('by_action', (q) => q.eq('toolId', toolId).eq('key', name).eq('choice', 'run'))
     .take(MAX_CHOICES);
-  const people = new Set(choices.map(({ personId }) => personId)).size;
-  return people >= MIN_PEOPLE_FOR_DETAILS ? people : null;
+  const people = new Set(choices.map(({ personId }) => personId).filter((id) => able.has(id)));
+  return reached(people.size, able.size);
 }
 
 export async function whoMayChange(ctx: QueryCtx, tools: Doc<'tools'>[]) {
@@ -66,6 +66,7 @@ export async function whoMayChange(ctx: QueryCtx, tools: Doc<'tools'>[]) {
   const rows = tools.map(async (tool) => {
     const actions = await changesIn(ctx, tool);
     const grants = (await grantsOn(ctx, tool._id)).filter((grant) => grant.level === 'change');
+    const able = new Set((await levelsWith(ctx, grants, roster)).keys());
     const shared = grants.filter((grant) => grant.subject.type !== 'person');
     const groups: { id: Id<'groups'> | null; name: string; size: number }[] = await Promise.all(
       shared.map(async ({ subject }) => {
@@ -76,7 +77,7 @@ export async function whoMayChange(ctx: QueryCtx, tools: Doc<'tools'>[]) {
     return {
       slug: tool.slug,
       name: tool.name,
-      people: (await levelsWith(ctx, grants, roster)).size,
+      people: able.size,
       byName: (
         await levelsWith(
           ctx,
@@ -90,7 +91,7 @@ export async function whoMayChange(ctx: QueryCtx, tools: Doc<'tools'>[]) {
           id: action._id,
           title: action.title,
           check: action.check,
-          switchedOff: await switchedOff(ctx, action),
+          switchedOff: await switchedOff(ctx, action, able),
         })),
       ),
     };

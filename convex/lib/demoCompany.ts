@@ -318,3 +318,21 @@ export const demoCounts = [
     yes: { 15: 1, 60: 2, 240: 3, 1440: 3, 2880: 1 },
   },
 ];
+
+export const demoStatements = {
+  monthlyCost: 'about €90, and two hours of work for IT',
+  workStopped: 'copying ride numbers from one window to the other',
+};
+
+export const demoPilot = {
+  groupName: 'First users',
+  people: 11,
+  tool: 'tickets',
+  startedDaysAgo: 75,
+  endedDaysAgo: 45,
+  decision: 'goOn' as const,
+  words: 'Tickets are written while the problem is still in front of us, so everyone gets it now.',
+  joined: { count: 6, total: 11, isAtLeast: false },
+  answered: { minutes: 240, count: 9 },
+  changes: { confirmed: 12, direct: 46, stopped: 2, expired: 1, refused: 4 },
+};

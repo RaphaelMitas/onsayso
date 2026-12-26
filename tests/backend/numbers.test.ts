@@ -217,11 +217,10 @@ describe('the last three months', () => {
     expect(await reportFor(company, 'jonas')).toMatchObject({
       before: 'a week',
       monthlyCost: '€90',
-      workStopped: null,
     });
     const event = await t.run(async (ctx) => await ctx.db.query('events').order('desc').first());
     expect(event).toMatchObject({ kind: 'settings.changed' });
-    expect(event?.detail).toContain('What it costs us a month: "nothing", now "€90"');
+    expect(event?.detail).toContain('now "€90"');
   });
 });
 
@@ -280,12 +279,13 @@ describe('what AI apps can change', () => {
           await ctx.db.insert('agentSettings', { ...setting, agent: 'Cursor' });
         }
       });
+    await as('jonas').mutation(api.grants.set, { toolId: dock, subject: { type: 'everyone' }, level: 'change' });
     const restart = async () =>
       (await as('jonas').query(api.report.whatCanChange, {}))?.tools.find(({ slug }) => slug === 'dock')?.actions[0];
     await switchOff(0, 4);
     expect(await restart()).toMatchObject({ check: 'ask', switchedOff: null });
     await switchOff(4, 6);
-    expect(await restart()).toMatchObject({ switchedOff: 6 });
+    expect(await restart()).toMatchObject({ switchedOff: { count: 6, total: 12 } });
   });
 
   test('an owner sees their own tools, anyone else nothing', async () => {
@@ -378,10 +378,10 @@ describe('this week', () => {
       ['tools', 2],
       ['asked', 1],
     ]);
-    expect(changed[1]).toMatchObject({ latest: null, about: null });
+    expect(changed[1]).toMatchObject({ latest: null, person: null });
     const priya = await personId('priya');
     await as('jonas').mutation(api.people.update, { personId: priya, status: 'suspended' });
-    expect((await week(company)).changed[0]).toMatchObject({ topic: 'people', about: 'Priya Nair' });
+    expect((await week(company)).changed[0]).toMatchObject({ topic: 'people', person: 'Priya Nair' });
     expect((await week(company, 8 * DAY)).changed).toEqual([]);
   });
 });

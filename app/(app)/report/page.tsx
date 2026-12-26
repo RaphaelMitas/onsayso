@@ -47,7 +47,7 @@ export default function ReportPage() {
       }
       actions={<PrintButton />}
     >
-      <div className="grid gap-8 print:gap-4 print:text-[12px]">
+      <div className="grid gap-8 print:gap-3 print:text-[12px]">
         <section className="rounded-lg border border-edge px-4 py-3">
           <h2 className="text-soft">What to do next, going by these numbers</h2>
           <p className="text-base font-semibold print:text-[13px]">{report.next}</p>
@@ -65,9 +65,7 @@ export default function ReportPage() {
             {
               label: 'From asking to yes, for half of the requests',
               value: answered && waitWords(answered),
-              note: before
-                ? `Before: ${before}. This is what ${report.companyName} says, not counted here.`
-                : undefined,
+              note: before ? `Before: ${before}. ${report.companyName} says so, it was not counted.` : undefined,
               missing: hidden,
             },
             changesFact(changes, hidden),
@@ -100,10 +98,10 @@ export default function ReportPage() {
             </ButtonLink>
           }
         >
-          <p className="max-w-prose">{rulesInShort(report.canChange)}</p>
+          <p className="max-w-prose print:max-w-none">{rulesInShort(report.canChange)}</p>
         </Section>
         <Section title="What is not counted">
-          <ul className="grid max-w-prose list-disc gap-1 pl-4.5 text-soft marker:text-soft">
+          <ul className="grid max-w-prose print:max-w-none print:gap-0 list-disc gap-1 pl-4.5 text-soft marker:text-soft">
             <li>What people do on a tool’s own website, and AI apps connected to a tool directly.</li>
             <li>Whether the work was good, or how much time it saved. This app can’t know that.</li>
             <li>

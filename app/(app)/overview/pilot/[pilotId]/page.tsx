@@ -24,7 +24,8 @@ export default function FinishedPilotPage() {
         <p className="text-2xl leading-8 font-semibold tracking-tight">{decisionWords[decision]}</p>
         <p className="text-base">“{words}”</p>
         <p className="text-soft">
-          Written by {endedBy}. {closed.length > 0 ? `Closed again: ${joinWords(closed)}.` : 'Nothing was closed.'}
+          Written by {endedBy}.{' '}
+          {closed.length > 0 ? `Now as before the pilot: ${joinWords(closed)}.` : 'Nothing was closed.'}
         </p>
       </div>
       {decision === 'change' && (

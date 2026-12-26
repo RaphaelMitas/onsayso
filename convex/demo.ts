@@ -11,7 +11,9 @@ import {
   demoEarlierUsage,
   demoGroups,
   demoPeople,
+  demoPilot,
   demoRecords,
+  demoStatements,
   demoTimeBefore,
   demoTools,
   demoWishes,
@@ -25,6 +27,7 @@ import schema from './schema';
 import { toolCalled } from './tools';
 
 const CLEAR_LIMIT = 4000;
+const DAY = 24 * 60 * 60_000;
 const tables = Object.keys(schema.tables) as (keyof typeof schema.tables)[];
 
 function requireDemo() {
@@ -59,6 +62,7 @@ async function fill(ctx: MutationCtx, wiring?: Map<string, Wiring>) {
     emailDomains: ['rackline.example'],
     setupDone: true,
     requestTimeBefore: demoTimeBefore,
+    ...demoStatements,
   });
 
   const people = new Map<string, Id<'people'>>();
@@ -129,6 +133,17 @@ async function fill(ctx: MutationCtx, wiring?: Map<string, Wiring>) {
 
   await fillCounts(ctx, { month, counts: demoCounts, personIds: [...people.values()] });
   for (const record of demoRecords) await ctx.db.insert('sampleRecords', record);
+
+  const { tool: pilotTool, startedDaysAgo, endedDaysAgo, ...pilot } = demoPilot;
+  await ctx.db.insert('pilots', {
+    ...pilot,
+    groupId: await ctx.db.insert('groups', { name: pilot.groupName, source: 'local', status: 'archived' }),
+    tools: demoTools.filter(({ slug }) => slug === pilotTool).map(({ slug, name }) => ({ slug, name })),
+    startedAt: Date.now() - startedDaysAgo * DAY,
+    endedAt: Date.now() - endedDaysAgo * DAY,
+    endedBy: pick(people, 'jonas'),
+    closed: [],
+  });
 
   for (const { person, supporters, text } of demoWishes) {
     await ctx.db.insert('wishes', {
