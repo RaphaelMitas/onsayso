@@ -2,16 +2,15 @@
 
 import { useMutation, useQuery } from 'convex/react';
 import type { FunctionArgs } from 'convex/server';
-import type { FormEvent } from 'react';
-import { useState } from 'react';
 import { CompanyForm } from '@/components/settings/CompanyForm';
 import { EveryoneTools } from '@/components/settings/EveryoneTools';
+import { Guardian } from '@/components/settings/Guardian';
 import { InviteMessage } from '@/components/settings/InviteMessage';
+import { Retention } from '@/components/settings/Retention';
 import { Services } from '@/components/settings/Services';
+import { StopSwitch } from '@/components/settings/StopSwitch';
 import { useViewer } from '@/components/shell/viewer';
-import { Button, ButtonLink } from '@/components/ui/Button';
 import { Choices } from '@/components/ui/Choices';
-import { TextField } from '@/components/ui/Fields';
 import { Problem } from '@/components/ui/Message';
 import { notify } from '@/components/ui/Notice';
 import { Missing, Page, PageLoading, Section } from '@/components/ui/Page';
@@ -37,6 +36,7 @@ export default function SettingsPage() {
 
   return (
     <Page title="Settings">
+      <StopSwitch />
       <Section title="Company">
         <CompanyForm settings={settings} submitLabel="Save" onSaved={saved} />
       </Section>
@@ -58,44 +58,15 @@ export default function SettingsPage() {
         <Problem>{problem}</Problem>
       </div>
       <Retention key={settings.retentionDays} days={settings.retentionDays} />
-      <Section title="Outside services">
-        <Services settings={settings} />
-      </Section>
+      <Guardian guardian={settings.guardian} />
+      <div id="directory" className="scroll-mt-4">
+        <Section title="Outside services">
+          <Services settings={settings} />
+        </Section>
+      </div>
       <Section title="Tell everyone" note="Send this to your company when you are ready.">
         <InviteMessage settings={settings} />
       </Section>
     </Page>
-  );
-}
-
-function Retention({ days }: { days: number }) {
-  const update = useMutation(api.settings.update);
-  const { run, pending, problem } = useRun();
-  const [text, setText] = useState(String(days));
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    void run(async () => {
-      await update({ retentionDays: Number(text) });
-      notify('Saved');
-    });
-  };
-  return (
-    <Section
-      title="How long records are kept"
-      note="People’s activity is deleted after this many days."
-      aside={<ButtonLink href="/what-we-store">What we store</ButtonLink>}
-    >
-      <form onSubmit={submit} className="grid gap-3">
-        <div className="flex items-start gap-2">
-          <div className="w-28">
-            <TextField label="Days" type="number" min={1} max={365} value={text} onValueChange={setText} required />
-          </div>
-          <Button type="submit" pending={pending} disabled={text === String(days)} className="mt-6.75 min-h-9">
-            Save
-          </Button>
-        </div>
-        <Problem>{problem}</Problem>
-      </form>
-    </Section>
   );
 }

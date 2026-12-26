@@ -140,8 +140,8 @@ export function ManagePerson({ person }: { person: Person }) {
           onClose={close}
         >
           <p>
-            {name} is locked out right away, and so are their agents. Nothing is deleted. If you let {name} back in,
-            everything is as before. {outsideNote}
+            {name} is locked out right away, and so are their agents. Nothing is deleted. If you let {name} back in, the
+            access is as before, but AI apps have to be connected again. {outsideNote}
           </p>
         </ConfirmDialog>
       )}

@@ -145,7 +145,9 @@ export function SleepingToolRow({ tool }: ToolProps) {
             ? me.isAdmin
               ? `${tool.owner} added this. Nobody can use it until you turn it on.`
               : 'An admin has to turn it on first.'
-            : 'Nobody can use it right now.'}
+            : tool.pausedByAdmin
+              ? 'An admin paused it. Only an admin can turn it on again.'
+              : 'Nobody can use it right now.'}
         </>
       }
       aside={<TurnOnButton tool={tool} />}
@@ -153,11 +155,11 @@ export function SleepingToolRow({ tool }: ToolProps) {
   );
 }
 
-export function TurnOnButton({ tool }: { tool: Pick<HomeTool, 'id' | 'name' | 'status'> }) {
+export function TurnOnButton({ tool }: { tool: Pick<HomeTool, 'id' | 'name' | 'status' | 'pausedByAdmin'> }) {
   const { me } = useViewer();
   const update = useMutation(api.tools.update);
   const { run, pending, problem } = useRun();
-  if (tool.status === 'draft' && !me.isAdmin) return null;
+  if ((tool.status === 'draft' || tool.pausedByAdmin) && !me.isAdmin) return null;
   const turnOn = () =>
     run(async () => {
       await update({ toolId: tool.id, status: 'active' });
