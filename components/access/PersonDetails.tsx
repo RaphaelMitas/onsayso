@@ -2,9 +2,11 @@
 
 import { useMutation, useQuery } from 'convex/react';
 import type { FunctionReturnType } from 'convex/server';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { api } from '@/convex/_generated/api';
+import { plural } from '@/convex/lib/describe';
 import { useRun } from '@/lib/useRun';
 import { firstName, joinWords, lowerFirst, throughWords } from '@/lib/words';
 import { useViewer } from '../shell/viewer';
@@ -13,11 +15,30 @@ import { ConfirmDialog } from '../ui/Dialog';
 import { TextArea } from '../ui/Fields';
 import { Problem } from '../ui/Message';
 import { notify } from '../ui/Notice';
-import { Section } from '../ui/Page';
+import { RowsLoading, Section } from '../ui/Page';
 import { Row, Rows } from '../ui/Rows';
 import { AccessMap } from './AccessMap';
+import { AddToGroup } from './AddToGroup';
+import { HandOverList, runWords, useHandover } from './HandOver';
 
 export type Person = FunctionReturnType<typeof api.people.list>[number];
+type Explained = FunctionReturnType<typeof api.access.explain>;
+
+const FEW_TOOLS = 5;
+
+function wayWords({ tools }: Explained) {
+  const through = (type: 'everyone' | 'group' | 'person') =>
+    tools.filter((tool) => tool.reasons.some((reason) => reason.type === type));
+  const groups = new Set(
+    through('group').flatMap(({ reasons }) => reasons.flatMap(({ type, name }) => (type === 'group' ? [name] : []))),
+  );
+  const parts = [
+    { count: through('everyone').length, words: 'open to everyone' },
+    { count: through('group').length, words: `through ${plural(groups.size, 'group', 'groups')}` },
+    { count: through('person').length, words: 'opened personally' },
+  ];
+  return joinWords(parts.filter(({ count }) => count > 0).map(({ count, words }) => `${count} ${words}`));
+}
 
 export function WhyPerson({ person }: { person: Person }) {
   const explained = useQuery(api.access.explain, { personId: person.id });
@@ -25,17 +46,19 @@ export function WhyPerson({ person }: { person: Person }) {
   const name = firstName(person.name);
   if (person.status !== 'active') return <p>{name} is paused and can’t use anything right now.</p>;
   if (explained.tools.length === 0) return <p>{name} can’t use any tool yet.</p>;
+  const eachTool = () =>
+    joinWords(
+      explained.tools.map((tool) => {
+        const ways = [...new Set(tool.reasons.map((reason) => lowerFirst(throughWords(reason))))];
+        return `${tool.name} (${joinWords(ways)})`;
+      }),
+    );
   return (
     <div className="grid gap-5">
       <p className="max-w-prose">
-        {name} can use{' '}
-        {joinWords(
-          explained.tools.map((tool) => {
-            const ways = [...new Set(tool.reasons.map((reason) => lowerFirst(throughWords(reason))))];
-            return `${tool.name} (${joinWords(ways)})`;
-          }),
-        )}
-        .
+        {explained.tools.length > FEW_TOOLS
+          ? `${name} can use ${explained.tools.length} tools: ${wayWords(explained)}.`
+          : `${name} can use ${eachTool()}.`}
       </p>
       <AccessMap explained={explained} />
     </div>
@@ -46,10 +69,11 @@ export function ManagePerson({ person }: { person: Person }) {
   const { me } = useViewer();
   const update = useMutation(api.people.update);
   const { run, pending, problem } = useRun();
-  const [open, setOpen] = useState<'record' | 'admin' | 'pause' | null>(null);
+  const [open, setOpen] = useState<'record' | 'admin' | 'pause' | 'group' | null>(null);
   const close = () => setOpen(null);
   const name = firstName(person.name);
   const isPaused = person.status === 'suspended';
+  const groups = useQuery(api.access.explain, { personId: person.id })?.groups;
   const outside = useQuery(api.tools.home)?.find((tool) => tool.browser === 'own' && tool.status === 'active');
   const outsideNote = outside && `Accounts in cloud apps like ${outside.name} stay open. Close those there.`;
 
@@ -63,6 +87,24 @@ export function ManagePerson({ person }: { person: Person }) {
   return (
     <Section title={`About ${name}`}>
       <Rows>
+        <Row
+          title="Groups"
+          meta={
+            groups &&
+            (groups.length === 0 ? (
+              `${name} is in no group.`
+            ) : (
+              <span className="flex flex-wrap gap-x-3">
+                {groups.map((group) => (
+                  <Link key={group.id} href={`/groups/${group.id}`} className="underline underline-offset-3">
+                    {group.name}
+                  </Link>
+                ))}
+              </span>
+            ))
+          }
+          aside={!isPaused && <Button onClick={() => setOpen('group')}>Add to a group</Button>}
+        />
         <Row
           title="Record"
           meta={
@@ -129,23 +171,71 @@ export function ManagePerson({ person }: { person: Person }) {
           </p>
         </ConfirmDialog>
       )}
-      {open === 'pause' && (
-        <ConfirmDialog
-          title={`Pause ${name}?`}
-          confirm={`Pause ${name}`}
-          danger
-          pending={pending}
-          problem={problem}
-          onConfirm={() => save({ status: 'suspended' }, `${name} is paused`)}
-          onClose={close}
-        >
-          <p>
-            {name} is locked out right away, and so are their agents. Nothing is deleted. If you let {name} back in,
-            everything is as before. {outsideNote}
-          </p>
-        </ConfirmDialog>
-      )}
+      {open === 'group' && <AddToGroup person={person} isIn={groups?.map(({ id }) => id) ?? []} onClose={close} />}
+      {open === 'pause' && <PausePerson person={person} outsideNote={outsideNote} onClose={close} />}
     </Section>
+  );
+}
+
+type PauseProps = { person: Person; outsideNote: string | undefined; onClose: () => void };
+
+function PausePerson({ person, outsideNote, onClose }: PauseProps) {
+  const pause = useMutation(api.people.pause);
+  const { run, ...state } = useRun();
+  const leaving = useQuery(api.people.leaving, { personId: person.id });
+  const { handover, ...choices } = useHandover(leaving);
+  const name = firstName(person.name);
+  const runs = leaving && runWords(leaving);
+  const confirm = () =>
+    run(async () => {
+      await pause({ personId: person.id, handover });
+      notify(runs ? `${name} is paused, ${runs} handed over` : `${name} is paused`);
+    });
+  return (
+    <ConfirmDialog
+      title={`Pause ${name}?`}
+      confirm={runs ? `Pause ${name} and hand over ${runs}` : `Pause ${name}`}
+      danger
+      disabled={!leaving}
+      onConfirm={confirm}
+      onClose={onClose}
+      {...state}
+    >
+      {!leaving ? (
+        <RowsLoading count={2} />
+      ) : (
+        <>
+          <div className="grid gap-1.5">
+            <p className="font-medium">This stops at once:</p>
+            <ul className="list-disc pl-5">
+              <li>{name} can’t sign in here or open tools that check access here.</li>
+              <li>
+                {leaving.aiApps > 0
+                  ? `${plural(leaving.aiApps, 'connected AI app', 'connected AI apps')} can’t do anything for ${name} any more.`
+                  : `No AI app can do anything for ${name}.`}
+              </li>
+              {leaving.requests > 0 && (
+                <li>
+                  {plural(leaving.requests, 'open request waits', 'open requests wait')} until {name} is back.
+                </li>
+              )}
+            </ul>
+          </div>
+          {runs && (
+            <div className="grid gap-2">
+              <p className="font-medium">
+                {name} runs {runs}. Who takes over?
+              </p>
+              <HandOverList run={leaving} except={[person.id]} {...choices} />
+            </div>
+          )}
+          <p className="text-soft">
+            Nothing is deleted. If you let {name} back in, everything is as before
+            {runs ? ', except what you hand over now' : ''}. {outsideNote}
+          </p>
+        </>
+      )}
+    </ConfirmDialog>
   );
 }
 

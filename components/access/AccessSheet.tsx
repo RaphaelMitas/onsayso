@@ -7,14 +7,18 @@ import { useState } from 'react';
 import { api } from '@/convex/_generated/api';
 import type { Level, Subject } from '@/convex/lib/access';
 import { peopleWords, plural } from '@/convex/lib/describe';
+import { matches } from '@/convex/lib/matching';
 import { firstName, levelLabel, lowerFirst } from '@/lib/words';
 import { Button, ButtonLink } from '../ui/Button';
 import { Segmented } from '../ui/Choices';
 import { ConfirmDialog } from '../ui/Dialog';
+import { SearchField } from '../ui/Fields';
+import { Paged, WORTH_SEARCHING } from '../ui/LongList';
 import { SubjectMark, ToolMark } from '../ui/marks';
 import { RowsLoading, Section } from '../ui/Page';
 import { Empty, Row, Rows } from '../ui/Rows';
 import { Status } from '../ui/Status';
+import { AgentAccess } from '../settings/AgentAccess';
 import type { Person } from './PersonDetails';
 import { ManagePerson, WhyPerson } from './PersonDetails';
 import { ReviewChanges } from './ReviewChanges';
@@ -51,22 +55,78 @@ export function AccessSheet({ subject, name, person }: AccessSheetProps) {
       {person && <WhyPerson person={person} />}
       {sheet ? <SheetTools sheet={sheet} name={name} isPaused={person?.status === 'suspended'} /> : <RowsLoading />}
       {person && <ManagePerson person={person} />}
+      {person && <AgentAccess personId={person.id} />}
     </div>
   );
 }
 
 const settingOf = (tool: SheetTool): Setting => tool.level ?? 'closed';
 
+function heldLevel({ level, elsewhere }: SheetTool): Setting {
+  const levels = [level, ...elsewhere.map((path) => path.level)];
+  if (levels.includes('change')) return 'change';
+  return levels.includes('look') ? 'look' : 'closed';
+}
+
+const settingWords = { ...levelLabel, closed: 'Closed' } satisfies Record<Setting, string>;
+
+type HeldProps = { tool: SheetTool; isPerson: boolean; onlyPeople: boolean };
+
+function Held({ tool, isPerson, onlyPeople }: HeldProps) {
+  const { level, elsewhere, owner } = tool;
+  const held = heldLevel(tool);
+  const ways = [
+    ...(level ? [{ name: isPerson ? 'Opened personally' : 'Opened here', level }] : []),
+    ...elsewhere.map((path) => ({
+      ...path,
+      name: path.name === 'Everyone' ? 'Open to everyone' : `Through ${path.name}`,
+    })),
+  ];
+  const closed = onlyPeople ? 'Opens only for people, one by one' : `${firstName(owner ?? '')} runs it`;
+  return (
+    <>
+      <Status tone={held === 'closed' ? 'off' : 'ok'}>{settingWords[held]}</Status>
+      {ways.length < 2 && (
+        <>
+          <span aria-hidden="true"> · </span>
+          {ways[0]?.name ?? closed}
+        </>
+      )}
+      {ways.length > 1 &&
+        ways.map((way) => (
+          <p key={way.name}>
+            {way.name}: {lowerFirst(levelLabel[way.level])}
+          </p>
+        ))}
+    </>
+  );
+}
+
+function focusChosen(node: HTMLElement | null) {
+  node?.querySelector<HTMLElement>('[role=radio][aria-checked=true]')?.focus();
+}
+
 function SheetTools({ sheet, name, isPaused }: { sheet: Sheet; name: string; isPaused: boolean }) {
   const { subject } = sheet;
   const [edits, setEdits] = useState<Record<string, Setting>>({});
+  const [revealed, setRevealed] = useState<string[]>([]);
+  const [text, setText] = useState('');
+  const openCount = sheet.tools.filter((tool) => heldLevel(tool) !== 'closed').length;
+  const [view, setView] = useState<'open' | 'all'>(openCount > 0 ? 'open' : 'all');
   const [reviewing, setReviewing] = useState(false);
   const [leavingTo, setLeavingTo] = useState<string | null>(null);
   const router = useRouter();
   const isPerson = subject.type === 'person';
 
   const changed = sheet.tools.filter((tool) => (edits[tool.toolId] ?? settingOf(tool)) !== settingOf(tool));
-  const discard = () => setEdits({});
+  const discard = () => {
+    setEdits({});
+    setRevealed([]);
+  };
+  const isLong = sheet.tools.length > WORTH_SEARCHING;
+  const shownTools = text.trim()
+    ? sheet.tools.filter((tool) => matches(text, tool.name, tool.owner))
+    : sheet.tools.filter((tool) => view === 'all' || heldLevel(tool) !== 'closed' || changed.includes(tool));
 
   const holdLinks = () => {
     const hold = (event: MouseEvent) => {
@@ -80,6 +140,47 @@ function SheetTools({ sheet, name, isPaused }: { sheet: Sheet; name: string; isP
     return () => document.removeEventListener('click', hold, { capture: true });
   };
 
+  const toolRow = (tool: SheetTool) => {
+    const setting = edits[tool.toolId] ?? settingOf(tool);
+    const onlyPeople = !isPerson && !tool.allowGroups;
+    const canChange = !onlyPeople && !(isPaused && settingOf(tool) === 'closed');
+    return (
+      <Row
+        key={tool.toolId}
+        href={`/tools/${tool.slug}?tab=people`}
+        mark={<ToolMark slug={tool.slug} name={tool.name} />}
+        title={tool.name}
+        meta={<Held tool={tool} isPerson={isPerson} onlyPeople={onlyPeople} />}
+        stacked={revealed.includes(tool.toolId)}
+        aside={
+          revealed.includes(tool.toolId) ? (
+            <div ref={focusChosen} className="max-sm:w-full">
+              <Segmented<Setting>
+                label={`${tool.name} for ${name}`}
+                value={setting}
+                onChange={(next) => setEdits({ ...edits, [tool.toolId]: next })}
+                options={[
+                  { value: 'closed', label: tool.elsewhere.length > 0 ? 'Nothing extra' : 'Closed' },
+                  { value: 'look', label: 'Look up' },
+                  { value: 'change', label: 'Look up and change' },
+                ]}
+              />
+            </div>
+          ) : (
+            canChange && (
+              <Button
+                onClick={() => setRevealed([...revealed, tool.toolId])}
+                aria-label={`Change ${tool.name} for ${name}`}
+              >
+                Change
+              </Button>
+            )
+          )
+        }
+      />
+    );
+  };
+
   return (
     <Section
       title={
@@ -87,54 +188,34 @@ function SheetTools({ sheet, name, isPaused }: { sheet: Sheet; name: string; isP
           ? `What is open for ${firstName(name)} personally`
           : `What ${subject.type === 'everyone' ? 'everyone' : name} can use`
       }
-      note={isPerson ? 'Groups are shown below each tool. Change those at the group.' : undefined}
+      note={isPerson ? 'What opens through a group is changed at the group.' : undefined}
     >
       {sheet.tools.length === 0 ? (
         <Empty>There are no tools yet.</Empty>
       ) : (
-        <Rows>
-          {sheet.tools.map((tool) => {
-            const setting = edits[tool.toolId] ?? settingOf(tool);
-            const onlyPeople = !isPerson && !tool.allowGroups;
-            return (
-              <Row
-                key={tool.toolId}
-                mark={<ToolMark slug={tool.slug} name={tool.name} />}
-                title={tool.name}
-                meta={
-                  <>
-                    {tool.elsewhere.map((path) => (
-                      <p key={path.name}>
-                        Open through {path.name}: {lowerFirst(levelLabel[path.level])}
-                      </p>
-                    ))}
-                    {tool.elsewhere.length === 0 && (
-                      <p>
-                        {onlyPeople
-                          ? 'Can’t be opened for groups or everyone'
-                          : `${firstName(tool.owner ?? '')} runs it`}
-                      </p>
-                    )}
-                  </>
-                }
-                stacked
-                aside={
-                  <Segmented<Setting>
-                    label={`${tool.name} for ${name}`}
-                    value={setting}
-                    disabled={onlyPeople || (isPaused && setting === 'closed')}
-                    onChange={(next) => setEdits({ ...edits, [tool.toolId]: next })}
-                    options={[
-                      { value: 'closed', label: tool.elsewhere.length > 0 ? 'Nothing extra' : 'Closed' },
-                      { value: 'look', label: 'Look up' },
-                      { value: 'change', label: 'Look up and change' },
-                    ]}
-                  />
-                }
-              />
-            );
-          })}
-        </Rows>
+        <div className="grid gap-3">
+          {isLong && <SearchField label="Search all tools" value={text} onValueChange={setText} />}
+          {!text.trim() && (
+            <Segmented<'open' | 'all'>
+              label="Which tools to show"
+              value={view}
+              onChange={setView}
+              options={[
+                { value: 'open', label: `Open ${openCount}` },
+                { value: 'all', label: `All ${sheet.tools.length}` },
+              ]}
+            />
+          )}
+          {shownTools.length === 0 ? (
+            <Empty>
+              {text.trim() ? `Nothing matches “${text.trim()}”.` : 'Nothing is open. Choose “All” to open something.'}
+            </Empty>
+          ) : (
+            <Paged key={`${view} ${text}`} label="Pages of tools" items={shownTools}>
+              {(page) => <Rows label="Tools">{page.map(toolRow)}</Rows>}
+            </Paged>
+          )}
+        </div>
       )}
       {changed.length > 0 && (
         <div
