@@ -9,10 +9,11 @@ const everyone = [
   '/connect',
   '/watch',
   '/tools/new',
+  '/wishes',
   '/what-we-store',
 ];
 const owner = ['/requests', '/tools/billing', '/usage'];
-const admin = ['/access', '/changes', '/usage', '/settings', '/welcome', '/requests'];
+const admin = ['/access', '/changes', '/wishes', '/usage', '/settings', '/welcome', '/requests'];
 
 const visits = [
   { name: 'Noor Haddad', paths: everyone },

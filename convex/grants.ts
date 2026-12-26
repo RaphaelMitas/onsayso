@@ -5,7 +5,7 @@ import type { Doc } from './_generated/dataModel';
 import type { Level, Subject } from './lib/access';
 import { covers, grantsOn, levelsWith, newRoster, peopleIn, sameSubject } from './lib/access';
 import { levelWords } from './lib/describe';
-import { setGrant } from './lib/openAccess';
+import { selfGainRule, setGrant } from './lib/openAccess';
 import { subjectCard } from './lib/present';
 import { refuse } from './lib/refuse';
 import { log, requireToolRunner } from './lib/viewer';
@@ -26,7 +26,7 @@ export async function assertGrantable(ctx: QueryCtx, tool: Doc<'tools'>, who: Su
 export const preview = query({
   args: change,
   handler: async (ctx, args) => {
-    await requireToolRunner(ctx, args.toolId);
+    const { person: viewer } = await requireToolRunner(ctx, args.toolId);
     const roster = await newRoster(ctx);
     const grants = await grantsOn(ctx, args.toolId);
     const others = grants.filter((grant) => !sameSubject(grant.subject, args.subject));
@@ -42,7 +42,9 @@ export const preview = query({
       else if (was !== null && !covers(will, was)) counts.lose += 1;
       else if (was !== null) counts.keep += 1;
     }
-    return counts;
+    const own = after.get(viewer._id) ?? null;
+    const gainsSelf = own !== null && !covers(before.get(viewer._id) ?? null, own);
+    return { ...counts, forYou: gainsSelf ? await selfGainRule(ctx, viewer, args.subject) : null };
   },
 });
 

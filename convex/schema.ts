@@ -96,10 +96,13 @@ export default defineSchema({
     .index('by_subject', ['subject'])
     .index('by_email', ['email'])
     .index('by_directory_user', ['directoryUserId'])
-    .index('by_status', ['status'])
+    .index('by_status', ['status', 'name'])
+    .index('by_name', ['name'])
     .index('by_admin', ['isAdmin', 'status'])
     .index('by_stand_in', ['standIn.personId'])
-    .searchIndex('search_name', { searchField: 'name', filterFields: ['status'] }),
+    .searchIndex('search_name', { searchField: 'name', filterFields: ['status'] })
+    .searchIndex('search_email', { searchField: 'email', filterFields: ['status'] })
+    .searchIndex('search_team', { searchField: 'team', filterFields: ['status'] }),
 
   groups: defineTable({
     name: v.string(),

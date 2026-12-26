@@ -37,7 +37,7 @@ flowchart TD
 - **Two levels:** look up, or look up and change.
 - **Agents never get more than their person.** Per action you choose "go ahead", "ask me first" or "never". Owners can require a check every time. Agents can ask for access, but can't approve it or change groups.
 - **Browser and agent together:** a tool that checks access here opens and closes in both places at once. Cloud apps such as Linear decide themselves who can sign in to their website, so approving one opens it for agents only.
-- **Nobody opens a tool for themselves**, with two exceptions: the only admin, which is marked, and whoever adds a cloud app that uses their own account.
+- **Nobody opens a tool for just themselves**, with two exceptions: the only admin, and whoever adds a cloud app that uses their own account. An admin may open a tool for everyone, or for a group of at least 3 people they are in. That is marked, and the owner and the other admins are told.
 - **Records:** usage numbers have no names. Your own record is yours. An admin needs a reason to open it, and you can see that it happened. The page "What we store" lists everything.
 
 ## Set it up for a company

@@ -1,11 +1,27 @@
 import { v } from 'convex/values';
-import { query } from './_generated/server';
-import { accessOf, grantsFor, groupsOf, levelIn, newRoster } from './lib/access';
+import type { Id } from './_generated/dataModel';
+import { mutation, query } from './_generated/server';
+import type { QueryCtx } from './_generated/server';
+import type { Roster, Subject } from './lib/access';
+import {
+  accessOf,
+  directMembers,
+  grantsFor,
+  grantsOn,
+  groupsOf,
+  includedGroups,
+  levelIn,
+  newRoster,
+  peopleIn,
+} from './lib/access';
 import { nameOf, personCard, reason, subjectCard } from './lib/present';
 import { refuse } from './lib/refuse';
-import { requireAdmin, requirePerson, runsTool } from './lib/viewer';
+import { handOver, handover, localGroups, successorFinder } from './lib/successors';
+import { requireAdmin, requirePerson, requireToolRunner, runsTool } from './lib/viewer';
 import { subject } from './schema';
 import { visibleTools } from './tools';
+
+const MAX_TOOLS = 500;
 
 export const sheet = query({
   args: { subject },
@@ -72,4 +88,101 @@ export const explain = query({
       ),
     };
   },
+});
+
+export const check = query({
+  args: { toolId: v.id('tools'), personId: v.id('people') },
+  handler: async (ctx, { toolId, personId }) => {
+    const { tool } = await requireToolRunner(ctx, toolId);
+    const person = (await ctx.db.get('people', personId)) ?? refuse('This person no longer exists.');
+    const paths = (await accessOf(ctx, person)).get(toolId) ?? [];
+    return {
+      person: personCard(person),
+      isPaused: person.status === 'suspended',
+      isToolOn: tool.status === 'active',
+      level: levelIn(paths),
+      reasons: await Promise.all(paths.map((path) => reason(ctx, path))),
+    };
+  },
+});
+
+export const through = query({
+  args: { grantId: v.id('grants') },
+  handler: async (ctx, { grantId }) => {
+    await requirePerson(ctx);
+    const grant = await ctx.db.get('grants', grantId);
+    if (!grant) return [];
+    await requireToolRunner(ctx, grant.toolId);
+    const people = await Promise.all(
+      [...(await peopleIn(ctx, grant.subject, await newRoster(ctx)))].map((id) => ctx.db.get('people', id)),
+    );
+    return people
+      .filter((person) => person !== null)
+      .map(personCard)
+      .sort((a, b) => a.name.localeCompare(b.name));
+  },
+});
+
+async function joinedAt(ctx: QueryCtx, who: Subject, roster: Roster) {
+  const since = new Map<Id<'people'>, number>();
+  if (who.type !== 'group') return since;
+  const inner = (await includedGroups(ctx, who.id)).map((group) => group._id);
+  for (const groupId of [who.id, ...inner]) {
+    for (const { personId, _creationTime } of await directMembers(ctx, groupId)) {
+      if (roster.active.has(personId)) since.set(personId, Math.min(_creationTime, since.get(personId) ?? Infinity));
+    }
+  }
+  return since;
+}
+
+export const everyPath = query({
+  args: { toolId: v.id('tools') },
+  handler: async (ctx, { toolId }) => {
+    const { tool } = await requireToolRunner(ctx, toolId);
+    if (tool.status !== 'active') return [];
+    const roster = await newRoster(ctx);
+    const rows = [];
+    for (const grant of await grantsOn(ctx, toolId)) {
+      const { name } = await subjectCard(ctx, grant.subject, roster);
+      const since = await joinedAt(ctx, grant.subject, roster);
+      for (const id of await peopleIn(ctx, grant.subject, roster)) {
+        const person = await ctx.db.get('people', id);
+        if (!person) continue;
+        rows.push({
+          ...personCard(person),
+          level: grant.level,
+          through: grant.subject.type === 'person' ? null : name,
+          since: Math.max(grant._creationTime, since.get(id) ?? 0),
+        });
+      }
+    }
+    return rows.sort((a, b) => a.name.localeCompare(b.name));
+  },
+});
+
+export const withoutOwner = query({
+  args: {},
+  handler: async (ctx) => {
+    const admin = await requireAdmin(ctx);
+    const { forTool, forGroup } = await successorFinder(ctx, admin);
+    const tools = [];
+    for (const tool of await ctx.db.query('tools').take(MAX_TOOLS)) {
+      const owner = await ctx.db.get('people', tool.ownerId);
+      if (owner?.status !== 'active')
+        tools.push({ ...(await forTool(tool, owner)), was: await nameOf(ctx, tool.ownerId) });
+    }
+    const groups = [];
+    for (const group of await localGroups(ctx)) {
+      const manager = group.managerId ? await ctx.db.get('people', group.managerId) : null;
+      if (manager?.status !== 'active') {
+        groups.push({ ...(await forGroup(group, manager)), was: await nameOf(ctx, group.managerId) });
+      }
+    }
+    return { tools, groups };
+  },
+});
+
+export const giveOwners = mutation({
+  args: { handover },
+  handler: async (ctx, args) => await handOver(ctx, await requireAdmin(ctx), args.handover),
 });

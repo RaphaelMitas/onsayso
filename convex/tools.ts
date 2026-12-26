@@ -158,8 +158,9 @@ export const whoCanUse = query({
         ...(await subjectCard(ctx, grant.subject, roster)),
       })),
     );
-    const total = (await levelsWith(ctx, grants, roster)).size;
-    return { total: tool.status === 'active' ? total : 0, rows };
+    const levels = tool.status === 'active' ? [...(await levelsWith(ctx, grants, roster)).values()] : [];
+    const change = levels.filter((held) => held === 'change').length;
+    return { total: levels.length, counts: { change, look: levels.length - change }, rows };
   },
 });
 

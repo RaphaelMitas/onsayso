@@ -2,13 +2,40 @@ import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
 import { requestDecided, selfGain } from '../notify';
 import type { Level, Subject } from './access';
-import { accessOf, covers, levelIn } from './access';
+import { accessOf, covers, levelIn, newRoster, peopleIn } from './access';
 import { levelWords } from './describe';
+import { subjectCard } from './present';
 import { refuse } from './refuse';
 import { forgetAttemptLater } from './requestFacts';
+import { tellSharedGain } from './tell';
 import { isOnlyAdmin, log } from './viewer';
 
 const MAX_REQUESTS = 200;
+const MIN_COMPANY = 3;
+
+export async function isCompany(ctx: QueryCtx, people: Iterable<Id<'people'>>) {
+  let known = 0;
+  for (const id of people) {
+    const person = await ctx.db.get('people', id);
+    if (person?.subject !== undefined || person?.directoryUserId !== undefined) known += 1;
+    if (known >= MIN_COMPANY) return true;
+  }
+  return false;
+}
+
+export async function selfGainRule(ctx: QueryCtx, actor: Doc<'people'>, who: Subject) {
+  const isShared =
+    who.type === 'everyone' ||
+    (who.type === 'group' && (await isCompany(ctx, await peopleIn(ctx, who, await newRoster(ctx)))));
+  if (actor.isAdmin && isShared) return 'shared';
+  return (await isOnlyAdmin(ctx, actor)) ? 'alone' : 'refused';
+}
+
+export async function requireSelfGain(ctx: QueryCtx, actor: Doc<'people'>, who: Subject) {
+  const rule = await selfGainRule(ctx, actor, who);
+  if (rule === 'refused') refuseSelfGain();
+  return rule;
+}
 
 export async function setGrant(
   ctx: MutationCtx,
@@ -29,24 +56,31 @@ export async function setGrant(
   }
   if (existing?.level === wanted) return;
   const before = levelIn((await accessOf(ctx, actor)).get(toolId));
-  const change = { level: wanted, openedBy: actor._id, selfApproved: undefined };
+  const selfApproved = existing?.openedBy === actor._id ? existing.selfApproved : undefined;
+  const change = { level: wanted, openedBy: actor._id, selfApproved };
   const grantId = existing?._id ?? (await ctx.db.insert('grants', { toolId, subject: who, ...change }));
   if (existing) await ctx.db.patch('grants', existing._id, change);
   const after = levelIn((await accessOf(ctx, actor)).get(toolId));
   if (after !== null && !covers(before, after)) {
-    await allowSelfGain(ctx, actor);
+    const isShared = (await requireSelfGain(ctx, actor, who)) === 'shared';
     await ctx.db.patch('grants', grantId, { selfApproved: true });
-    const detail = `${actor.name} opened this for themselves, as the only admin: ${levelWords[after]}`;
+    const others = who.type === 'everyone' ? 'everyone' : (await subjectCard(ctx, who, await newRoster(ctx))).name;
+    const how = isShared ? `opened this for ${others} and got it too` : 'opened this for themselves, as the only admin';
+    const detail = `${actor.name} ${how}: ${levelWords[after]}`;
     await log(ctx, { kind: 'access.opened', actorId: actor._id, personId: actor._id, toolId, detail });
-    await selfGain(ctx, { actor, toolId, detail });
+    const tool = await ctx.db.get('tools', toolId);
+    if (tool && isShared) await tellSharedGain(ctx, { actor, tool, detail });
+    else await selfGain(ctx, { actor, toolId, detail });
   }
   await closeAnswered(ctx, await waitingOn(ctx, toolId), actor._id);
 }
 
+function refuseSelfGain(): never {
+  refuse("You can't open a tool for yourself. Ask the owner or another admin.");
+}
+
 export async function allowSelfGain(ctx: QueryCtx, actor: Doc<'people'>) {
-  if (!(await isOnlyAdmin(ctx, actor))) {
-    refuse("You can't open a tool for yourself. Ask the owner or another admin.");
-  }
+  if (!(await isOnlyAdmin(ctx, actor))) refuseSelfGain();
 }
 
 export async function passSelfGain(

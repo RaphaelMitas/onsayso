@@ -234,8 +234,6 @@ export async function requestProgress(ctx: QueryCtx, request: Doc<'requests'>): 
   const news = await requestNews(ctx, request);
   if (news) return news;
   const tool = await ctx.db.get('tools', request.toolId);
-  const by = await nameOf(ctx, request.decidedBy);
-  const name = tool?.name ?? 'the tool';
   if (!tool) return { type: 'decided', ok: false, text: 'This tool no longer exists.' };
   return { type: 'decided', ok: true, text: await openedText(ctx, request, tool) };
 }

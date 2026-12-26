@@ -50,12 +50,15 @@ import type * as lib_jobTimes from "../lib/jobTimes.js";
 import type * as lib_limits from "../lib/limits.js";
 import type * as lib_links from "../lib/links.js";
 import type * as lib_mask from "../lib/mask.js";
+import type * as lib_matching from "../lib/matching.js";
+import type * as lib_membership from "../lib/membership.js";
 import type * as lib_openAccess from "../lib/openAccess.js";
 import type * as lib_outcome from "../lib/outcome.js";
 import type * as lib_outside from "../lib/outside.js";
 import type * as lib_ownWords from "../lib/ownWords.js";
 import type * as lib_passes from "../lib/passes.js";
 import type * as lib_pause from "../lib/pause.js";
+import type * as lib_people from "../lib/people.js";
 import type * as lib_present from "../lib/present.js";
 import type * as lib_refuse from "../lib/refuse.js";
 import type * as lib_requestFacts from "../lib/requestFacts.js";
@@ -63,6 +66,7 @@ import type * as lib_requestNews from "../lib/requestNews.js";
 import type * as lib_scriptedAgent from "../lib/scriptedAgent.js";
 import type * as lib_secrets from "../lib/secrets.js";
 import type * as lib_settings from "../lib/settings.js";
+import type * as lib_successors from "../lib/successors.js";
 import type * as lib_tell from "../lib/tell.js";
 import type * as lib_toolNames from "../lib/toolNames.js";
 import type * as lib_usage from "../lib/usage.js";
@@ -88,6 +92,7 @@ import type * as tickets from "../tickets.js";
 import type * as toolApi from "../toolApi.js";
 import type * as tools from "../tools.js";
 import type * as usage from "../usage.js";
+import type * as wishes from "../wishes.js";
 
 import type {
   ApiFromModules,
@@ -138,12 +143,15 @@ declare const fullApi: ApiFromModules<{
   "lib/limits": typeof lib_limits;
   "lib/links": typeof lib_links;
   "lib/mask": typeof lib_mask;
+  "lib/matching": typeof lib_matching;
+  "lib/membership": typeof lib_membership;
   "lib/openAccess": typeof lib_openAccess;
   "lib/outcome": typeof lib_outcome;
   "lib/outside": typeof lib_outside;
   "lib/ownWords": typeof lib_ownWords;
   "lib/passes": typeof lib_passes;
   "lib/pause": typeof lib_pause;
+  "lib/people": typeof lib_people;
   "lib/present": typeof lib_present;
   "lib/refuse": typeof lib_refuse;
   "lib/requestFacts": typeof lib_requestFacts;
@@ -151,6 +159,7 @@ declare const fullApi: ApiFromModules<{
   "lib/scriptedAgent": typeof lib_scriptedAgent;
   "lib/secrets": typeof lib_secrets;
   "lib/settings": typeof lib_settings;
+  "lib/successors": typeof lib_successors;
   "lib/tell": typeof lib_tell;
   "lib/toolNames": typeof lib_toolNames;
   "lib/usage": typeof lib_usage;
@@ -176,6 +185,7 @@ declare const fullApi: ApiFromModules<{
   toolApi: typeof toolApi;
   tools: typeof tools;
   usage: typeof usage;
+  wishes: typeof wishes;
 }>;
 
 /**

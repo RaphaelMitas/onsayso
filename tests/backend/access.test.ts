@@ -34,7 +34,7 @@ describe('who can use a tool', () => {
       subject: { type: 'group', id: await groupId('Dock help') },
       level: null,
     });
-    expect(preview).toEqual({ size: 4, gain: 0, lose: 2, keep: 2 });
+    expect(preview).toEqual({ size: 4, gain: 0, lose: 2, keep: 2, forYou: null });
   });
 
   test('paused people and paused tools open nothing', async () => {

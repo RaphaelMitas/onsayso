@@ -267,3 +267,11 @@ export const demoChanges = [
   { actor: 'jonas', tool: 'rider', detail: 'Owner: Jonas Weil, now Lena Okafor' },
   { actor: 'selin', tool: 'billing', detail: 'Issue refunds: ask the person first, now always ask' },
 ] as const;
+
+export const demoWishes = [
+  {
+    person: 'paul',
+    supporters: ['noor'],
+    text: 'A shared calendar for the repair vans, so we stop booking them twice.',
+  },
+];

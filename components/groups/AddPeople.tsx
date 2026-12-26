@@ -5,82 +5,46 @@ import type { FunctionReturnType } from 'convex/server';
 import { useState } from 'react';
 import { api } from '@/convex/_generated/api';
 import { peopleWords } from '@/convex/lib/describe';
+import { matches } from '@/convex/lib/matching';
 import { useRun } from '@/lib/useRun';
-import { firstName, joinWords, levelLabel } from '@/lib/words';
-import { useViewer } from '../shell/viewer';
+import { firstName, joinWords } from '@/lib/words';
 import { ConfirmDialog, Dialog } from '../ui/Dialog';
-import { GroupMark, PersonMark, ToolMark } from '../ui/marks';
+import { GroupMark } from '../ui/marks';
 import { notify } from '../ui/Notice';
-import { RowsLoading } from '../ui/Page';
 import type { PickedPerson } from '../ui/PersonPicker';
-import { PersonPicker } from '../ui/PersonPicker';
+import { PeoplePicker } from '../ui/PersonPicker';
 import { Picker } from '../ui/Picker';
-import { Row, Rows } from '../ui/Rows';
+import { JoinPreview } from './JoinPreview';
 
 export type GroupDetails = NonNullable<FunctionReturnType<typeof api.groups.get>>;
 type AddProps = { group: GroupDetails; onClose: () => void };
 
-export function AddPerson({ group, onClose }: AddProps) {
-  const [person, setPerson] = useState<PickedPerson | null>(null);
-  if (person) return <ConfirmPerson group={group} person={person} onClose={onClose} />;
-  return (
-    <Dialog title={`Add someone to ${group.name}`} onClose={onClose}>
-      <PersonPicker
-        label="Find a person"
-        except={group.members.filter((member) => member.isDirect).map((member) => member.id)}
-        onPick={setPerson}
-      />
-    </Dialog>
-  );
-}
-
-function ConfirmPerson({ group, person, onClose }: AddProps & { person: PickedPerson }) {
-  const { me } = useViewer();
-  const preview = useQuery(api.groups.previewAdd, { groupId: group.id, personId: person.id });
-  const add = useMutation(api.groups.addMember);
+export function AddPeople({ group, onClose }: AddProps) {
+  const add = useMutation(api.groups.addMembers);
   const { run, ...state } = useRun();
-  const name = firstName(person.name);
-  const told = [
-    ...new Set((preview?.gains ?? []).flatMap(({ owner }) => (owner && owner !== me.name ? [firstName(owner)] : []))),
-  ];
+  const [people, setPeople] = useState<PickedPerson[]>([]);
+  const who = people.length === 1 ? firstName(people[0].name) : peopleWords(people.length);
   const confirm = () =>
     run(async () => {
-      await add({ groupId: group.id, personId: person.id });
-      notify(`${name} is in ${group.name}`);
-      onClose();
+      await add({ groupId: group.id, personIds: people.map(({ id }) => id) });
+      notify(`${who} ${people.length === 1 ? 'is' : 'are'} in ${group.name}`);
     });
   return (
     <ConfirmDialog
-      title={`Add ${name} to ${group.name}?`}
-      mark={<PersonMark name={person.name} />}
-      confirm={`Add ${name}`}
-      disabled={!preview}
-      onConfirm={() => void confirm()}
+      title={`Add people to ${group.name}`}
+      confirm={people.length === 0 ? 'Add' : `Add ${who}`}
+      disabled={people.length === 0}
+      onConfirm={confirm}
       onClose={onClose}
       {...state}
     >
-      {!preview ? (
-        <RowsLoading count={1} />
-      ) : preview.gains.length === 0 ? (
-        <p>
-          This opens nothing new for {name} right now. When the group gets a tool later, {name} gets it too.
-        </p>
-      ) : (
-        <div className="grid gap-2">
-          <p>{name} will get:</p>
-          <Rows>
-            {preview.gains.map((gain) => (
-              <Row
-                key={gain.slug}
-                mark={<ToolMark slug={gain.slug} name={gain.name} />}
-                title={gain.name}
-                meta={levelLabel[gain.level]}
-              />
-            ))}
-          </Rows>
-          {told.length > 0 && <p className="text-soft">{joinWords(told)} will be told.</p>}
-        </div>
-      )}
+      <PeoplePicker
+        label="Find by name, email or team"
+        except={group.members.filter((member) => member.isDirect).map((member) => member.id)}
+        value={people}
+        onChange={setPeople}
+      />
+      {people.length > 0 && <JoinPreview groupId={group.id} people={people} />}
     </ConfirmDialog>
   );
 }
@@ -103,7 +67,7 @@ export function AddDirectoryGroup({ group, onClose }: AddProps) {
           empty="No other group found."
           options={groups
             ?.filter((candidate) => candidate.source === 'directory' && !taken.includes(candidate.id))
-            .filter((candidate) => candidate.name.toLowerCase().includes(text.trim().toLowerCase()))
+            .filter((candidate) => matches(text, candidate.name))
             .map((candidate) => ({
               key: candidate.id,
               mark: <GroupMark />,
