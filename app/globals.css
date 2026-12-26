@@ -1,3 +1,4 @@
+@import '@ui-sdk/core/layer.css';
 @import 'tailwindcss';
 
 @theme {
@@ -10,6 +11,7 @@
   --color-ink: light-dark(#17201c, #e9eeeb);
   --color-soft: light-dark(#59645f, #9aa6a0);
   --color-onink: light-dark(#ffffff, #121514);
+  --color-shade: light-dark(rgb(12 14 13 / 0.35), rgb(0 0 0 / 0.6));
   --color-accent: light-dark(#1f5fd1, #82aeff);
   --color-tint: light-dark(#eaf1fd, #1b2740);
   --color-ok: light-dark(#16794a, #4cc38a);
@@ -72,7 +74,6 @@
   }
 
   button:not(:disabled),
-  summary,
   label:has(input:not(:disabled)) {
     cursor: pointer;
   }
@@ -89,10 +90,6 @@
   ::placeholder {
     color: var(--color-soft);
     opacity: 1;
-  }
-
-  dialog::backdrop {
-    background: light-dark(rgb(12 14 13 / 0.35), rgb(0 0 0 / 0.6));
   }
 
   @media (prefers-reduced-motion: reduce) {

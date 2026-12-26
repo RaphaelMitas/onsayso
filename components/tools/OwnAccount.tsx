@@ -7,7 +7,7 @@ import { refuse } from '@/convex/lib/refuse';
 import { useRun } from '@/lib/useRun';
 import { Button } from '../ui/Button';
 import { Problem } from '../ui/Message';
-import { useNotify } from '../ui/Notice';
+import { notify } from '../ui/Notice';
 import { Section } from '../ui/Page';
 import { Status } from '../ui/Status';
 import type { ToolDetails } from './WhyChain';
@@ -17,7 +17,6 @@ export function OwnAccount({ tool }: { tool: ToolDetails }) {
   const confirm = useAction(api.cloud.confirmAccount);
   const disconnect = useAction(api.cloud.disconnectAccount);
   const { run, pending, problem } = useRun();
-  const notify = useNotify();
   const { account } = tool;
   const startedKey = `connecting-${tool.id}`;
   const hasStarted = useSyncExternalStore(

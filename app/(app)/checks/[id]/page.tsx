@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useId, useState } from 'react';
 import { Button, ButtonLink } from '@/components/ui/Button';
+import { Checkbox } from '@/components/ui/Choices';
 import { Facts } from '@/components/ui/Facts';
 import { ToolMark } from '@/components/ui/marks';
 import { Problem } from '@/components/ui/Message';
@@ -115,13 +116,7 @@ function DecideCheck({ check, onDecided }: { check: Check; onDecided: () => void
       {check.canRemember && (
         <div>
           <label className="flex min-h-7 items-start gap-2.5 font-medium max-md:min-h-11">
-            <input
-              type="checkbox"
-              aria-describedby={hintId}
-              className="mt-0.5 size-4.5 flex-none accent-accent"
-              checked={remember}
-              onChange={(event) => setRemember(event.target.checked)}
-            />
+            <Checkbox checked={remember} onChange={setRemember} describedBy={hintId} />
             From now on, let my agents do this without asking: {check.title}
           </label>
           <p id={hintId} className="pl-7 text-soft">

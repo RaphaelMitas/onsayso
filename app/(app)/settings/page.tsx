@@ -13,7 +13,7 @@ import { Button, ButtonLink } from '@/components/ui/Button';
 import { Choices } from '@/components/ui/Choices';
 import { TextField } from '@/components/ui/Fields';
 import { Problem } from '@/components/ui/Message';
-import { useNotify } from '@/components/ui/Notice';
+import { notify } from '@/components/ui/Notice';
 import { Missing, Page, PageLoading, Section } from '@/components/ui/Page';
 import { api } from '@/convex/_generated/api';
 import { useRun } from '@/lib/useRun';
@@ -23,7 +23,6 @@ export default function SettingsPage() {
   const settings = useQuery(api.settings.get, me.isAdmin ? {} : 'skip');
   const update = useMutation(api.settings.update);
   const { run, problem } = useRun();
-  const notify = useNotify();
   if (!me.isAdmin) {
     return <Missing title="Only admins can open this page">Ask an admin if something here should change.</Missing>;
   }
@@ -72,7 +71,6 @@ export default function SettingsPage() {
 function Retention({ days }: { days: number }) {
   const update = useMutation(api.settings.update);
   const { run, pending, problem } = useRun();
-  const notify = useNotify();
   const [text, setText] = useState(String(days));
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -88,19 +86,11 @@ function Retention({ days }: { days: number }) {
       aside={<ButtonLink href="/what-we-store">What we store</ButtonLink>}
     >
       <form onSubmit={submit} className="grid gap-3">
-        <div className="flex items-end gap-2">
+        <div className="flex items-start gap-2">
           <div className="w-28">
-            <TextField
-              label="Days"
-              type="number"
-              min={1}
-              max={365}
-              value={text}
-              onChange={(event) => setText(event.target.value)}
-              required
-            />
+            <TextField label="Days" type="number" min={1} max={365} value={text} onValueChange={setText} required />
           </div>
-          <Button type="submit" pending={pending} disabled={text === String(days)} className="min-h-9">
+          <Button type="submit" pending={pending} disabled={text === String(days)} className="mt-6.75 min-h-9">
             Save
           </Button>
         </div>

@@ -70,10 +70,10 @@ test('one approval opens the browser too, and closing shuts both doors', async (
     .getByRole('main')
     .getByRole('link', { name: /Refund crew/ })
     .click();
-  await jonas.getByRole('group', { name: 'Billing admin for Refund crew' }).getByText('Closed').click();
+  await jonas.getByRole('radiogroup', { name: 'Billing admin for Refund crew' }).getByText('Closed').click();
   await jonas.getByRole('button', { name: /Review/ }).click();
-  await jonas.getByRole('dialog').getByRole('button', { name: 'Close for 4 people' }).click();
-  await expect(jonas.getByText('Billing admin updated')).toBeVisible();
+  await jonas.getByRole('alertdialog').getByRole('button', { name: 'Close for 4 people' }).click();
+  await expect(jonas.getByRole('region', { name: 'Notifications' })).toContainText('Billing admin updated');
 
   await billing.reload();
   await expect(billing.getByRole('heading', { name: 'This tool is not open for you' })).toBeVisible();
@@ -156,4 +156,20 @@ test('an admin invites a person, who shows as not signed in yet', async ({ demo 
   await expect(dialog).toBeHidden();
   const row = jonas.getByRole('navigation', { name: 'People and groups' }).getByRole('link', { name: /Ada Moreau/ });
   await expect(row).toContainText(/not signed in/i);
+});
+
+test('closing the second step of a dialog puts the keyboard back where it started', async ({ demo }) => {
+  const mira = await demo.as('Mira Adler');
+  await mira.goto('/groups');
+  await mira
+    .getByRole('main')
+    .getByRole('link', { name: /Refund crew/ })
+    .click();
+  const start = mira.getByRole('button', { name: 'Add someone' });
+  await start.press('Enter');
+  await mira.getByRole('combobox', { name: 'Find a person' }).fill('Selin');
+  await mira.getByRole('option').filter({ hasText: 'Selin Kaya' }).click();
+  await expect(mira.getByRole('heading', { name: 'Add Selin to Refund crew?' })).toBeVisible();
+  await mira.keyboard.press('Escape');
+  await expect(start).toBeFocused();
 });

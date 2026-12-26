@@ -17,7 +17,7 @@ import { ConfirmDialog, Dialog } from '../ui/Dialog';
 import { TextField } from '../ui/Fields';
 import { PlusIcon } from '../ui/icons';
 import { ToolMark } from '../ui/marks';
-import { useNotify } from '../ui/Notice';
+import { notify } from '../ui/Notice';
 import { RowsLoading, Section } from '../ui/Page';
 import type { PickedPerson } from '../ui/PersonPicker';
 import { PersonPicker } from '../ui/PersonPicker';
@@ -113,13 +113,11 @@ function ConnectorState({ connector }: { connector: Connector }) {
 function ConnectorRow({ connector }: { connector: Connector }) {
   const revoke = useMutation(api.connectors.revoke);
   const { run, ...state } = useRun();
-  const notify = useNotify();
   const [removing, setRemoving] = useState(false);
   const confirm = () =>
     run(async () => {
       await revoke({ connectorId: connector.id });
       notify(`${connector.name} is removed`);
-      setRemoving(false);
     });
   return (
     <Row
@@ -142,7 +140,7 @@ function ConnectorRow({ connector }: { connector: Connector }) {
           title={`Remove ${connector.name}?`}
           confirm="Remove connector"
           danger
-          onConfirm={() => void confirm()}
+          onConfirm={confirm}
           onClose={() => setRemoving(false)}
           {...state}
         >
@@ -268,7 +266,7 @@ function CreateConnector({ onClose }: { onClose: () => void }) {
         label="Where does it run?"
         hint="For example Berlin office."
         value={name}
-        onChange={(event) => setName(event.target.value)}
+        onValueChange={setName}
         maxLength={60}
         required
       />

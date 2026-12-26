@@ -68,7 +68,7 @@ export function PeopleTab({ tool }: { tool: ToolDetails }) {
                 <>
                   <Select<Level>
                     label={`What ${name} can do`}
-                    value={level}
+                    value={changes.find((change) => change.subject === subject)?.level ?? level}
                     onChange={(next) => propose(subject, name, next)}
                     options={[
                       { value: 'look', label: 'Look up' },

@@ -2,7 +2,7 @@ import type { FunctionReturnType } from 'convex/server';
 import { useRef, useState } from 'react';
 import type { api } from '@/convex/_generated/api';
 import { Button } from '../ui/Button';
-import { Segmented } from '../ui/Choices';
+import { Checkbox, Segmented } from '../ui/Choices';
 import { SearchField } from '../ui/Fields';
 import { Pager } from '../ui/Pager';
 import { Empty } from '../ui/Rows';
@@ -67,11 +67,7 @@ export function ActionPicker({ actions, chosen, onChange }: ActionPickerProps) {
 
   return (
     <div ref={top} className="grid scroll-mt-6 gap-3">
-      <SearchField
-        label={`Search all ${actions.length} actions`}
-        value={text}
-        onChange={(event) => search(event.target.value)}
-      />
+      <SearchField label={`Search all ${actions.length} actions`} value={text} onValueChange={search} />
       <div className="flex flex-wrap items-center justify-between gap-2">
         {words ? (
           <p aria-live="polite" className="text-soft">
@@ -102,12 +98,7 @@ export function ActionPicker({ actions, chosen, onChange }: ActionPickerProps) {
             return (
               <li key={action.remoteName} className="py-3">
                 <label className="flex items-start gap-3">
-                  <input
-                    type="checkbox"
-                    className="mt-0.5 size-4.5 flex-none accent-accent"
-                    checked={rules !== undefined}
-                    onChange={() => toggle(action)}
-                  />
+                  <Checkbox checked={rules !== undefined} onChange={() => toggle(action)} />
                   <span className="min-w-0">
                     <span className="block font-medium">{action.title}</span>
                     <span className="line-clamp-2 text-soft">{action.summary}</span>

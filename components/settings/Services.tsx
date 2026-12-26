@@ -8,7 +8,7 @@ import { useRun } from '@/lib/useRun';
 import { momentWords } from '@/lib/words';
 import { Button } from '../ui/Button';
 import { Problem } from '../ui/Message';
-import { useNotify } from '../ui/Notice';
+import { notify } from '../ui/Notice';
 import { Row, Rows } from '../ui/Rows';
 import type { Tone } from '../ui/Status';
 import { Status } from '../ui/Status';
@@ -123,7 +123,6 @@ function Directory({ settings }: { settings: Settings }) {
 function SyncNow() {
   const sync = useAction(api.directory.syncNow);
   const { run, pending, problem } = useRun();
-  const notify = useNotify();
   return (
     <div className="grid justify-items-end gap-1">
       <Button

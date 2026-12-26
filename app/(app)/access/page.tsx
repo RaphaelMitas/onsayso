@@ -96,11 +96,7 @@ function Finder({ who, people, groups }: FinderProps) {
 
   return (
     <div className="sticky top-4 grid max-h-[calc(100dvh-5rem)] grid-rows-[auto_minmax(0,1fr)] gap-3 max-md:static max-md:max-h-none">
-      <SearchField
-        label="Find a person, group or tool"
-        value={text}
-        onChange={(event) => setText(event.target.value)}
-      />
+      <SearchField label="Find a person, group or tool" value={text} onValueChange={setText} />
       <nav aria-label="People and groups" className="-mx-1 grid content-start gap-5 overflow-y-auto px-1 pb-2">
         {(everyone || shownGroups.length > 0) && (
           <FinderList title="Groups">

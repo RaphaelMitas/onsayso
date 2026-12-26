@@ -12,7 +12,7 @@ import { useRun } from '@/lib/useRun';
 import { firstName, levelLabel } from '@/lib/words';
 import { ConfirmDialog } from '../ui/Dialog';
 import { ToolMark } from '../ui/marks';
-import { useNotify } from '../ui/Notice';
+import { notify } from '../ui/Notice';
 
 export type AccessChange = {
   tool: { id: Id<'tools'>; slug: string; name: string };
@@ -94,7 +94,6 @@ type ReviewProps = { changes: AccessChange[]; onSaved: () => void; onClose: () =
 export function ReviewChanges({ changes, onSaved, onClose }: ReviewProps) {
   const setGrant = useMutation(api.grants.set);
   const { run, pending, problem } = useRun();
-  const notify = useNotify();
   const [frozen, setFrozen] = useState<Record<string, Counts | Error | undefined> | null>(null);
   const queries = useMemo(
     () =>

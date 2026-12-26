@@ -16,23 +16,23 @@ const checkOptions: { value: Rules['check']; label: string }[] = [
   { value: 'always', label: 'Always ask, no exceptions' },
 ];
 
-type ActionRulesProps = { title: string; rules: Rules; disabled?: boolean; onChange: (change: Partial<Rules>) => void };
+type ActionRulesProps = { title: string; rules: Rules; pending?: boolean; onChange: (change: Partial<Rules>) => void };
 
-export function ActionRules({ title, rules, disabled, onChange }: ActionRulesProps) {
+export function ActionRules({ title, rules, pending, onChange }: ActionRulesProps) {
   return (
     <div className="mt-2 flex flex-wrap gap-2">
       <Select
         label={`What “${title}” does`}
         value={rules.level}
         options={levelOptions}
-        disabled={disabled}
+        pending={pending}
         onChange={(level) => onChange({ level })}
       />
       <Select
         label={`When agents use “${title}”`}
         value={rules.check}
         options={checkOptions}
-        disabled={disabled}
+        pending={pending}
         onChange={(check) => onChange({ check })}
       />
     </div>

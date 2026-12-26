@@ -12,7 +12,7 @@ import { ConfirmDialog, Dialog } from '../ui/Dialog';
 import { TextField } from '../ui/Fields';
 import { PersonMark } from '../ui/marks';
 import { Problem } from '../ui/Message';
-import { useNotify } from '../ui/Notice';
+import { notify } from '../ui/Notice';
 import { Section } from '../ui/Page';
 import { Picker } from '../ui/Picker';
 import { Row, Rows } from '../ui/Rows';
@@ -52,7 +52,6 @@ export function ManageGroup({ group }: { group: GroupDetails }) {
 function Rename({ group, onClose }: ManageProps) {
   const update = useMutation(api.groups.update);
   const { run, ...state } = useRun();
-  const notify = useNotify();
   const [name, setName] = useState(group.name);
   const save = () =>
     run(async () => {
@@ -69,7 +68,7 @@ function Rename({ group, onClose }: ManageProps) {
       onClose={onClose}
       {...state}
     >
-      <TextField label="Name" value={name} onChange={(event) => setName(event.target.value)} maxLength={60} required />
+      <TextField label="Name" value={name} onValueChange={setName} maxLength={60} required />
     </ConfirmDialog>
   );
 }
@@ -77,7 +76,6 @@ function Rename({ group, onClose }: ManageProps) {
 function HandOver({ group, onClose }: ManageProps) {
   const update = useMutation(api.groups.update);
   const { run, pending, problem } = useRun();
-  const notify = useNotify();
   const [text, setText] = useState('');
   const hand = (managerId: GroupDetails['members'][number]['id'], name: string) =>
     void run(async () => {
@@ -117,7 +115,6 @@ function RemoveGroup({ group, onClose }: ManageProps) {
   const remove = useMutation(api.groups.remove);
   const { run, ...state } = useRun();
   const router = useRouter();
-  const notify = useNotify();
   const confirm = () =>
     run(async () => {
       await remove({ groupId: group.id });

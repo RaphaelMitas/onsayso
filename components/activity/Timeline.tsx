@@ -1,5 +1,6 @@
 'use client';
 
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@ui-sdk/react/collapsible';
 import type { FunctionReturnType } from 'convex/server';
 import type { api } from '@/convex/_generated/api';
 import { SCRIPTED_AGENT } from '@/convex/lib/scriptedAgent';
@@ -124,20 +125,21 @@ function CallEntry({ call, who }: { call: Call; who: string }) {
       </div>
       {details.length > 0 && <p className="text-soft">{details.join('. ')}</p>}
       {inputs.length > 0 && (
-        <details className="group mt-0.5">
-          <summary className="inline-flex min-h-7 items-center text-soft underline decoration-edge underline-offset-3 hover:text-ink max-md:min-h-11">
-            <span className="group-open:hidden">What it sent</span>
-            <span className="hidden group-open:inline">Hide what it sent</span>
-          </summary>
-          <dl className="mt-1 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-0.5 rounded-lg bg-fill px-3 py-2">
-            {inputs.map(([label, value]) => (
-              <div key={label} className="contents">
-                <dt className="text-soft">{label}</dt>
-                <dd className="wrap-anywhere whitespace-pre-wrap">{value}</dd>
-              </div>
-            ))}
-          </dl>
-        </details>
+        <Collapsible className="mt-0.5">
+          <CollapsibleTrigger className="inline-flex min-h-7 items-center text-soft underline decoration-edge underline-offset-3 hover:text-ink max-md:min-h-11">
+            {({ open }) => (open ? 'Hide what it sent' : 'What it sent')}
+          </CollapsibleTrigger>
+          <CollapsiblePanel className="h-(--collapsible-panel-height) overflow-hidden transition-[height] duration-200 data-ending-style:h-0 data-starting-style:h-0">
+            <dl className="mt-1 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-0.5 rounded-lg bg-fill px-3 py-2">
+              {inputs.map(([label, value]) => (
+                <div key={label} className="contents">
+                  <dt className="text-soft">{label}</dt>
+                  <dd className="wrap-anywhere whitespace-pre-wrap">{value}</dd>
+                </div>
+              ))}
+            </dl>
+          </CollapsiblePanel>
+        </Collapsible>
       )}
     </>
   );

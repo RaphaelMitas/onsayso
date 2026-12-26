@@ -1,46 +1,91 @@
 'use client';
 
+import {
+  AlertDialog,
+  AlertDialogBackdrop,
+  AlertDialogClose,
+  AlertDialogContent,
+  AlertDialogTitle,
+} from '@ui-sdk/react/alert-dialog';
+import { Dialog as BaseDialog, DialogBackdrop, DialogClose, DialogContent, DialogTitle } from '@ui-sdk/react/dialog';
 import type { FormEvent, ReactNode } from 'react';
-import { useId } from 'react';
+import { useCallback, useState } from 'react';
+import { useIsWide } from '@/lib/useIsWide';
 import { Button, IconButton } from './Button';
 import { CloseIcon } from './icons';
 import { Problem } from './Message';
 
-function openModal(node: HTMLDialogElement) {
-  node.showModal();
-  return () => node.close();
+const task = {
+  Root: BaseDialog,
+  Backdrop: DialogBackdrop,
+  Content: DialogContent,
+  Title: DialogTitle,
+  Close: DialogClose,
+};
+const question = {
+  Root: AlertDialog,
+  Backdrop: AlertDialogBackdrop,
+  Content: AlertDialogContent,
+  Title: AlertDialogTitle,
+  Close: AlertDialogClose,
+};
+
+let opener: HTMLElement | null = null;
+
+function noteOpener() {
+  const focused = document.activeElement;
+  if (!(focused instanceof HTMLElement)) return false;
+  const isNextStep = focused.matches('[role=dialog] *, [role=alertdialog] *');
+  if (!isNextStep) opener = focused;
+  return isNextStep;
 }
 
 type DialogProps = { title: string; mark?: ReactNode; onClose: () => void; children: ReactNode };
+type FrameProps = DialogProps & {
+  parts: typeof task | typeof question;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+};
 
-export function Dialog({ title, mark, onClose, children }: DialogProps) {
-  const titleId = useId();
+export function Dialog(props: DialogProps) {
+  const [open, setOpen] = useState(noteOpener);
+  return <Frame parts={task} open={open} onOpenChange={setOpen} {...props} />;
+}
+
+function Frame({ parts, open, onOpenChange, title, mark, onClose, children }: FrameProps) {
+  const isWide = useIsWide();
+  const openOnMount = useCallback(() => onOpenChange(true), [onOpenChange]);
   return (
-    <dialog
-      ref={openModal}
-      aria-labelledby={titleId}
-      onCancel={(event) => {
-        event.preventDefault();
-        onClose();
-      }}
-      onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
-      className="m-auto max-h-[min(88dvh,44rem)] w-full max-w-lg overflow-y-auto rounded-xl border border-line bg-raised text-ink shadow-2xl max-md:mb-0 max-md:max-w-none max-md:rounded-b-none md:w-[calc(100%-2rem)]"
+    <parts.Root
+      open={open}
+      onOpenChange={(next) => onOpenChange(next)}
+      presentation={isWide ? 'dialog' : 'sheet'}
+      onOpenChangeComplete={(isOpen) => isOpen || onClose()}
     >
-      <div className="relative grid gap-4 p-5 max-md:pb-8">
-        <div className="flex items-center gap-3 pr-9">
-          {mark}
-          <h2 id={titleId} className="min-w-0 text-[17px] leading-6 font-semibold tracking-tight wrap-anywhere">
-            {title}
-          </h2>
+      <span ref={openOnMount} hidden />
+      <parts.Backdrop className="fixed inset-0 bg-shade transition-opacity data-ending-style:opacity-0 data-starting-style:opacity-0" />
+      <parts.Content
+        finalFocus={() => opener}
+        className="m-auto flex h-fit max-h-[min(88dvh,44rem)] w-full max-w-lg flex-col rounded-xl border border-line bg-raised text-ink shadow-2xl not-data-[presentation=sheet]:fixed not-data-[presentation=sheet]:inset-0 not-data-[presentation=sheet]:transition-[opacity,translate,scale] not-data-[presentation=sheet]:duration-200 not-data-[presentation=sheet]:data-ending-style:translate-y-3 not-data-[presentation=sheet]:data-ending-style:opacity-0 not-data-[presentation=sheet]:data-starting-style:translate-y-3 not-data-[presentation=sheet]:data-starting-style:opacity-0 max-md:mb-0 max-md:max-w-none max-md:rounded-b-none md:w-[calc(100%-2rem)]"
+      >
+        <div className="relative grid min-h-0 gap-4 overflow-y-auto p-5 max-md:pb-8">
+          <div className="flex items-center gap-3 pr-9">
+            {mark}
+            <parts.Title className="min-w-0 text-[17px] leading-6 font-semibold tracking-tight wrap-anywhere">
+              {title}
+            </parts.Title>
+          </div>
+          {children}
+          <parts.Close
+            render={
+              <IconButton label="Close" className="absolute top-[15px] right-3 max-md:top-2.5">
+                <CloseIcon />
+              </IconButton>
+            }
+          />
         </div>
-        {children}
-        <IconButton label="Close" onClick={onClose} className="absolute top-[15px] right-3 max-md:top-2.5">
-          <CloseIcon />
-        </IconButton>
-      </div>
-    </dialog>
+      </parts.Content>
+    </parts.Root>
   );
 }
 
@@ -53,7 +98,7 @@ type ConfirmProps = {
   pending: boolean;
   problem: string | null;
   cancel?: string;
-  onConfirm: () => void;
+  onConfirm: () => void | Promise<boolean>;
   onClose: () => void;
   children?: ReactNode;
 };
@@ -62,7 +107,7 @@ export function ConfirmDialog({
   title,
   mark,
   confirm,
-  danger,
+  danger = false,
   disabled,
   pending,
   problem,
@@ -71,22 +116,24 @@ export function ConfirmDialog({
   onClose,
   children,
 }: ConfirmProps) {
-  const submit = (event: FormEvent) => {
+  const [open, setOpen] = useState(noteOpener);
+  const [parts] = useState(danger ? question : task);
+  const submit = async (event: FormEvent) => {
     event.preventDefault();
-    onConfirm();
+    if (open && (await onConfirm())) setOpen(false);
   };
   return (
-    <Dialog title={title} mark={mark} onClose={onClose}>
-      <form onSubmit={submit} className="grid gap-4">
+    <Frame parts={parts} open={open} onOpenChange={setOpen} title={title} mark={mark} onClose={onClose}>
+      <form onSubmit={(event) => void submit(event)} className="grid gap-4">
         {children}
         <Problem>{problem}</Problem>
         <div className="flex flex-wrap gap-2 pt-1">
           <Button type="submit" look={danger ? 'danger' : 'primary'} disabled={disabled} pending={pending}>
             {confirm}
           </Button>
-          <Button onClick={onClose}>{cancel}</Button>
+          <parts.Close render={<Button>{cancel}</Button>} />
         </div>
       </form>
-    </Dialog>
+    </Frame>
   );
 }

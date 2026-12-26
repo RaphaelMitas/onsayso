@@ -11,7 +11,7 @@ import { useRun } from '@/lib/useRun';
 import { Button } from '../ui/Button';
 import { ToolMark } from '../ui/marks';
 import { Problem } from '../ui/Message';
-import { useNotify } from '../ui/Notice';
+import { notify } from '../ui/Notice';
 import { Row, Tag } from '../ui/Rows';
 import { Status } from '../ui/Status';
 import { OpenInBrowser } from './OpenInBrowser';
@@ -88,7 +88,6 @@ export function LockedToolRow({ tool }: ToolProps) {
 export function WaitingToolRow({ tool }: ToolProps) {
   const withdraw = useMutation(api.requests.withdraw);
   const { run, pending, problem } = useRun();
-  const notify = useNotify();
   const now = useNow();
   const { request } = tool;
   if (!request) return null;
@@ -158,7 +157,6 @@ export function TurnOnButton({ tool }: { tool: Pick<HomeTool, 'id' | 'name' | 's
   const { me } = useViewer();
   const update = useMutation(api.tools.update);
   const { run, pending, problem } = useRun();
-  const notify = useNotify();
   if (tool.status === 'draft' && !me.isAdmin) return null;
   const turnOn = () =>
     run(async () => {
