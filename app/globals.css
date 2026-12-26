@@ -32,6 +32,7 @@
   --color-series-other: light-dark(#a3ada8, #69736e);
 
   --animate-late: late 1ms 6s both;
+  --animate-beat: beat 1s linear both;
 
   --font-sans: var(--font-geist-sans), system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
@@ -43,10 +44,22 @@
   }
 }
 
+@keyframes beat {
+  to {
+    opacity: 0;
+  }
+}
+
 @layer base {
   html {
     color-scheme: light dark;
     -webkit-text-size-adjust: 100%;
+  }
+
+  @media (width < 48rem) {
+    html:has([data-news]) {
+      scroll-padding-top: 8rem;
+    }
   }
 
   body {
@@ -83,7 +96,8 @@
     outline-offset: 2px;
   }
 
-  h1:focus-visible {
+  h1:focus-visible,
+  h2:focus-visible {
     outline: none;
   }
 

@@ -2,7 +2,9 @@
 
 Let everyone's AI agent do real work in your company's tools, with only the access that person has.
 
-People connect Claude, ChatGPT or Cursor once to one company address. Their agents can then use the tools that person can use. If a tool is locked, the agent asks its owner and waits. One yes opens it for the person and their agents, and the agent carries on. Every action through this address is recorded with the person, the agent and the tool. You run the app yourself, one deployment per company.
+People connect Claude, ChatGPT or Cursor once to one company address. Their agents can then use the tools that person can use. If a tool is locked, the agent asks its owner and waits. The owner opens it for the person and their agents, or allows just that one action once, and the agent carries on. Every action through this address is recorded with the person, the agent and the tool. You run the app yourself, one deployment per company.
+
+This is new software. It runs in a demo and in tests, but no company uses it yet, and nobody is on call for it. What it costs, how much work it is, what happens when a service is down, what has not been tested and how to leave is in [Before you sign](docs/before-you-sign.md), also [auf Deutsch](docs/before-you-sign.de.md).
 
 ## Try it
 
@@ -13,7 +15,7 @@ pnpm install
 pnpm demo
 ```
 
-Open http://localhost:3000 and press "Watch it as Mira". Everything in the demo is invented and stays on your machine.
+Open http://localhost:3000 and press "Watch it happen, 1 minute". Everything in the demo is invented and stays on your machine.
 
 `pnpm demo` starts a local Convex backend, the app, an example intranet tool (`examples/dock-console`) and the connector that reaches it.
 
@@ -24,7 +26,7 @@ flowchart TD
     Agent[Claude, ChatGPT, Cursor] -->|one address| Gate{May this person do this?}
     Browser[The person in the browser] --> Gate
     Gate -->|locked| Request[Request to the owner]
-    Request -->|open| Gate
+    Request -->|open, or once| Gate
     Gate -->|look up| Run[Run it]
     Gate -->|change| Check[The person confirms the exact action]
     Check --> Run
@@ -35,14 +37,16 @@ flowchart TD
 
 - **Who can use a tool:** one person, a group or everyone. Groups come from the company directory or are made in the app. A group made in the app can also contain directory groups. Access only adds up, so the app can always say why someone has it.
 - **Two levels:** look up, or look up and change.
+- **A yes lasts or counts once.** An open tool stays open until someone closes it. If an agent already tried something exact, the owner can allow only that, one time.
 - **Agents never get more than their person.** Per action you choose "go ahead", "ask me first" or "never". Owners can require a check every time. Agents can ask for access, but can't approve it or change groups.
 - **Browser and agent together:** a tool that checks access here opens and closes in both places at once. Cloud apps such as Linear decide themselves who can sign in to their website, so approving one opens it for agents only.
-- **Nobody opens a tool for themselves**, with two exceptions: the only admin, which is marked, and whoever adds a cloud app that uses their own account.
-- **Records:** usage numbers have no names. Your own record is yours. An admin needs a reason to open it, and you can see that it happened. The page "What we store" lists everything.
+- **Nobody opens a tool for just themselves**, with two exceptions: the only admin, and whoever adds a cloud app that uses their own account. An admin may open a tool for everyone, or for a group of at least 3 people they are in. That is marked, and the owner and the other admins are told.
+- **Numbers:** they have no names, and stay hidden below 5 people. "This week" shows admins what needs them, "The last three months" is one page to print, and "What AI apps can change here" lists every action that changes something and who has to say yes. A pilot opens up to three tools for one group, and ends on one page with its numbers and your decision.
+- **Records:** your own record is yours. An admin needs a reason to open it, and you can see that it happened. What agents send is recorded too, unless the owner of the tool switches that off. For a cloud app you choose when you add it. The page "What we store" lists everything, in English and in German.
 
 ## Set it up for a company
 
-Convex hosts the database and the agent address. You host the web app anywhere Next.js runs. This setup has not been run against real accounts yet, so expect to adjust it.
+Convex hosts the database and the agent address. You host the web app anywhere Next.js runs. This setup has only partly been run against real accounts, so expect to adjust it.
 
 1. Create the production deployment. The region can't be changed later, so pick it now, for example `npx convex deployment create production --type prod --default --region aws-eu-west-1` for Ireland.
 2. Create a WorkOS environment with AuthKit. Copy `.env.local.example` to `.env.local` and fill it in. On your host, use the same values, but set `NEXT_PUBLIC_WORKOS_REDIRECT_URI` to `https://your-address/callback` and `NEXT_PUBLIC_CONVEX_URL` to the URL of the production deployment. Add the same callback address in WorkOS.
@@ -57,9 +61,9 @@ Convex hosts the database and the agent address. You host the web app anywhere N
 | `COMPOSIO_API_KEY`                   | Cloud apps                                                               |
 | `RESEND_API_KEY`, `EMAIL_FROM`       | Emails to owners and the people who asked                                |
 
-4. In WorkOS, turn on Client ID Metadata Documents, and add the address from the page "Connect an agent" as resource indicator. Agents that register another way are recorded as "Unknown agent".
+4. In WorkOS, turn on Client ID Metadata Documents, and add the address from the page "Connect your AI app" as resource indicator. Agents that register another way are recorded as "Unknown AI app".
 5. Run `npx convex deploy`, then `pnpm build` and `pnpm start` on your host.
-6. Sign in as the admin. The app walks you through the rest. For a small pilot, leave the email domains empty and invite people one by one.
+6. Sign in as the admin. The app walks you through the rest, and asks who has to agree before anyone looks at a named record. For a small pilot, leave the email domains empty, invite people one by one, and choose "Start with one group instead" at the end.
 
 Never set `DEMO_JWKS` or `DEMO_PRIVATE_JWK` on a real deployment. They let anyone sign in as anyone.
 
@@ -69,7 +73,7 @@ Good to know before real use:
 - Without a company directory, pause people who leave by hand. Until then their agent keys keep working.
 - Composio keeps inputs and results of cloud app actions for up to a year by default. Zero Data Retention is a paid add-on, does not remove older logs, and covers Composio's own sign-in apps only on Enterprise.
 - Only actions through this address are recorded. Turn off other connectors in your AI apps if you need the full picture.
-- A named record of employees' work may need the agreement of your works council. The page "What we store" is written so you can print it for them.
+- A named record of employees' work may need the agreement of your works council. You can print "What we store" for them.
 
 ## Office tools
 

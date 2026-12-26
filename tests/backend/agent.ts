@@ -6,10 +6,10 @@ import { newCompany } from './company';
 export const siteUrl = 'https://rackline.convex.site';
 const appUrl = 'https://access.rackline.example';
 
-export async function newCompanyWithAgents() {
+export async function newCompanyWithAgents(options?: Parameters<typeof newCompany>[0]) {
   vi.stubEnv('CONVEX_SITE_URL', siteUrl);
   vi.stubEnv('APP_URL', appUrl);
-  const company = await newCompany();
+  const company = await newCompany(options);
   const { t, as } = company;
 
   const post = (path: string, body: unknown, token?: string) =>
@@ -19,8 +19,16 @@ export async function newCompanyWithAgents() {
       body: JSON.stringify(body),
     });
 
-  const agentWith = async (token: string) => {
-    const client = new Client({ name: 'test', version: '1.0.0' });
+  const agentWith = async (token: string, opensPage?: (url: string) => Promise<'accept' | 'cancel'>) => {
+    const client = new Client(
+      { name: 'test', version: '1.0.0' },
+      opensPage && { capabilities: { elicitation: { url: {} } }, versionNegotiation: { mode: 'auto' } },
+    );
+    if (opensPage) {
+      client.setRequestHandler('elicitation/create', async ({ params }) => ({
+        action: 'url' in params ? await opensPage(params.url) : 'cancel',
+      }));
+    }
     const transport = new StreamableHTTPClientTransport(new URL('/mcp', siteUrl), {
       fetch: (url, init) => t.fetch(new URL(url).pathname, init),
       requestInit: { headers: { Authorization: `Bearer ${token}` } },
@@ -28,8 +36,8 @@ export async function newCompanyWithAgents() {
     await client.connect(transport);
     const call = async (name: string, input: Record<string, unknown> = {}) => {
       const result = await client.callTool({ name, arguments: input });
-      const [content] = result.content;
-      return { text: content?.type === 'text' ? content.text : '', failed: result.isError === true };
+      const texts = result.content.map((part) => (part.type === 'text' ? part.text : ''));
+      return { text: texts.join('\n'), failed: result.isError === true };
     };
     const names = async () => (await client.listTools()).tools.map((tool) => tool.name);
     return { client, call, names };

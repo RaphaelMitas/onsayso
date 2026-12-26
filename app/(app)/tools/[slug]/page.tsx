@@ -4,8 +4,8 @@ import { useQuery } from 'convex/react';
 import Link from 'next/link';
 import { useParams, useSearchParams } from 'next/navigation';
 import type { ComponentType } from 'react';
-import { useState } from 'react';
 import { useViewer } from '@/components/shell/viewer';
+import { deciderName, decidesWords, HAS_QUESTION, waitWords } from '@/components/requests/waitWords';
 import { ActionsTab } from '@/components/tools/ActionsTab';
 import { AgentChoices } from '@/components/tools/AgentChoices';
 import { HistoryTab } from '@/components/tools/HistoryTab';
@@ -14,10 +14,12 @@ import { OwnAccount } from '@/components/tools/OwnAccount';
 import { PeopleTab } from '@/components/tools/PeopleTab';
 import { RequestDialog } from '@/components/tools/RequestDialog';
 import { SettingsTab } from '@/components/tools/SettingsTab';
-import { TurnOnButton, waitingFor } from '@/components/tools/ToolRows';
+import { TurnOnButton } from '@/components/tools/ToolRows';
+import { TryIt } from '@/components/tools/TryIt';
 import { UsageTab } from '@/components/tools/UsageTab';
 import type { ToolDetails } from '@/components/tools/WhyChain';
-import { WhyChain } from '@/components/tools/WhyChain';
+import { WhyChain, YOUR_APP } from '@/components/tools/WhyChain';
+import { Chain } from '@/components/ui/Chain';
 import { Button, ButtonLink } from '@/components/ui/Button';
 import { ToolMark } from '@/components/ui/marks';
 import { Hint } from '@/components/ui/Message';
@@ -27,6 +29,7 @@ import { Status } from '@/components/ui/Status';
 import { api } from '@/convex/_generated/api';
 import type { Level } from '@/convex/lib/access';
 import { youGetWords } from '@/lib/doors';
+import { useInAddress } from '@/lib/useInAddress';
 import { asSentence, doingWords, firstName } from '@/lib/words';
 
 type Tab = { key: string; label: string; view: ComponentType<{ tool: ToolDetails }> };
@@ -51,7 +54,7 @@ export default function ToolPage() {
   const wanted = useSearchParams().get('tab');
   const tool = useQuery(api.tools.get, { slug });
 
-  if (tool === undefined) return <PageLoading title="Tool" />;
+  if (tool === undefined) return <PageLoading />;
   if (tool === null) {
     return <Missing title="This tool isn’t here">It may be paused, renamed or not turned on yet.</Missing>;
   }
@@ -64,8 +67,8 @@ export default function ToolPage() {
       title={tool.name}
       intro={
         <>
-          {asSentence(tool.description)} {tool.owner.id === me.id ? 'You decide' : `${tool.owner.name} decides`} who
-          gets it.
+          {asSentence(tool.description)}{' '}
+          {tool.owner.id === me.id ? 'You decide who gets it.' : decidesWords(tool.deciders, ' who gets it')}
         </>
       }
       actions={tool.level && <OpenInBrowser tool={tool} label="Open in browser" look="primary" />}
@@ -114,11 +117,12 @@ function ForYou({ tool }: { tool: ToolDetails }) {
       <Section title="Why you have it">
         <WhyChain tool={tool} personName={me.name} />
       </Section>
-      <Section title="What your agents may do" note="This applies to every agent you connect. Only you can change it.">
+      <TryIt tool={tool} />
+      <Section title="What your AI apps may do" note="These are your rules. Only you can change them.">
         {tool.actions.length > 0 ? (
           <AgentChoices tool={tool} />
         ) : (
-          <Empty>Agents can’t do anything here yet. You can open the tool in the browser.</Empty>
+          <Empty>AI apps can’t do anything here yet. You can open the tool in the browser.</Empty>
         )}
         {canAskForMore && (
           <div className="mt-3">
@@ -131,59 +135,91 @@ function ForYou({ tool }: { tool: ToolDetails }) {
 }
 
 function Locked({ tool }: { tool: ToolDetails }) {
-  const { me } = useViewer();
+  const { me, company } = useViewer();
   const titles = (level: Level) =>
     tool.actions.filter((action) => action.enabled && action.level === level).map((action) => action.title);
   const all = [...titles('look'), ...titles('change')];
   if (tool.status !== 'active') return null;
+  const isWaiting = tool.request?.status === 'waiting';
+  const hasQuestion = tool.request?.hasQuestion;
+  const isDeclined = tool.request?.status === 'declined';
   return (
     <Section title="Not open to you">
       <div className="grid gap-3 border-y border-line py-4">
-        {tool.request?.status === 'declined' && (
+        <div className="mb-2 max-w-xl">
+          <Chain
+            person={me.name}
+            viewer={me.name}
+            agent={tool.request ? tool.request.agent : YOUR_APP}
+            tool={tool}
+            owner={isDeclined ? (tool.request?.decidedBy ?? 'An admin') : (tool.deciders.decider?.name ?? 'An admin')}
+            state={hasQuestion ? 'asked' : isWaiting ? 'waiting' : isDeclined ? 'stopped' : 'locked'}
+          />
+        </div>
+        {isDeclined && tool.request && (
           <p>
             <Status tone="no">{firstName(tool.request.decidedBy ?? 'The owner')} declined</Status>
-            <span aria-hidden="true"> · </span>“{tool.request.note}”
+            {tool.request.note && (
+              <>
+                <span aria-hidden="true"> · </span>
+                <span className="wrap-anywhere">“{tool.request.note}”</span>
+              </>
+            )}
+          </p>
+        )}
+        {hasQuestion && (
+          <p>
+            <Status tone="wait">{HAS_QUESTION}</Status>
           </p>
         )}
         {all.length > 0 && <p className="max-w-prose">People use it to {doingWords(all, 'change')}.</p>}
         <p className="max-w-prose text-soft">
-          {tool.owner.id === me.id
-            ? `You run this tool, but you can’t open it for yourself. ${me.isAdmin ? 'Another' : 'An'} admin has to open it for you.`
-            : `Say what you need it for and ${firstName(tool.owner.name ?? 'the owner')} decides.`}{' '}
+          {tool.request && hasQuestion
+            ? `${deciderName(tool.deciders)} decides after reading your answer.`
+            : tool.request && isWaiting
+              ? `You asked for it. ${waitWords(
+                  { ...tool.deciders, escalated: tool.request.escalated },
+                  company.sendsMail,
+                )
+                  .filter(Boolean)
+                  .join(' ')}`
+              : tool.owner.id === me.id
+                ? `You run this tool, but you can’t open it for yourself. ${me.isAdmin ? 'Another' : 'An'} admin has to open it for you.`
+                : `Say what you need it for. ${decidesWords(tool.deciders)}`}{' '}
           {youGetWords(tool)}
         </p>
-        <AskButton tool={tool} label={tool.request?.status === 'declined' ? 'Ask again' : 'Request access'} />
+        <AskButton tool={tool} label={isDeclined ? 'Ask again' : 'Request access'} />
       </div>
     </Section>
   );
 }
 
 function AskButton({ tool, label }: { tool: ToolDetails; label: string }) {
-  const { me } = useViewer();
-  const isOwner = tool.owner.id === me.id;
-  const [asking, setAsking] = useState(false);
+  const [asking, setAsking] = useInAddress('ask', 'yes');
   if (tool.request?.status === 'waiting') {
+    const { hasQuestion } = tool.request;
     return (
       <div className="flex flex-wrap items-center gap-3">
-        <Status tone="wait">
-          {waitingFor({ owner: tool.owner.name, isOwner, escalated: tool.request.escalated })}
-        </Status>
-        <ButtonLink href={`/requests/${tool.request.id}`}>See your request</ButtonLink>
+        {asking && <span hidden ref={() => setAsking(false)} />}
+        {tool.level && (
+          <Status tone="wait">{hasQuestion ? HAS_QUESTION : `Waiting for ${deciderName(tool.deciders)}`}</Status>
+        )}
+        <ButtonLink href={`/requests/${tool.request.id}`} look={hasQuestion ? 'primary' : 'secondary'}>
+          {hasQuestion ? 'Answer it' : 'See your request'}
+        </ButtonLink>
       </div>
     );
   }
   return (
     <>
-      <Button className="justify-self-start" onClick={() => setAsking(true)}>
+      <Button
+        look={tool.level ? 'secondary' : 'primary'}
+        className="justify-self-start"
+        onClick={() => setAsking(true)}
+      >
         {label}
       </Button>
-      {asking && (
-        <RequestDialog
-          tool={tool}
-          decider={isOwner ? 'An admin' : firstName(tool.owner.name ?? 'The owner')}
-          onClose={() => setAsking(false)}
-        />
-      )}
+      {asking && <RequestDialog tool={tool} onClose={() => setAsking(false)} />}
     </>
   );
 }

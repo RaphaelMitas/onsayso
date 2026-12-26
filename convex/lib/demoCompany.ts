@@ -14,13 +14,18 @@ type DemoAction = {
   level: Level;
   check: Infer<typeof actionCheck>;
   confirmLabel?: string;
-  input: { properties: Record<string, { type: 'string' | 'number'; description: string }>; required: string[] };
+  input: {
+    properties: Record<string, { type: 'string' | 'number'; description: string; format?: 'email'; pattern?: string }>;
+    required: string[];
+  };
 };
 
 type DemoTool = {
   slug: string;
   name: string;
   description: string;
+  words: string;
+  examples: string[];
   owner: string;
   kind: 'sample' | 'intranet';
   browser: 'linked' | 'none';
@@ -52,7 +57,7 @@ export const demoGroups: { key: string; name: string; team?: string; manager?: s
   { key: 'finance', name: 'Finance', team: 'Finance', members: [] },
   { key: 'hardware', name: 'Hardware', team: 'Hardware', members: [] },
   { key: 'operations', name: 'Operations', team: 'Operations', members: [] },
-  { key: 'crew', name: 'Refund crew', manager: 'mira', members: ['mira', 'lena', 'ines', 'omar'] },
+  { key: 'crew', name: 'Dock help', manager: 'mira', members: ['mira', 'lena', 'ines', 'omar'] },
 ];
 
 export const demoTools: DemoTool[] = [
@@ -60,6 +65,8 @@ export const demoTools: DemoTool[] = [
     slug: 'tickets',
     name: 'Tickets',
     description: 'Report problems and see what is being worked on.',
+    words: 'problem, broken, bug, report, issue, task, help',
+    examples: ['Create a ticket: dock 14 is offline.', 'Is anyone working on the wrong station name in the app?'],
     owner: 'priya',
     kind: 'sample',
     browser: 'linked',
@@ -89,6 +96,11 @@ export const demoTools: DemoTool[] = [
     slug: 'rider',
     name: 'Rider accounts',
     description: 'Riders, their rides and contact details.',
+    words: 'customer, client, trip, bike, address, contact, email, phone',
+    examples: [
+      'Who had ride 88213, and how long did it take?',
+      'Change the email of Jule Peters to jule@peters.example.',
+    ],
     owner: 'lena',
     kind: 'sample',
     browser: 'linked',
@@ -113,9 +125,9 @@ export const demoTools: DemoTool[] = [
         description: 'Change the email address of a rider.',
         level: 'change',
         check: 'ask',
-        confirmLabel: 'Change the email of {rider}',
+        confirmLabel: 'Change the email of {rider} to {email}',
         input: {
-          properties: { rider: text('Full name'), email: text('New email address') },
+          properties: { rider: text('Full name'), email: { ...text('New email address'), format: 'email' as const } },
           required: ['rider', 'email'],
         },
       },
@@ -125,6 +137,8 @@ export const demoTools: DemoTool[] = [
     slug: 'billing',
     name: 'Billing admin',
     description: 'Payments, invoices and refunds.',
+    words: 'money back, refund, paid, pay, charged twice, credit card, price, bill',
+    examples: ['How much was paid for ride 88213?', 'Refund ride 88213 to Jule Peters.'],
     owner: 'selin',
     kind: 'sample',
     browser: 'linked',
@@ -151,7 +165,7 @@ export const demoTools: DemoTool[] = [
           properties: {
             ride: text('Ride number'),
             rider: text('Name of the rider'),
-            amount: text('Amount in euros, for example 14.20'),
+            amount: { ...text('Amount in euros, for example 14.20'), pattern: '^\\d+([.,]\\d{1,2})?$' },
           },
           required: ['ride', 'rider', 'amount'],
         },
@@ -162,6 +176,8 @@ export const demoTools: DemoTool[] = [
     slug: DEMO_DOCK,
     name: 'Dock console',
     description: 'See and restart the docks. Runs inside the office network.',
+    words: 'station, lock, stuck, offline, reboot, bike stand',
+    examples: ['Is dock 14 online?', 'Restart dock 14.'],
     owner: 'tomasz',
     kind: 'intranet',
     browser: 'linked',
@@ -195,6 +211,8 @@ export const demoTools: DemoTool[] = [
     slug: 'stock',
     name: 'Warehouse stock',
     description: 'Spare parts and where they are.',
+    words: 'inventory, storage, shelf, repair, material',
+    examples: ['How many brake cables are left?', 'Book out 2 dock lock motors.'],
     owner: 'tomasz',
     kind: 'sample',
     browser: 'linked',
@@ -239,3 +257,82 @@ export const demoRecords = [
   { slug: 'stock', title: 'Brake cable', detail: '42 left, shelf B3' },
   { slug: 'stock', title: 'Dock lock motor', detail: '3 left, shelf A1' },
 ];
+
+export const demoAttempt = {
+  label: 'Refund €4.80 to Amir Sadeghi',
+  input: '{"amount":"4.80","ride":"88190","rider":"Amir Sadeghi"}',
+};
+
+export const demoChanges = [
+  { actor: 'jonas', tool: 'rider', detail: 'Owner: Jonas Weil, now Lena Okafor' },
+  { actor: 'selin', tool: 'billing', detail: 'Issue refunds: ask the person first, now always ask' },
+] as const;
+
+export const demoWishes = [
+  {
+    person: 'paul',
+    supporters: ['noor'],
+    text: 'A shared calendar for the repair vans, so we stop booking them twice.',
+  },
+];
+
+export const demoTimeBefore = 'about 3 days, with a ticket to IT';
+
+export const demoEarlierUsage: Record<string, DemoTool['usage'][]> = {
+  tickets: [
+    { uses: 1620, people: 11, agents: { Claude: 880, Browser: 590, Cursor: 150 } },
+    { uses: 1010, people: 8, agents: { Browser: 640, Claude: 310, Cursor: 60 } },
+  ],
+  rider: [
+    { uses: 1180, people: 6, agents: { Browser: 820, Claude: 360 } },
+    { uses: 1095, people: 5, agents: { Browser: 905, Claude: 190 } },
+  ],
+  billing: [
+    { uses: 402, people: 5, agents: { Claude: 214, Browser: 188 } },
+    { uses: 371, people: 4, agents: { Browser: 283, Claude: 88 } },
+  ],
+  dock: [
+    { uses: 71, people: 3, agents: { Cursor: 40, Browser: 31 } },
+    { uses: 58, people: 3, agents: { Browser: 40, Cursor: 18 } },
+  ],
+  stock: [
+    { uses: 38, people: 2, agents: { Browser: 38 } },
+    { uses: 44, people: 2, agents: { Browser: 44 } },
+  ],
+};
+
+export const demoCounts = [
+  {
+    people: { use: 12, agent: 7, change: 6, yes: 5 },
+    change: { confirmed: 48, direct: 167, stopped: 5, expired: 4, refused: 11 },
+    yes: { 15: 3, 60: 3, 240: 1, 1440: 1 },
+  },
+  {
+    people: { use: 11, agent: 6, change: 5, yes: 5 },
+    change: { confirmed: 31, direct: 118, stopped: 4, expired: 3, refused: 9 },
+    yes: { 15: 2, 60: 4, 240: 2, 1440: 2 },
+  },
+  {
+    people: { use: 9, agent: 5, change: 5, yes: 5 },
+    change: { confirmed: 9, direct: 41, stopped: 2, expired: 3, refused: 6 },
+    yes: { 15: 1, 60: 2, 240: 3, 1440: 3, 2880: 1 },
+  },
+];
+
+export const demoStatements = {
+  monthlyCost: 'about €90, and two hours of work for IT',
+  workStopped: 'copying ride numbers from one window to the other',
+};
+
+export const demoPilot = {
+  groupName: 'First users',
+  people: 11,
+  tool: 'tickets',
+  startedDaysAgo: 75,
+  endedDaysAgo: 45,
+  decision: 'goOn' as const,
+  words: 'Tickets are written while the problem is still in front of us, so everyone gets it now.',
+  joined: { count: 6, total: 11, isAtLeast: false },
+  answered: { minutes: 240, count: 9 },
+  changes: { confirmed: 12, direct: 46, stopped: 2, expired: 1, refused: 4 },
+};

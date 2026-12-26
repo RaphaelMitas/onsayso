@@ -9,13 +9,17 @@ export const subject = v.union(
   v.object({ type: v.literal('person'), id: v.id('people') }),
 );
 
-export const actionCheck = v.union(v.literal('run'), v.literal('ask'), v.literal('always'));
+export const actionCheck = v.union(v.literal('run'), v.literal('ask'), v.literal('always'), v.literal('people'));
 
 export const agentChoice = v.union(v.literal('run'), v.literal('ask'), v.literal('never'));
+
+export const agent = v.object({ name: v.string(), verified: v.boolean(), keyId: v.optional(v.id('agentKeys')) });
 
 export const door = v.union(v.literal('agent'), v.literal('browser'));
 
 export const usageVisibility = v.union(v.literal('admins'), v.literal('owners'), v.literal('everyone'));
+
+export const pilotDecision = v.union(v.literal('goOn'), v.literal('change'), v.literal('stop'));
 
 export const callStatus = v.union(
   v.literal('waiting'),
@@ -28,6 +32,8 @@ export const callStatus = v.union(
   v.literal('unknown'),
 );
 
+export const deed = v.union(v.literal('use'), v.literal('agent'), v.literal('change'), v.literal('yes'));
+
 export const eventKind = v.union(
   v.literal('access.opened'),
   v.literal('access.closed'),
@@ -35,6 +41,7 @@ export const eventKind = v.union(
   v.literal('request.approved'),
   v.literal('request.declined'),
   v.literal('request.withdrawn'),
+  v.literal('request.changed'),
   v.literal('group.created'),
   v.literal('group.changed'),
   v.literal('group.removed'),
@@ -45,6 +52,20 @@ export const eventKind = v.union(
   v.literal('person.changed'),
   v.literal('record.opened'),
   v.literal('settings.changed'),
+  v.literal('agents.paused'),
+  v.literal('agents.resumed'),
+  v.literal('agent.looped'),
+  v.literal('agent.disconnected'),
+  v.literal('key.created'),
+  v.literal('key.revoked'),
+  v.literal('connector.changed'),
+  v.literal('standin.changed'),
+  v.literal('pass.given'),
+  v.literal('pass.used'),
+  v.literal('record.asked'),
+  v.literal('record.answered'),
+  v.literal('wish.made'),
+  v.literal('wish.answered'),
 );
 
 export default defineSchema({
@@ -56,7 +77,58 @@ export default defineSchema({
     setupDone: v.boolean(),
     directorySyncedAt: v.optional(v.number()),
     directoryError: v.optional(v.string()),
+    directoryAlertedAt: v.optional(v.number()),
+    directoryFailingSince: v.optional(v.number()),
+    agentsPaused: v.optional(v.object({ by: v.id('people'), at: v.number(), reason: v.string() })),
+    recordGuardianId: v.optional(v.id('people')),
+    guardianEnd: v.optional(v.object({ by: v.id('people'), at: v.number() })),
+    retentionCut: v.optional(v.object({ days: v.number(), at: v.number() })),
+    requestTimeBefore: v.optional(v.string()),
+    monthlyCost: v.optional(v.string()),
+    workStopped: v.optional(v.string()),
+    pilot: v.optional(
+      v.object({
+        groupId: v.id('groups'),
+        toolIds: v.array(v.id('tools')),
+        startedAt: v.number(),
+        opened: v.optional(
+          v.array(
+            v.object({
+              grantId: v.id('grants'),
+              toolId: v.id('tools'),
+              before: v.union(level, v.null()),
+              set: v.optional(v.object({ level, by: v.id('people') })),
+            }),
+          ),
+        ),
+      }),
+    ),
   }),
+
+  pilots: defineTable({
+    groupId: v.id('groups'),
+    groupName: v.string(),
+    people: v.number(),
+    tools: v.array(v.object({ slug: v.string(), name: v.string() })),
+    startedAt: v.number(),
+    endedAt: v.number(),
+    endedBy: v.id('people'),
+    decision: pilotDecision,
+    words: v.string(),
+    closed: v.array(v.string()),
+    joined: v.union(v.object({ count: v.number(), total: v.number(), isAtLeast: v.boolean() }), v.null()),
+    answered: v.union(v.object({ minutes: v.union(v.number(), v.null()), count: v.number() }), v.null()),
+    changes: v.union(
+      v.object({
+        confirmed: v.number(),
+        direct: v.number(),
+        stopped: v.number(),
+        expired: v.number(),
+        refused: v.number(),
+      }),
+      v.null(),
+    ),
+  }).index('by_end', ['endedAt']),
 
   people: defineTable({
     subject: v.optional(v.string()),
@@ -68,13 +140,20 @@ export default defineSchema({
     directoryId: v.optional(v.string()),
     directoryUserId: v.optional(v.string()),
     suspendedByDirectory: v.optional(v.boolean()),
+    standIn: v.optional(v.object({ personId: v.id('people'), until: v.number(), since: v.optional(v.number()) })),
+    awaySince: v.optional(v.number()),
+    agentsStoppedAt: v.optional(v.number()),
   })
     .index('by_subject', ['subject'])
     .index('by_email', ['email'])
     .index('by_directory_user', ['directoryUserId'])
-    .index('by_status', ['status'])
+    .index('by_status', ['status', 'name'])
+    .index('by_name', ['name'])
     .index('by_admin', ['isAdmin', 'status'])
-    .searchIndex('search_name', { searchField: 'name', filterFields: ['status'] }),
+    .index('by_stand_in', ['standIn.personId'])
+    .searchIndex('search_name', { searchField: 'name', filterFields: ['status'] })
+    .searchIndex('search_email', { searchField: 'email', filterFields: ['status'] })
+    .searchIndex('search_team', { searchField: 'team', filterFields: ['status'] }),
 
   groups: defineTable({
     name: v.string(),
@@ -115,6 +194,9 @@ export default defineSchema({
     toolkit: v.optional(v.string()),
     account: v.optional(v.union(v.literal('personal'), v.literal('shared'))),
     connectorId: v.optional(v.id('connectors')),
+    words: v.optional(v.string()),
+    examples: v.optional(v.array(v.string())),
+    pausedByAdmin: v.optional(v.boolean()),
   })
     .index('by_slug', ['slug'])
     .index('by_owner', ['ownerId'])
@@ -133,7 +215,9 @@ export default defineSchema({
     inputSchema: v.string(),
     remoteName: v.string(),
     confirmLabel: v.optional(v.string()),
-  }).index('by_tool', ['toolId', 'name']),
+  })
+    .index('by_tool', ['toolId', 'name'])
+    .searchIndex('search_title', { searchField: 'title', filterFields: ['enabled'] }),
 
   grants: defineTable({
     toolId: v.id('tools'),
@@ -141,6 +225,7 @@ export default defineSchema({
     level,
     openedBy: v.id('people'),
     selfApproved: v.optional(v.boolean()),
+    requestId: v.optional(v.id('requests')),
   })
     .index('by_tool', ['toolId', 'subject'])
     .index('by_subject', ['subject', 'toolId']),
@@ -151,18 +236,54 @@ export default defineSchema({
     level,
     reason: v.string(),
     agent: v.optional(v.string()),
+    typedByPerson: v.optional(v.boolean()),
     status: v.union(v.literal('waiting'), v.literal('approved'), v.literal('declined'), v.literal('withdrawn')),
     decidedBy: v.optional(v.id('people')),
+    decidedFor: v.optional(v.id('people')),
     decidedAt: v.optional(v.number()),
     note: v.optional(v.string()),
     openedLevel: v.optional(level),
     openedFor: v.optional(subject),
+    openedOnce: v.optional(v.boolean()),
+    heldBefore: v.optional(v.union(level, v.null())),
+    grantBefore: v.optional(
+      v.object({
+        openedBy: v.id('people'),
+        selfApproved: v.optional(v.boolean()),
+        requestId: v.optional(v.id('requests')),
+      }),
+    ),
+    forAsker: v.optional(v.boolean()),
+    takenBack: v.optional(v.object({ by: v.id('people'), at: v.number() })),
+    seenAt: v.optional(v.number()),
+    attempt: v.optional(
+      v.object({ actionId: v.id('actions'), input: v.string(), label: v.string(), agent: v.optional(agent) }),
+    ),
+    earlier: v.optional(
+      v.array(
+        v.object({
+          level,
+          reason: v.string(),
+          agent: v.optional(v.string()),
+          at: v.number(),
+          wanted: v.optional(v.string()),
+        }),
+      ),
+    ),
+    question: v.optional(
+      v.object({ text: v.string(), by: v.id('people'), at: v.number(), answer: v.optional(v.string()) }),
+    ),
+    agentToldAt: v.optional(v.number()),
+    awaitedAt: v.optional(v.number()),
     escalated: v.boolean(),
     reminders: v.optional(v.number()),
     remindedAt: v.optional(v.number()),
   })
     .index('by_person', ['personId', 'toolId'])
     .index('by_decision', ['personId', 'status', 'decidedAt'])
+    .index('by_tool_decision', ['toolId', 'decidedAt'])
+    .index('by_time_decided', ['decidedAt'])
+    .index('by_decided_for', ['decidedFor', 'decidedAt'])
     .index('by_tool', ['toolId', 'status'])
     .index('by_status', ['status', 'escalated'])
     .index('by_reminder', ['status', 'remindedAt']),
@@ -182,6 +303,7 @@ export default defineSchema({
     toolId: v.id('tools'),
     key: v.string(),
     choice: agentChoice,
+    agent: v.optional(v.string()),
   })
     .index('by_person', ['personId', 'toolId', 'key'])
     .index('by_action', ['toolId', 'key', 'choice']),
@@ -201,7 +323,12 @@ export default defineSchema({
     confirmedAt: v.optional(v.number()),
     status: callStatus,
     problem: v.optional(v.string()),
-  }).index('by_person', ['personId']),
+    keyId: v.optional(v.id('agentKeys')),
+    why: v.optional(v.string()),
+  })
+    .index('by_person', ['personId'])
+    .index('by_app', ['agent', 'personId', 'agentVerified', 'keyId'])
+    .index('by_tool', ['toolId']),
 
   checks: defineTable({
     callId: v.id('calls'),
@@ -219,6 +346,7 @@ export default defineSchema({
       v.literal('unknown'),
     ),
     expiresAt: v.number(),
+    awaitedAt: v.optional(v.number()),
   })
     .index('by_person', ['personId', 'status'])
     .index('by_call', ['callId']),
@@ -260,6 +388,7 @@ export default defineSchema({
     result: v.optional(v.string()),
   })
     .index('by_connector', ['connectorId', 'status'])
+    .index('by_person', ['personId', 'status'])
     .index('by_call', ['callId']),
 
   accounts: defineTable({
@@ -290,21 +419,113 @@ export default defineSchema({
     personId: v.id('people'),
   }).index('by_month', ['month', 'toolId', 'personId']),
 
+  monthSeen: defineTable({
+    month: v.string(),
+    personId: v.id('people'),
+    did: v.array(deed),
+  }).index('by_month', ['month', 'personId']),
+
   recordViews: defineTable({
     viewerId: v.id('people'),
     personId: v.id('people'),
     reason: v.string(),
     open: v.boolean(),
-  }).index('by_person', ['personId']),
+    searchId: v.optional(v.id('toolSearches')),
+    agreedBy: v.optional(v.id('people')),
+    status: v.optional(v.union(v.literal('waiting'), v.literal('declined'))),
+    openedAt: v.optional(v.number()),
+  })
+    .index('by_person', ['personId'])
+    .index('by_status', ['status'])
+    .index('by_search', ['searchId', 'personId']),
+
+  toolSearches: defineTable({
+    viewerId: v.id('people'),
+    toolId: v.id('tools'),
+    from: v.number(),
+    to: v.number(),
+    words: v.string(),
+    reason: v.string(),
+    status: v.union(v.literal('waiting'), v.literal('open'), v.literal('declined'), v.literal('closed')),
+    agreedBy: v.optional(v.id('people')),
+    openedAt: v.optional(v.number()),
+    callIds: v.optional(v.array(v.id('calls'))),
+    isCut: v.optional(v.boolean()),
+  })
+    .index('by_viewer', ['viewerId'])
+    .index('by_status', ['status']),
+
+  passes: defineTable({
+    personId: v.id('people'),
+    toolId: v.id('tools'),
+    actionId: v.id('actions'),
+    input: v.string(),
+    label: v.string(),
+    requestId: v.id('requests'),
+    openedBy: v.id('people'),
+    agent: v.optional(agent),
+    usedAt: v.optional(v.number()),
+    callId: v.optional(v.id('calls')),
+  })
+    .index('by_person', ['personId', 'actionId'])
+    .index('by_request', ['requestId'])
+    .index('by_use', ['usedAt']),
+
+  agentsSeen: defineTable({
+    personId: v.id('people'),
+    agent: v.string(),
+    verified: v.boolean(),
+    keyId: v.optional(v.id('agentKeys')),
+    sid: v.optional(v.string()),
+    stoppedAt: v.optional(v.number()),
+    since: v.optional(v.number()),
+    lastUsedAt: v.number(),
+  })
+    .index('by_person', ['personId', 'agent'])
+    .index('by_last_use', ['lastUsedAt'])
+    .index('by_stop', ['stoppedAt', 'lastUsedAt']),
+
+  agentPauses: defineTable({
+    personId: v.id('people'),
+    app: v.string(),
+    agent: v.string(),
+    until: v.number(),
+  }).index('by_person', ['personId', 'app']),
+
+  wishes: defineTable({
+    text: v.string(),
+    personId: v.id('people'),
+    supporters: v.array(v.id('people')),
+    status: v.union(v.literal('waiting'), v.literal('added'), v.literal('declined')),
+    note: v.optional(v.string()),
+    toolId: v.optional(v.id('tools')),
+    answeredBy: v.optional(v.id('people')),
+    answeredAt: v.optional(v.number()),
+    seenBy: v.optional(v.array(v.id('people'))),
+  })
+    .index('by_status', ['status'])
+    .index('by_answer', ['answeredAt']),
+
+  counts: defineTable({
+    month: v.string(),
+    key: v.string(),
+    count: v.number(),
+  }).index('by_month', ['month', 'key']),
 
   events: defineTable({
     kind: eventKind,
     actorId: v.optional(v.id('people')),
     personId: v.optional(v.id('people')),
+    formerId: v.optional(v.id('people')),
     toolId: v.optional(v.id('tools')),
     groupId: v.optional(v.id('groups')),
     detail: v.string(),
-  }).index('by_tool', ['toolId']),
+  })
+    .index('by_tool', ['toolId'])
+    .index('by_person', ['personId'])
+    .index('by_former', ['formerId'])
+    .index('by_actor', ['actorId'])
+    .index('by_kind', ['kind']),
 
   sampleRecords: defineTable({
     slug: v.string(),

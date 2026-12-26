@@ -2,7 +2,7 @@ import type { FunctionArgs } from 'convex/server';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { api, internal } from '@/convex/_generated/api';
 import type { Id } from '@/convex/_generated/dataModel';
-import { summaryOf } from '@/convex/lib/actionAdvice';
+import { askWords, summaryOf } from '@/convex/lib/actionAdvice';
 import { plainTitle } from '@/convex/lib/composioApi';
 import { newCompany } from './company';
 import type { OutsideCall } from './outside';
@@ -95,6 +95,7 @@ const choice = {
   name: 'Linear',
   description: 'Issues',
   account: 'personal' as const,
+  logInputs: false,
   actions: [
     { remoteName: 'LINEAR_SEARCH_ISSUES', level: 'look' as const, check: 'run' as const },
     { remoteName: 'LINEAR_CREATE_LINEAR_ISSUE', level: 'change' as const, check: 'ask' as const },
@@ -173,6 +174,14 @@ describe('choosing a cloud app', () => {
     expect(calls[0].headers.get('x-api-key')).toBe('ak_secret');
   });
 
+  test('an app is described in its first sentence', async () => {
+    const { as } = await newCompany();
+    const description = 'Linear plans projects. It has shortcuts, roadmaps and a GitHub integration.';
+    stubComposio({ 'GET /toolkits': () => page([listedToolkit('linear', { meta: { description, logo: '' } })]) });
+    const [app] = await as('mira').action(api.cloud.searchApps, { text: '' });
+    expect(app.description).toBe('Linear plans projects.');
+  });
+
   test('actions come from every page, and anything unclear counts as a change', async () => {
     const { as } = await newCompany();
     stubComposio();
@@ -206,6 +215,13 @@ describe('choosing a cloud app', () => {
       'Add labels, e.g. Urgent.',
     );
     expect(summaryOf('Finds issues')).toBe('Finds issues');
+    expect(summaryOf('Updates the `name` of a\n    group; use get_group first.')).toBe('Updates the name of a group');
+  });
+
+  test('an example request names no field', () => {
+    expect(askWords('Retrieve pipeline stage by id')).toBe('Retrieve pipeline stage');
+    expect(askWords('Partial update quote by quote id')).toBe('Partial update quote');
+    expect(askWords('Search issues')).toBe('Search issues');
   });
 
   test('titles read like plain words', () => {
@@ -271,6 +287,20 @@ describe('adding a cloud app', () => {
     expect((await as('jonas').action(api.cloud.addTool, choice)).ownerHasAccess).toBe(true);
   });
 
+  test('with actions that change something, whoever adds it has to choose if what is sent is recorded', async () => {
+    const company = await newCompany();
+    stubComposio();
+    const { logInputs, ...open } = choice;
+    const add = async (change: Partial<FunctionArgs<typeof api.cloud.addTool>>) => {
+      const { slug } = await company.as('jonas').action(api.cloud.addTool, { ...open, ...change });
+      return (await savedTool(company, await company.toolId(slug))).tool?.logInputs;
+    };
+    await expect(add({})).rejects.toThrow('Choose if the app records what AI apps send');
+    expect(await add({ logInputs })).toBe(false);
+    expect(await add({ logInputs: true })).toBe(true);
+    expect(await add({ actions: choice.actions.slice(0, 1) })).toBe(false);
+  });
+
   test('agent names stay short and unique', async () => {
     const company = await newCompany();
     const long = `LINEAR_${'GET_A_VERY_LONG_NAME_'.repeat(5)}`;
@@ -313,6 +343,19 @@ describe('adding a cloud app', () => {
 
 describe('adding actions later', () => {
   const more = { remoteName: 'LINEAR_DELETE_LINEAR_ISSUE', level: 'change' as const, check: 'always' as const };
+
+  test('the first action that changes something asks if the tool records what is sent', async () => {
+    stubComposio();
+    const company = await newCompany();
+    const { logInputs, ...open } = choice;
+    const { slug } = await company.as('jonas').action(api.cloud.addTool, { ...open, actions: [choice.actions[0]] });
+    const toolId = await company.toolId(slug);
+    const add = async (record?: boolean) =>
+      await company.as('jonas').action(api.cloud.addActions, { toolId, actions: [more], logInputs: record });
+    await expect(add()).rejects.toThrow('records what AI apps send');
+    await add(!logInputs);
+    expect((await savedTool(company, toolId)).tool?.logInputs).toBe(true);
+  });
 
   test('the owner adds what is missing, once, and the history says so', async () => {
     stubComposio();
@@ -436,6 +479,12 @@ describe('connecting an account', () => {
     expect(await run('mira')).toMatchObject({ ok: true });
     expect(outside.to('POST /tools/execute/LINEAR_SEARCH_ISSUES')[0].body).toMatchObject({ user_id: `tool_${toolId}` });
     await expect(as('mira').action(api.cloud.disconnectAccount, { toolId })).rejects.toThrow('Only the owner');
+    await as('jonas').action(api.cloud.disconnectAccount, { toolId });
+    const history = await as('jonas').query(api.tools.history, { toolId });
+    expect(history.slice(0, 2)).toMatchObject([
+      { actor: 'Jonas Weil', detail: 'Shared account: connected, now not connected' },
+      { actor: 'Jonas Weil', detail: 'Shared account: not connected, now connected' },
+    ]);
   });
 
   test('disconnecting also ends it at Composio, and keeps it when that fails', async () => {

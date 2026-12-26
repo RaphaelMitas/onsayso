@@ -1,7 +1,8 @@
 'use client';
 
-import { usePaginatedQuery, useQuery } from 'convex/react';
+import { useMutation, usePaginatedQuery, useQuery } from 'convex/react';
 import { useParams } from 'next/navigation';
+import { AskFirst } from '@/components/activity/AskFirst';
 import { Timeline } from '@/components/activity/Timeline';
 import { useViewer } from '@/components/shell/viewer';
 import { ButtonLink } from '@/components/ui/Button';
@@ -17,11 +18,13 @@ export default function RecordPage() {
   const { viewId } = useParams<{ viewId: string }>();
   const { me } = useViewer();
   const view = useQuery(api.activity.view, me.isAdmin ? { viewId } : 'skip');
-  const { results, status, loadMore } = usePaginatedQuery(api.activity.record, view ? { viewId } : 'skip', {
+  const isOpen = view?.state.is === 'open';
+  const openAgreed = useMutation(api.activity.openAgreed);
+  const { results, status, loadMore } = usePaginatedQuery(api.activity.record, isOpen ? { viewId } : 'skip', {
     initialNumItems: PAGE,
   });
 
-  if (view === undefined && me.isAdmin) return <PageLoading title="Record" />;
+  if (view === undefined && me.isAdmin) return <PageLoading />;
   if (!view) {
     return (
       <Missing title="This record is closed">
@@ -42,15 +45,21 @@ export default function RecordPage() {
         <p>
           Your reason: <span className="font-medium">“{view.reason}”</span>
         </p>
-        <p className="text-soft">{name} can see it, together with your name.</p>
+        <p className="text-soft">
+          {name} can see it, together with your name{isOpen ? '' : ', once you open the record'}.
+        </p>
       </Hint>
-      <Timeline
-        calls={results}
-        who={name}
-        status={status}
-        onMore={() => loadMore(PAGE)}
-        empty={`${name} has not used a tool yet.`}
-      />
+      {isOpen ? (
+        <Timeline
+          calls={results}
+          who={name}
+          status={status}
+          onMore={() => loadMore(PAGE)}
+          empty={`${name} has not used a tool yet.`}
+        />
+      ) : (
+        <AskFirst state={view.state} onOpen={() => openAgreed({ viewId: view.id })} />
+      )}
     </Page>
   );
 }

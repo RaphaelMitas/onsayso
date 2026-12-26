@@ -19,6 +19,7 @@ import { Section } from '../ui/Page';
 import type { PickedPerson } from '../ui/PersonPicker';
 import { PersonPicker } from '../ui/PersonPicker';
 import { Row, Rows } from '../ui/Rows';
+import { FindWords } from './FindWords';
 import { TurnOnButton } from './ToolRows';
 import type { ToolDetails } from './WhyChain';
 
@@ -43,6 +44,7 @@ export function SettingsTab({ tool }: { tool: ToolDetails }) {
   return (
     <>
       <DetailsForm key={`${tool.name}-${tool.description}`} tool={tool} />
+      <FindWords tool={tool} />
       <Section title="Rules">
         <Rows>
           <SwitchRow
@@ -53,7 +55,7 @@ export function SettingsTab({ tool }: { tool: ToolDetails }) {
             onChange={(allowGroups) => save({ allowGroups }, 'Saved')}
           />
           <SwitchRow
-            label="Record what agents send"
+            label="Record what AI apps send"
             detail="Keeps the details of each action, for example a ride number, in the person’s own record. What the tool answers is not recorded."
             checked={tool.logInputs}
             pending={pending}
@@ -90,7 +92,9 @@ export function SettingsTab({ tool }: { tool: ToolDetails }) {
               tool.status === 'active'
                 ? 'Nobody can use it while it is paused. Everyone gets the same access back afterwards.'
                 : tool.status === 'paused'
-                  ? 'Nobody can use it right now.'
+                  ? tool.pausedByAdmin
+                    ? 'An admin paused it. Only an admin can turn it on again.'
+                    : 'Nobody can use it right now.'
                   : 'An admin turns new tools on.'
             }
             aside={
@@ -115,9 +119,9 @@ export function SettingsTab({ tool }: { tool: ToolDetails }) {
         >
           <p>
             {tool.browser === 'own'
-              ? `Agents can’t use it from then on, whoever they work for. ${ownSignIn(tool.name)}`
+              ? `AI apps can’t use it from then on, whoever they work for. ${ownSignIn(tool.name)}`
               : `It stops for everyone right away ${doorWords(tool.browser)}.`}{' '}
-            You can turn it on again any time.
+            {me.isAdmin ? 'Only an admin can turn it on again.' : 'You can turn it on again any time.'}
           </p>
         </ConfirmDialog>
       )}
@@ -163,7 +167,7 @@ function DetailsForm({ tool }: { tool: ToolDetails }) {
         <TextField label="Name" value={name} onValueChange={setName} required />
         <TextArea
           label="Description"
-          hint="Agents read this too, to find the right tool."
+          hint="AI apps read this too, to find the right tool."
           rows={2}
           value={description}
           onValueChange={setDescription}

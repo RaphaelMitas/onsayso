@@ -1,8 +1,29 @@
 import { expect, test } from './demo';
 
-const everyone = ['/', '/tools/tickets', '/groups', '/activity', '/connect', '/watch', '/tools/new', '/what-we-store'];
-const owner = ['/requests', '/tools/billing', '/usage'];
-const admin = ['/access', '/usage', '/settings', '/welcome', '/requests'];
+const everyone = [
+  '/',
+  '/checks',
+  '/tools/tickets',
+  '/groups',
+  '/activity',
+  '/connect',
+  '/watch',
+  '/tools/new',
+  '/wishes',
+  '/what-we-store',
+];
+const owner = ['/requests', '/tools/billing', '/usage', '/report/what-can-change'];
+const numbers = ['/overview', '/overview/pilot', '/overview/pilot/end', '/report', '/report/what-can-change', '/usage'];
+const admin = [
+  '/access',
+  '/access/not-signed-in',
+  '/changes',
+  '/wishes',
+  '/settings',
+  '/welcome',
+  '/requests',
+  ...numbers,
+];
 
 const visits = [
   { name: 'Noor Haddad', paths: everyone },
@@ -29,5 +50,5 @@ test('people without the role see nothing of the admin pages', async ({ demo }) 
   const mira = await demo.as('Mira Adler');
   await expect(mira.getByRole('link', { name: 'Settings' })).toHaveCount(0);
   await mira.goto('/access');
-  await expect(mira.getByRole('main').getByRole('link', { name: /Refund crew/ })).toHaveCount(0);
+  await expect(mira.getByRole('main').getByRole('link', { name: /Dock help/ })).toHaveCount(0);
 });

@@ -26,13 +26,13 @@ export function covers(held: Level | null, needed: Level) {
   return held !== null && rank[held] >= rank[needed];
 }
 
-export function highest(levels: Level[]): Level | null {
+function highest(levels: Level[]): Level | null {
   if (levels.includes('change')) return 'change';
   return levels.length > 0 ? 'look' : null;
 }
 
 export function modeOf(check: Infer<typeof actionCheck>, choice: Infer<typeof agentChoice> | undefined) {
-  if (choice === 'never') return 'never';
+  if (choice === 'never' || check === 'people') return 'never';
   if (check === 'always') return 'ask';
   return choice ?? check;
 }
@@ -46,8 +46,8 @@ export function ruleFor(args: {
   const { tool, action, held, choice } = args;
   if (tool.status !== 'active') return 'unavailable';
   if (!action.enabled) return 'disabled';
-  if (!covers(held, action.level)) return 'locked';
-  return modeOf(action.check, choice);
+  const mode = modeOf(action.check, choice);
+  return mode === 'never' || covers(held, action.level) ? mode : 'locked';
 }
 
 export function sameSubject(a: Subject, b: Subject) {
@@ -122,6 +122,13 @@ export async function grantsFor(ctx: QueryCtx, who: Subject) {
     .take(MAX_GRANTS);
 }
 
+export async function grantOf(ctx: QueryCtx, toolId: Id<'tools'>, who: Subject) {
+  return await ctx.db
+    .query('grants')
+    .withIndex('by_tool', (q) => q.eq('toolId', toolId).eq('subject', who))
+    .unique();
+}
+
 export async function grantsOn(ctx: QueryCtx, toolId: Id<'tools'>) {
   return await ctx.db
     .query('grants')
@@ -136,12 +143,11 @@ export async function activePeople(ctx: QueryCtx) {
     .take(MAX_PEOPLE);
 }
 
-async function directMembers(ctx: QueryCtx, groupId: Id<'groups'>) {
-  const rows = await ctx.db
+export async function directMembers(ctx: QueryCtx, groupId: Id<'groups'>) {
+  return await ctx.db
     .query('memberships')
     .withIndex('by_group', (q) => q.eq('groupId', groupId))
     .take(MAX_PEOPLE);
-  return rows.map((row) => row.personId);
 }
 
 export async function includedGroups(ctx: QueryCtx, groupId: Id<'groups'>) {
@@ -169,7 +175,9 @@ export async function peopleIn(ctx: QueryCtx, who: Subject, roster: Roster): Pro
   if (group?.status === 'active') {
     const sources = [group._id, ...(await includedGroups(ctx, group._id)).map((inner) => inner._id)];
     for (const source of sources) {
-      for (const id of await directMembers(ctx, source)) if (roster.active.has(id)) members.add(id);
+      for (const { personId } of await directMembers(ctx, source)) {
+        if (roster.active.has(personId)) members.add(personId);
+      }
     }
   }
   roster.groups.set(who.id, members);

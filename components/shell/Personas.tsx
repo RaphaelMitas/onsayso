@@ -6,9 +6,23 @@ import { PersonMark } from '../ui/marks';
 import { NextIcon } from '../ui/icons';
 import { Tag } from '../ui/Rows';
 
-export function Personas({ personas }: { personas: FunctionReturnType<typeof api.demo.personas> }) {
+type PersonasProps = { personas: FunctionReturnType<typeof api.demo.personas>; inOneRow?: boolean };
+
+const looks = {
+  list: {
+    form: 'divide-y divide-line overflow-hidden rounded-lg border border-line',
+    button: 'w-full items-center px-3.5 focus-visible:-outline-offset-2',
+  },
+  row: {
+    form: 'flex snap-x gap-2.5 overflow-x-auto p-1 -m-1 max-lg:-mx-4 max-lg:scroll-px-4 max-lg:px-4 lg:grid lg:grid-cols-5',
+    button: 'w-44 flex-none snap-start flex-col rounded-xl border border-line px-3.5 lg:w-auto',
+  },
+};
+
+export function Personas({ personas, inOneRow = false }: PersonasProps) {
+  const look = inOneRow ? looks.row : looks.list;
   return (
-    <form action={enterDemo} className="divide-y divide-line overflow-hidden rounded-lg border border-line">
+    <form action={enterDemo} className={look.form}>
       {personas.map((persona) => (
         <Button
           key={persona.key}
@@ -16,7 +30,7 @@ export function Personas({ personas }: { personas: FunctionReturnType<typeof api
           name="person"
           value={persona.key}
           disabled={persona.paused}
-          className="flex w-full items-center gap-3 bg-raised px-3.5 py-3 text-left transition-colors not-data-disabled:hover:bg-fill focus-visible:-outline-offset-2 data-disabled:cursor-not-allowed data-disabled:text-soft"
+          className={`flex gap-3 bg-raised py-3 text-left transition-colors not-data-disabled:hover:bg-fill data-disabled:cursor-not-allowed data-disabled:text-soft ${look.button}`}
         >
           <PersonMark name={persona.name} />
           <span className="min-w-0 flex-1">
@@ -25,7 +39,7 @@ export function Personas({ personas }: { personas: FunctionReturnType<typeof api
               {persona.team}. {persona.role}
             </span>
           </span>
-          {persona.paused ? <Tag>Paused</Tag> : <NextIcon className="size-4 text-soft" />}
+          {persona.paused ? <Tag>Paused</Tag> : !inOneRow && <NextIcon className="size-4 text-soft" />}
         </Button>
       ))}
     </form>

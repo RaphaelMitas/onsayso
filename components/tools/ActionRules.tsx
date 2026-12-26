@@ -11,9 +11,10 @@ const levelOptions: { value: Rules['level']; label: string }[] = [
 ];
 
 const checkOptions: { value: Rules['check']; label: string }[] = [
-  { value: 'run', label: 'Agents go ahead' },
+  { value: 'run', label: 'AI apps go ahead' },
   { value: 'ask', label: 'Ask the person first' },
   { value: 'always', label: 'Always ask, no exceptions' },
+  { value: 'people', label: 'People only, not AI apps' },
 ];
 
 type ActionRulesProps = { title: string; rules: Rules; pending?: boolean; onChange: (change: Partial<Rules>) => void };
@@ -29,7 +30,7 @@ export function ActionRules({ title, rules, pending, onChange }: ActionRulesProp
         onChange={(level) => onChange({ level })}
       />
       <Select
-        label={`When agents use “${title}”`}
+        label={`When AI apps use “${title}”`}
         value={rules.check}
         options={checkOptions}
         pending={pending}

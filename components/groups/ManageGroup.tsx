@@ -10,13 +10,13 @@ import { firstName, joinWords } from '@/lib/words';
 import { Button } from '../ui/Button';
 import { ConfirmDialog, Dialog } from '../ui/Dialog';
 import { TextField } from '../ui/Fields';
-import { PersonMark } from '../ui/marks';
 import { Problem } from '../ui/Message';
 import { notify } from '../ui/Notice';
 import { Section } from '../ui/Page';
-import { Picker } from '../ui/Picker';
+import type { PickedPerson } from '../ui/PersonPicker';
+import { PersonPicker } from '../ui/PersonPicker';
 import { Row, Rows } from '../ui/Rows';
-import type { GroupDetails } from './AddPerson';
+import type { GroupDetails } from './AddPeople';
 
 type ManageProps = { group: GroupDetails; onClose: () => void };
 
@@ -75,9 +75,8 @@ function Rename({ group, onClose }: ManageProps) {
 
 function HandOver({ group, onClose }: ManageProps) {
   const update = useMutation(api.groups.update);
-  const { run, pending, problem } = useRun();
-  const [text, setText] = useState('');
-  const hand = (managerId: GroupDetails['members'][number]['id'], name: string) =>
+  const { run, problem } = useRun();
+  const hand = ({ id: managerId, name }: PickedPerson) =>
     void run(async () => {
       await update({ groupId: group.id, managerId });
       notify(`${firstName(name)} runs ${group.name} now`);
@@ -85,26 +84,11 @@ function HandOver({ group, onClose }: ManageProps) {
     });
   return (
     <Dialog title={`Who should run ${group.name}?`} onClose={onClose}>
-      <p className="text-soft">Only people in the group can run it. You stay in the group.</p>
-      <Picker
-        label="Find someone in the group"
-        text={text}
-        onText={setText}
-        empty="Nobody else is in the group. Add someone first."
-        options={
-          pending
-            ? undefined
-            : group.members
-                .filter((member) => !member.isManager)
-                .filter((member) => member.name.toLowerCase().includes(text.trim().toLowerCase()))
-                .map((member) => ({
-                  key: member.id,
-                  mark: <PersonMark name={member.name} />,
-                  name: member.name,
-                  meta: member.team ?? member.email,
-                  onPick: () => hand(member.id, member.name),
-                }))
-        }
+      <p className="text-soft">This person decides who is in it, and does not have to be in it. Who is in it stays.</p>
+      <PersonPicker
+        label="Find by name, email or team"
+        except={group.manager ? [group.manager.id] : []}
+        onPick={hand}
       />
       <Problem>{problem}</Problem>
     </Dialog>

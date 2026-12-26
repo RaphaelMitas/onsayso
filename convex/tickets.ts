@@ -6,7 +6,7 @@ import type { MutationCtx } from './_generated/server';
 import type { Level } from './lib/access';
 import { levelOn } from './lib/access';
 import { DEMO_DOCK } from './lib/demoCompany';
-import { browser, countCall, recordCall } from './lib/gateway';
+import { browser, countSoon, recordCall } from './lib/gateway';
 import { appLink } from './lib/links';
 import { refuse } from './lib/refuse';
 import { hashOf, newSecret } from './lib/secrets';
@@ -46,7 +46,7 @@ export const issue = internalMutation({
       door: 'browser',
       status: 'done',
     });
-    await countCall(ctx, callId);
+    await countSoon(ctx, callId);
     return { url, takesTicket };
   },
 });

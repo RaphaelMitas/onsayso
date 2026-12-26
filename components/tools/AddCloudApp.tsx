@@ -18,6 +18,8 @@ import { RowsLoading, Section } from '../ui/Page';
 import { Empty, Row, Rows } from '../ui/Rows';
 import type { AppAction, Chosen } from './ActionPicker';
 import { ActionPicker, choicesOf } from './ActionPicker';
+import type { Recording } from './RecordChoice';
+import { RecordChoice } from './RecordChoice';
 
 type App = FunctionReturnType<typeof api.cloud.searchApps>[number];
 
@@ -88,8 +90,12 @@ function AppForm({ app, actions, onBack }: { app: App; actions: AppAction[]; onB
   const [description, setDescription] = useState(app.description);
   const [account, setAccount] = useState<'personal' | 'shared'>('personal');
   const [chosen, setChosen] = useState<Chosen>({});
+  const [record, setRecord] = useState<Recording | null>(null);
 
   const count = Object.keys(chosen).length;
+  const canChange = Object.values(chosen).some((rules) => rules.level === 'change');
+  const recording = record ?? (canChange ? null : 'no');
+  const missing = count === 0 ? 'Pick at least one action.' : !recording && 'Choose if it records what AI apps send.';
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -100,6 +106,7 @@ function AppForm({ app, actions, onBack }: { app: App; actions: AppAction[]; onB
         description,
         account,
         actions: choicesOf(chosen),
+        logInputs: recording === 'yes',
       });
       router.push(`/tools/${slug}`);
     });
@@ -119,7 +126,7 @@ function AppForm({ app, actions, onBack }: { app: App; actions: AppAction[]; onB
           <TextField label="Name" value={name} onValueChange={setName} required />
           <TextArea
             label="What is it for in your company?"
-            hint="Agents read this too, to find the right tool."
+            hint="AI apps read this too, to find the right tool."
             rows={2}
             value={description}
             onValueChange={setDescription}
@@ -128,14 +135,14 @@ function AppForm({ app, actions, onBack }: { app: App; actions: AppAction[]; onB
       </Section>
 
       <Section
-        title="What may agents do?"
+        title="What may AI apps do?"
         note="Pick what people need now. You can add more, change or turn off actions later."
       >
         <ActionPicker actions={actions} chosen={chosen} onChange={setChosen} />
       </Section>
 
       <Choices<'personal' | 'shared'>
-        legend={`Whose ${app.name} account do agents use?`}
+        legend={`Whose ${app.name} account do AI apps use?`}
         value={account}
         onChange={setAccount}
         options={[
@@ -156,14 +163,16 @@ function AppForm({ app, actions, onBack }: { app: App; actions: AppAction[]; onB
         ]}
       />
 
+      <RecordChoice tool={app.name} value={recording} onChange={setRecord} />
+
       <div className="grid gap-3">
         {!me.isAdmin && <Hint>You will run this tool and decide who gets it. An admin has to turn it on first.</Hint>}
         <Problem>{problem}</Problem>
         <div className="flex flex-wrap items-center gap-3">
-          <Button type="submit" look="primary" pending={pending} disabled={count === 0 || !name.trim()}>
+          <Button type="submit" look="primary" pending={pending} disabled={!!missing || !name.trim()}>
             Add {name.trim() || app.name}
           </Button>
-          {count === 0 && <span className="text-soft">Pick at least one action.</span>}
+          {missing && <span className="text-soft">{missing}</span>}
         </div>
       </div>
     </form>

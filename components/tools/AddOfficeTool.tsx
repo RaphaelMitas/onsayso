@@ -3,7 +3,6 @@
 import { useAction, useMutation, useQuery } from 'convex/react';
 import type { FunctionReturnType } from 'convex/server';
 import { useRouter } from 'next/navigation';
-import type { ReactNode } from 'react';
 import { useState } from 'react';
 import { api } from '@/convex/_generated/api';
 import { plural } from '@/convex/lib/describe';
@@ -29,11 +28,6 @@ type Offer = Connector['offers'][number];
 
 const ONLINE_MS = 90_000;
 
-export function AddOfficeTool() {
-  const { me } = useViewer();
-  return me.isAdmin ? <Connectors /> : <AddedByAdmins />;
-}
-
 function HowItWorks() {
   return (
     <p className="max-w-prose">
@@ -43,28 +37,7 @@ function HowItWorks() {
   );
 }
 
-export function AskAnAdmin({ children }: { children: ReactNode }) {
-  const admins = useQuery(api.admins.names);
-  if (!admins) return null;
-  return (
-    <p className="max-w-prose">
-      Ask <span className="font-medium">{joinWords(admins)}</span>. {children}
-    </p>
-  );
-}
-
-function AddedByAdmins() {
-  return (
-    <Section title="Office tools are added by an admin">
-      <div className="grid gap-3 border-y border-line py-4">
-        <HowItWorks />
-        <AskAnAdmin>Say which tool it is, where it runs and who should decide who gets it.</AskAnAdmin>
-      </div>
-    </Section>
-  );
-}
-
-function Connectors() {
+export function AddOfficeTool() {
   const connectors = useQuery(api.connectors.list);
   const [creating, setCreating] = useState(false);
   return (
@@ -144,7 +117,7 @@ function ConnectorRow({ connector }: { connector: Connector }) {
           onClose={() => setRemoving(false)}
           {...state}
         >
-          <p>Its key stops working right away, and agents can no longer reach the tools behind it.</p>
+          <p>Its key stops working right away, and AI apps can no longer reach the tools behind it.</p>
         </ConfirmDialog>
       )}
     </Row>

@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from 'vitest';
 import { api, internal } from '@/convex/_generated/api';
-import { maskedInputs } from '@/convex/lib/mask';
+import { keptText } from '@/convex/lib/mask';
 import { newCompanyWithAgents } from './agent';
 
 const refund = { ride: '88213', rider: 'Jule Peters', amount: '14.20' };
@@ -53,16 +53,15 @@ describe('what an agent sees', () => {
 
 describe('who is calling', () => {
   test('no key, a wrong key and a revoked key are turned away', async () => {
-    const { as, post, agentOf } = await newCompanyWithAgents();
+    const { as, post, agentOf, personId } = await newCompanyWithAgents();
     const ping = { jsonrpc: '2.0', id: 1, method: 'tools/list' };
     const nobody = await post('/mcp', ping);
     expect(nobody.status).toBe(401);
     expect(nobody.headers.get('WWW-Authenticate')).toContain('/.well-known/oauth-protected-resource');
     expect((await post('/mcp', ping, 'kl_wrong')).status).toBe(401);
     const { key } = await agentOf('mira');
-    const [saved] = await as('mira').query(api.agentKeys.list, {});
-    await expect(as('selin').mutation(api.agentKeys.revoke, { keyId: saved.id })).rejects.toThrow('no longer exists');
-    await as('mira').mutation(api.agentKeys.revoke, { keyId: saved.id });
+    const [saved] = (await as('mira').query(api.connection.get, {})).apps.filter(({ keyId }) => keyId !== null);
+    await as('mira').mutation(api.agentKeys.disconnect, { personId: await personId('mira'), app: saved.app });
     expect((await post('/mcp', ping, key)).status).toBe(401);
   });
 
@@ -77,7 +76,7 @@ describe('who is calling', () => {
     const { as, personId, post, agentOf } = await newCompanyWithAgents();
     const { key } = await agentOf('mira');
     await as('jonas').mutation(api.people.update, { personId: await personId('mira'), status: 'suspended' });
-    expect((await post('/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/list' }, key)).status).toBe(403);
+    expect((await post('/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/list' }, key)).status).toBe(401);
   });
 
   test('too many requests are slowed down', async () => {
@@ -93,7 +92,7 @@ describe('who is calling', () => {
 
 describe('running an action', () => {
   test('a look up runs, is recorded and counted', async () => {
-    const { t, agentOf, lastCalls, toolId } = await newCompanyWithAgents();
+    const { t, agentOf, lastCalls, toolId, runScheduled } = await newCompanyWithAgents();
     const { call } = await agentOf('mira', 'Claude on my laptop');
     expect((await call('rider_find_ride', { ride: '88213' })).text).toContain('The dock never locked');
     const [recorded] = await lastCalls();
@@ -106,6 +105,7 @@ describe('running an action', () => {
     });
     expect(JSON.stringify(recorded)).not.toContain('The dock never locked');
     const rider = await toolId('rider');
+    await runScheduled();
     const usage = await t.run(async (ctx) =>
       (await ctx.db.query('usage').take(20)).find((row) => row.toolId === rider),
     );
@@ -113,13 +113,14 @@ describe('running an action', () => {
   });
 
   test('a personal key name never reaches the usage numbers', async () => {
-    const { t, agentOf } = await newCompanyWithAgents();
+    const { t, agentOf, runScheduled } = await newCompanyWithAgents();
     const { call } = await agentOf('mira', '$Müllers Helfer');
     expect((await call('tickets_find_tickets')).failed).toBe(false);
+    await runScheduled();
     const agents = await t.run(async (ctx) =>
       (await ctx.db.query('usage').take(20)).flatMap((row) => Object.keys(row.agents)),
     );
-    expect(agents).toContain('Other agents');
+    expect(agents).toContain('Other AI apps');
     expect(agents.join()).not.toContain('Helfer');
   });
 
@@ -152,7 +153,7 @@ describe('running an action', () => {
   test('wrong inputs never reach the tool', async () => {
     const { agentOf } = await newCompanyWithAgents();
     const { call } = await agentOf('mira');
-    expect((await call('rider_find_ride')).text).toContain('required property "ride"');
+    expect((await call('rider_find_ride')).text).toContain('Missing: ride (Ride number)');
     expect((await call('rider_find_ride', { ride: 1 })).text).toContain('Field "ride"');
     expect((await call('rider_find_ride', { ride: '1', admin: true })).text).toContain('no field "admin"');
   });
@@ -312,6 +313,18 @@ describe('asking the person first', () => {
     expect((await mira.call('rider_find_ride', { ride: '88213' })).text).toContain('needs an OK');
   });
 
+  test('an action for people only stays closed to agents, whatever the person chooses', async () => {
+    const { as, toolId, actionId, agentOf } = await newCompanyWithAgents();
+    const findPayment = { actionId: await actionId('billing', 'find_payment'), check: 'people' as const };
+    await as('selin').mutation(api.tools.updateAction, findPayment);
+    const billing = await toolId('billing');
+    await expect(
+      as('selin').mutation(api.agentSettings.set, { toolId: billing, action: 'find_payment', choice: 'run' }),
+    ).rejects.toThrow('for people only');
+    const selin = await agentOf('selin');
+    expect((await selin.call('billing_find_payment', { ride: '88213' })).text).toContain('for people only');
+  });
+
   test('a finished check forgets input and result', async () => {
     const { runScheduled, t, as, agentOf, waitingCheck } = await newCompanyWithAgents();
     const { call } = await agentOf('mira');
@@ -329,15 +342,13 @@ describe('asking the person first', () => {
 
 describe('asking for access', () => {
   test('request, approval, and the action works right away', async () => {
-    const { as, personId, agentOf, waitingRequest } = await newCompanyWithAgents();
+    const { decide, personId, agentOf, waitingRequest } = await newCompanyWithAgents();
     const { call, names } = await agentOf('mira');
     const asked = await call('request_access', { tool: 'billing', level: 'change', reason: 'Refund ride 88213' });
     const requestId = await waitingRequest();
     expect(asked.text).toContain(`https://access.rackline.example/requests/${requestId}`);
-    await as('selin').mutation(api.requests.decide, {
-      requestId,
-      decision: { type: 'open', subject: { type: 'person', id: await personId('mira') }, level: 'look' },
-    });
+    const subject = { type: 'person' as const, id: await personId('mira') };
+    await decide('selin', requestId, { type: 'open', subject, level: 'look' });
     expect((await call('wait_for', { id: requestId })).text).toContain(
       'Selin Kaya opened Billing admin: look things up',
     );
@@ -349,13 +360,10 @@ describe('asking for access', () => {
   });
 
   test('declined requests say why', async () => {
-    const { as, agentOf, waitingRequest } = await newCompanyWithAgents();
+    const { decide, agentOf, waitingRequest } = await newCompanyWithAgents();
     const { call } = await agentOf('mira');
     const requestId = await waitingRequest();
-    await as('selin').mutation(api.requests.decide, {
-      requestId,
-      decision: { type: 'decline', note: 'Send refunds to me.' },
-    });
+    await decide('selin', requestId, { type: 'decline', note: 'Send refunds to me.' });
     expect(await call('wait_for', { id: requestId })).toMatchObject({ failed: true });
     expect((await call('wait_for', { id: requestId })).text).toContain('Send refunds to me.');
   });
@@ -372,17 +380,21 @@ describe('what is kept', () => {
       { note: 'IBAN and card 4111-1111-1111-1111' },
       { card: 4111111111111111 },
     ];
-    for (const input of hidden) expect(maskedInputs(input)).toMatch(/^[^:]*:(\[\{"Passwort":)?"hidden"/);
+    for (const input of hidden) expect(keptText(input)).toMatch(/^[^:]*:(\[\{"Passwort":)?"hidden"/);
     const plain = { ride: '88213', author: 'Mira', note: 'The token machine at dock 14 is broken', amount: 14.2 };
-    expect(JSON.parse(maskedInputs(plain))).toEqual(plain);
-    expect(maskedInputs({ note: 'a '.repeat(3000) })).toHaveLength(2000);
+    expect(JSON.parse(keptText(plain))).toEqual(plain);
+    const long = Object.fromEntries(Array.from({ length: 30 }, (_, index) => [`note${index}`, 'a '.repeat(3000)]));
+    const kept = keptText({ ride: '88213', ...long });
+    expect(kept.length).toBeLessThan(2200);
+    expect(JSON.parse(kept)).toMatchObject({ ride: '88213', note0: expect.stringContaining('5500 more characters') });
   });
 
   test('old records, checks and tickets are deleted after their time', async () => {
-    const { t, as, toolId, agentOf } = await newCompanyWithAgents();
+    const { t, as, toolId, agentOf, runScheduled } = await newCompanyWithAgents();
     const { call } = await agentOf('mira');
     await call('rider_edit_rider_email', email);
     await as('mira').action(api.tickets.open, { toolId: await toolId('rider') });
+    await runScheduled();
     const left = () =>
       t.run(async (ctx) => {
         const rows = [

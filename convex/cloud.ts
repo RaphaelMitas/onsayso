@@ -1,13 +1,14 @@
 import type { Infer } from 'convex/values';
 import { v } from 'convex/values';
 import { internal } from './_generated/api';
-import type { Id } from './_generated/dataModel';
+import type { Doc, Id } from './_generated/dataModel';
 import type { MutationCtx, QueryCtx } from './_generated/server';
 import { action, internalMutation, internalQuery } from './_generated/server';
 import type { Level } from './lib/access';
 import { levelOn } from './lib/access';
 import type { Risk } from './lib/actionAdvice';
 import { isEveryday, riskOf, summaryOf } from './lib/actionAdvice';
+import { changed } from './lib/changeWords';
 import { cloudAccountOf } from './lib/cloudAccount';
 import type { RemoteTool } from './lib/composioApi';
 import {
@@ -25,12 +26,13 @@ import {
 import { appLink } from './lib/links';
 import { openForOwner, passSelfGain } from './lib/openAccess';
 import { refuse } from './lib/refuse';
-import { log, requirePerson, requireToolRunner, runsTool } from './lib/viewer';
+import { currentPerson, log, requirePerson, requireToolRunner, runsTool } from './lib/viewer';
 import schema, { actionCheck, level } from './schema';
 import { actionsOf, MAX_ACTIONS, toolCalled } from './tools';
 
 const MAX_AGENT_NAME = 64;
 const MAX_SLUG = 24;
+const CHOOSE_RECORDING = 'Choose if the app records what AI apps send.';
 
 type App = { slug: string; name: string; description: string; logo: string | null };
 type AppAction = {
@@ -98,7 +100,7 @@ export const searchApps = action({
     return (await searchToolkits(text.trim())).map(({ slug, name, meta }) => ({
       slug,
       name,
-      description: meta.description,
+      description: summaryOf(meta.description),
       logo: meta.logo || null,
     }));
   },
@@ -119,12 +121,16 @@ export const addTool = action({
     description: v.string(),
     account: accountKind,
     actions: choices,
+    logInputs: v.optional(v.boolean()),
   },
   handler: async (ctx, args): Promise<{ slug: string; ownerHasAccess: boolean }> => {
     const { isAdmin } = await ctx.runQuery(internal.cloud.viewer, {});
     if (args.account === 'shared' && !isAdmin) refuse('Only admins can set up a shared account.');
     const name = args.name.trim();
     if (!name) refuse('Enter a name.');
+    if (args.logInputs === undefined && args.actions.some((each) => each.level === 'change')) {
+      refuse(CHOOSE_RECORDING);
+    }
     const toolkit = await loadToolkit(args.app);
     await findSignIn(toolkit);
     const { actions } = await describeChoices(toolkit, args.actions);
@@ -135,6 +141,7 @@ export const addTool = action({
       description: args.description.trim(),
       webUrl,
       account: args.account,
+      logInputs: args.logInputs ?? false,
       actions,
     });
   },
@@ -184,6 +191,7 @@ export const saveTool = internalMutation({
     description: v.string(),
     webUrl: v.optional(v.string()),
     account: accountKind,
+    logInputs: v.boolean(),
     actions: newActions,
   },
   handler: async (ctx, { actions, ...app }) => {
@@ -197,7 +205,6 @@ export const saveTool = internalMutation({
       kind: 'cloud',
       status: person.isAdmin ? 'active' : 'draft',
       allowGroups: true,
-      logInputs: false,
       browser: 'own',
     });
     await insertActions(ctx, { toolId, slug, toolkit: app.toolkit, actions });
@@ -230,19 +237,33 @@ export const moreActions = action({
 });
 
 export const addActions = action({
-  args: { toolId: v.id('tools'), actions: choices },
-  handler: async (ctx, { toolId, actions }): Promise<void> => {
+  args: { toolId: v.id('tools'), actions: choices, logInputs: v.optional(v.boolean()) },
+  handler: async (ctx, { toolId, actions, logInputs }): Promise<void> => {
     const app = await ctx.runQuery(internal.cloud.appOf, { toolId });
-    await ctx.runMutation(internal.cloud.saveActions, { toolId, ...(await describeChoices(app, actions)) });
+    const described = await describeChoices(app, actions);
+    await ctx.runMutation(internal.cloud.saveActions, { toolId, logInputs, ...described });
   },
 });
 
 export const saveActions = internalMutation({
-  args: { toolId: v.id('tools'), actions: newActions, isLoosened: v.boolean() },
-  handler: async (ctx, { toolId, actions, isLoosened }) => {
+  args: {
+    toolId: v.id('tools'),
+    actions: newActions,
+    isLoosened: v.boolean(),
+    logInputs: v.optional(v.boolean()),
+  },
+  handler: async (ctx, { toolId, actions, isLoosened, logInputs }) => {
     const { person, tool, toolkit } = await requireCloudApp(ctx, toolId);
+    const changes = ({ level: each }: { level: Level }) => each === 'change';
+    const isFirstChange = actions.some(changes) && !(await actionsOf(ctx, toolId)).some(changes);
+    if (isFirstChange && !tool.logInputs && logInputs === undefined) refuse(CHOOSE_RECORDING);
     const added = await insertActions(ctx, { toolId, slug: tool.slug, toolkit, actions });
     if (added.length === 0) return;
+    if (isFirstChange && logInputs) {
+      await ctx.db.patch('tools', toolId, { logInputs });
+      const recorded = 'Now records what AI apps send';
+      await log(ctx, { kind: 'tool.changed', actorId: person._id, toolId, detail: recorded });
+    }
     const detail = `Added ${added.map(({ title }) => `"${title}"`).join(', ')}`;
     await log(ctx, { kind: 'tool.changed', actorId: person._id, toolId, detail });
     if (isLoosened) await passSelfGain(ctx, { actor: person, toolId, detail: `${person.name}: ${detail}` });
@@ -282,20 +303,36 @@ export const saveAccount = internalMutation({
 });
 
 async function sameAccount(ctx: MutationCtx, accountId: Id<'accounts'>, externalId: string) {
-  return (await ctx.db.get('accounts', accountId))?.externalId === externalId;
+  const account = await ctx.db.get('accounts', accountId);
+  return account?.externalId === externalId ? account : null;
+}
+
+async function logShared(ctx: MutationCtx, { toolId, personId, status }: Doc<'accounts'>, isConnected: boolean) {
+  if (personId) return;
+  const words = (isOn: boolean) => (isOn ? 'connected' : 'not connected');
+  const actorId = (await currentPerson(ctx))?._id;
+  for (const detail of changed('Shared account', words(status === 'active'), words(isConnected))) {
+    await log(ctx, { kind: 'tool.changed', actorId, toolId, detail });
+  }
 }
 
 export const setAccountStatus = internalMutation({
   args: { accountId: v.id('accounts'), externalId: v.string(), status: schema.tables.accounts.validator.fields.status },
   handler: async (ctx, { accountId, externalId, status }) => {
-    if (await sameAccount(ctx, accountId, externalId)) await ctx.db.patch('accounts', accountId, { status });
+    const account = await sameAccount(ctx, accountId, externalId);
+    if (!account) return;
+    await ctx.db.patch('accounts', accountId, { status });
+    await logShared(ctx, account, status === 'active');
   },
 });
 
 export const removeAccount = internalMutation({
   args: { accountId: v.id('accounts'), externalId: v.string() },
   handler: async (ctx, { accountId, externalId }) => {
-    if (await sameAccount(ctx, accountId, externalId)) await ctx.db.delete('accounts', accountId);
+    const account = await sameAccount(ctx, accountId, externalId);
+    if (!account) return;
+    await ctx.db.delete('accounts', accountId);
+    await logShared(ctx, account, false);
   },
 });
 

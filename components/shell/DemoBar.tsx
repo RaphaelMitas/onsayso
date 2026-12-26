@@ -2,6 +2,7 @@
 
 import { Button as BaseButton } from '@ui-sdk/react/button';
 import { useQuery } from 'convex/react';
+import type { ComponentProps } from 'react';
 import { useState } from 'react';
 import { leave } from '@/app/actions';
 import { api } from '@/convex/_generated/api';
@@ -16,10 +17,11 @@ const link =
 
 export function DemoBar() {
   const { me } = useViewer();
+  const others = (useQuery(api.demo.personas) ?? []).filter((persona) => persona.name !== me.name);
   const [open, setOpen] = useState<'switch' | 'restart' | null>(null);
   const close = () => setOpen(null);
   return (
-    <div className="flex flex-wrap items-center gap-x-4 border-b border-line bg-tint px-4 text-soft md:py-0.5 print:hidden">
+    <div className="flex flex-wrap items-center gap-x-4 border-b border-line bg-side px-4 text-soft md:py-0.5 print:hidden">
       <p className="mr-auto py-1">
         You are <strong className="font-semibold text-ink">{me.name}</strong>
         <span className="max-sm:hidden">. Everything here is invented.</span>
@@ -32,18 +34,16 @@ export function DemoBar() {
         <span className="max-sm:hidden">Start the demo over</span>
         <span className="sm:hidden">Start over</span>
       </BaseButton>
-      {open === 'switch' && <SwitchDialog onClose={close} />}
+      {open === 'switch' && <SwitchDialog personas={others} onClose={close} />}
       {open === 'restart' && <RestartDialog onClose={close} />}
     </div>
   );
 }
 
-function SwitchDialog({ onClose }: { onClose: () => void }) {
-  const personas = useQuery(api.demo.personas);
-  const { me } = useViewer();
+function SwitchDialog({ personas, onClose }: ComponentProps<typeof Personas> & { onClose: () => void }) {
   return (
     <Dialog title="Who do you want to be?" onClose={onClose}>
-      {personas && <Personas personas={personas.filter((persona) => persona.name !== me.name)} />}
+      <Personas personas={personas} />
       <form action={leave}>
         <Button type="submit" look="quiet" className="-ml-3 text-soft">
           Leave the demo

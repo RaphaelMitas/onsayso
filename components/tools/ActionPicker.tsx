@@ -1,10 +1,11 @@
 import type { FunctionReturnType } from 'convex/server';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import type { api } from '@/convex/_generated/api';
+import { bestMatches } from '@/convex/lib/matching';
 import { Button } from '../ui/Button';
 import { Checkbox, Segmented } from '../ui/Choices';
 import { SearchField } from '../ui/Fields';
-import { Pager } from '../ui/Pager';
+import { Paged } from '../ui/LongList';
 import { Empty } from '../ui/Rows';
 import { Status } from '../ui/Status';
 import type { Rules } from './ActionRules';
@@ -35,29 +36,13 @@ export function ActionPicker({ actions, chosen, onChange }: ActionPickerProps) {
   const picked = actions.filter(({ remoteName }) => chosen[remoteName]);
   const [view, setView] = useState<View>(everyday.length > 0 ? 'everyday' : 'all');
   const [text, setText] = useState('');
-  const [page, setPage] = useState(1);
-  const top = useRef<HTMLDivElement>(null);
 
-  const words = text.trim().toLowerCase();
+  const words = text.trim();
   const found = words
-    ? actions.filter(({ title, summary }) => `${title} ${summary}`.toLowerCase().includes(words))
+    ? bestMatches(actions, words, ({ title, summary }) => ({ title, detail: summary }))
     : { everyday, all: actions, picked }[view];
-  const pages = Math.max(1, Math.ceil(found.length / PAGE_SIZE));
-  const shownPage = Math.min(page, pages);
   const unpicked = everyday.filter(({ remoteName }) => !chosen[remoteName]);
 
-  const search = (next: string) => {
-    setText(next);
-    setPage(1);
-  };
-  const show = (next: View) => {
-    setView(next);
-    search('');
-  };
-  const turnTo = (next: number) => {
-    setPage(next);
-    top.current?.scrollIntoView({ block: 'start' });
-  };
   const toggle = (action: AppAction) => {
     const { [action.remoteName]: existing, ...rest } = chosen;
     onChange(existing ? rest : { ...chosen, [action.remoteName]: startRules(action) });
@@ -66,8 +51,8 @@ export function ActionPicker({ actions, chosen, onChange }: ActionPickerProps) {
     onChange({ ...chosen, ...Object.fromEntries(unpicked.map((action) => [action.remoteName, startRules(action)])) });
 
   return (
-    <div ref={top} className="grid scroll-mt-6 gap-3">
-      <SearchField label={`Search all ${actions.length} actions`} value={text} onValueChange={search} />
+    <div className="grid gap-3">
+      <SearchField label={`Search all ${actions.length} actions`} value={text} onValueChange={setText} />
       <div className="flex flex-wrap items-center justify-between gap-2">
         {words ? (
           <p aria-live="polite" className="text-soft">
@@ -77,7 +62,7 @@ export function ActionPicker({ actions, chosen, onChange }: ActionPickerProps) {
           <Segmented<View>
             label="Which actions to show"
             value={view}
-            onChange={show}
+            onChange={setView}
             options={[
               ...(everyday.length > 0 ? [{ value: 'everyday' as const, label: `Suggested ${everyday.length}` }] : []),
               { value: 'all', label: `All ${actions.length}` },
@@ -92,34 +77,37 @@ export function ActionPicker({ actions, chosen, onChange }: ActionPickerProps) {
       {found.length === 0 ? (
         <Empty>{words ? 'No action matches. Try another word.' : 'Nothing picked yet.'}</Empty>
       ) : (
-        <ul aria-label="Actions" className="divide-y divide-line border-y border-line">
-          {found.slice((shownPage - 1) * PAGE_SIZE, shownPage * PAGE_SIZE).map((action) => {
-            const rules = chosen[action.remoteName];
-            return (
-              <li key={action.remoteName} className="py-3">
-                <label className="flex items-start gap-3">
-                  <Checkbox checked={rules !== undefined} onChange={() => toggle(action)} />
-                  <span className="min-w-0">
-                    <span className="block font-medium">{action.title}</span>
-                    <span className="line-clamp-2 text-soft">{action.summary}</span>
-                    {action.risk && <Status tone="no">{riskWords[action.risk]}</Status>}
-                  </span>
-                </label>
-                {rules && (
-                  <div className="pl-7.5">
-                    <ActionRules
-                      title={action.title}
-                      rules={rules}
-                      onChange={(change) => onChange({ ...chosen, [action.remoteName]: { ...rules, ...change } })}
-                    />
-                  </div>
-                )}
-              </li>
-            );
-          })}
-        </ul>
+        <Paged key={`${view} ${words}`} label="Pages of actions" items={found} size={PAGE_SIZE}>
+          {(shown) => (
+            <ul aria-label="Actions" className="divide-y divide-line border-y border-line">
+              {shown.map((action) => {
+                const rules = chosen[action.remoteName];
+                return (
+                  <li key={action.remoteName} className="py-3">
+                    <label className="flex items-start gap-3">
+                      <Checkbox checked={rules !== undefined} onChange={() => toggle(action)} />
+                      <span className="min-w-0">
+                        <span className="block font-medium">{action.title}</span>
+                        <span className="line-clamp-2 text-soft">{action.summary}</span>
+                        {action.risk && <Status tone="no">{riskWords[action.risk]}</Status>}
+                      </span>
+                    </label>
+                    {rules && (
+                      <div className="pl-7.5">
+                        <ActionRules
+                          title={action.title}
+                          rules={rules}
+                          onChange={(change) => onChange({ ...chosen, [action.remoteName]: { ...rules, ...change } })}
+                        />
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Paged>
       )}
-      <Pager label="Pages of actions" page={shownPage} pages={pages} onChange={turnTo} />
     </div>
   );
 }

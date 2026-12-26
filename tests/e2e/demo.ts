@@ -21,17 +21,11 @@ async function playAs(browser: Browser, name: string) {
 }
 
 async function connectAgent(page: Page, name: string) {
-  await page.goto('/connect');
-  await page.getByRole('button', { name: 'Create key' }).click();
-  const dialog = page.getByRole('dialog');
-  await dialog.getByRole('textbox').fill(name);
-  await dialog.getByRole('button', { name: 'Create key' }).click();
-  const key =
-    (await dialog
-      .getByText(/^kl_\S+$/)
-      .first()
-      .textContent()) ?? '';
-  await dialog.getByRole('button', { name: 'Done' }).click();
+  await page.goto('/connect?app=other');
+  await page.getByRole('textbox', { name: 'What is your AI app called?' }).fill(name);
+  await page.getByRole('button', { name: 'Create my key' }).click();
+  const header = (await page.getByText(/^Authorization: Bearer kl_\S+$/).textContent()) ?? '';
+  const [, Authorization = ''] = header.split('Authorization: ');
   const address =
     (await page
       .getByText(/\/mcp$/)
@@ -40,7 +34,7 @@ async function connectAgent(page: Page, name: string) {
   const client = new Client({ name: 'e2e', version: '1' });
   await client.connect(
     new StreamableHTTPClientTransport(new URL(address), {
-      requestInit: { headers: { Authorization: `Bearer ${key}` } },
+      requestInit: { headers: { Authorization } },
     }),
   );
   const call = async (tool: string, input: Record<string, unknown> = {}) => {

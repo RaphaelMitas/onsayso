@@ -28,6 +28,7 @@ export function Button({ look, pending = false, disabled, className, ...props }:
       disabled={disabled || pending}
       focusableWhenDisabled={pending}
       aria-busy={pending || undefined}
+      data-main={look === 'primary' ? '' : undefined}
       className={buttonClass(look, `aria-busy:cursor-progress! aria-busy:opacity-60! ${className ?? ''}`)}
       {...props}
     />

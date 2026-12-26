@@ -9,7 +9,7 @@ import {
 } from '@ui-sdk/react/alert-dialog';
 import { Dialog as BaseDialog, DialogBackdrop, DialogClose, DialogContent, DialogTitle } from '@ui-sdk/react/dialog';
 import type { FormEvent, ReactNode } from 'react';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useIsWide } from '@/lib/useIsWide';
 import { Button, IconButton } from './Button';
 import { CloseIcon } from './icons';
@@ -30,17 +30,46 @@ const question = {
   Close: AlertDialogClose,
 };
 
+const FIELD = 'input:not([type=hidden], [disabled]), textarea, [role=radio][aria-checked=true]';
+const MAIN = 'button[data-main]';
+
 let opener: HTMLElement | null = null;
+let openedAt = '';
 
 function noteOpener() {
   const focused = document.activeElement;
   if (!(focused instanceof HTMLElement)) return false;
   const isNextStep = focused.matches('[role=dialog] *, [role=alertdialog] *');
-  if (!isNextStep) opener = focused;
+  if (!isNextStep) {
+    opener = focused.matches('body, h1') ? null : focused;
+    openedAt = window.location.pathname;
+  }
   return isNextStep;
 }
 
-type DialogProps = { title: string; mark?: ReactNode; onClose: () => void; children: ReactNode };
+export function endAtTitle() {
+  opener = null;
+}
+
+function whereItStarted() {
+  const isStillThere = opener?.isConnected && window.location.pathname === openedAt;
+  return isStillThere ? opener : document.querySelector('h1');
+}
+
+function firstStep(content: HTMLElement | null, opensKeyboard: boolean) {
+  const field = content?.querySelector<HTMLElement>(FIELD);
+  const typesOnGlass = window.matchMedia('(pointer: coarse)').matches && field?.matches('input, textarea');
+  if (field && (opensKeyboard || !typesOnGlass)) return field;
+  return (!field && content?.querySelector<HTMLElement>(MAIN)) || content;
+}
+
+type DialogProps = {
+  title: string;
+  mark?: ReactNode;
+  opensKeyboard?: boolean;
+  onClose: () => void;
+  children: ReactNode;
+};
 type FrameProps = DialogProps & {
   parts: typeof task | typeof question;
   open: boolean;
@@ -52,7 +81,8 @@ export function Dialog(props: DialogProps) {
   return <Frame parts={task} open={open} onOpenChange={setOpen} {...props} />;
 }
 
-function Frame({ parts, open, onOpenChange, title, mark, onClose, children }: FrameProps) {
+function Frame({ parts, open, onOpenChange, title, mark, opensKeyboard = false, onClose, children }: FrameProps) {
+  const content = useRef<HTMLDivElement>(null);
   const isWide = useIsWide();
   const openOnMount = useCallback(() => onOpenChange(true), [onOpenChange]);
   return (
@@ -65,7 +95,9 @@ function Frame({ parts, open, onOpenChange, title, mark, onClose, children }: Fr
       <span ref={openOnMount} hidden />
       <parts.Backdrop className="fixed inset-0 bg-shade transition-opacity data-ending-style:opacity-0 data-starting-style:opacity-0" />
       <parts.Content
-        finalFocus={() => opener}
+        ref={content}
+        initialFocus={parts === question ? 'auto' : () => firstStep(content.current, opensKeyboard)}
+        finalFocus={whereItStarted}
         className="m-auto flex h-fit max-h-[min(88dvh,44rem)] w-full max-w-lg flex-col rounded-xl border border-line bg-raised text-ink shadow-2xl not-data-[presentation=sheet]:fixed not-data-[presentation=sheet]:inset-0 not-data-[presentation=sheet]:transition-[opacity,translate,scale] not-data-[presentation=sheet]:duration-200 not-data-[presentation=sheet]:data-ending-style:translate-y-3 not-data-[presentation=sheet]:data-ending-style:opacity-0 not-data-[presentation=sheet]:data-starting-style:translate-y-3 not-data-[presentation=sheet]:data-starting-style:opacity-0 max-md:mb-0 max-md:max-w-none max-md:rounded-b-none md:w-[calc(100%-2rem)]"
       >
         <div className="relative grid min-h-0 gap-4 overflow-y-auto p-5 max-md:pb-8">
@@ -120,7 +152,8 @@ export function ConfirmDialog({
   const [parts] = useState(danger ? question : task);
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (open && (await onConfirm())) setOpen(false);
+    if (!open || disabled || pending) return;
+    if (await onConfirm()) setOpen(false);
   };
   return (
     <Frame parts={parts} open={open} onOpenChange={setOpen} title={title} mark={mark} onClose={onClose}>
@@ -128,7 +161,13 @@ export function ConfirmDialog({
         {children}
         <Problem>{problem}</Problem>
         <div className="flex flex-wrap gap-2 pt-1">
-          <Button type="submit" look={danger ? 'danger' : 'primary'} disabled={disabled} pending={pending}>
+          <Button
+            type="submit"
+            look={danger ? 'danger' : 'primary'}
+            disabled={disabled}
+            pending={pending}
+            focusableWhenDisabled
+          >
             {confirm}
           </Button>
           <parts.Close render={<Button>{cancel}</Button>} />

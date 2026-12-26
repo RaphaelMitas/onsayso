@@ -10,7 +10,7 @@ const geistSans = Geist({ variable: '--font-geist-sans', subsets: ['latin'] });
 const geistMono = Geist_Mono({ variable: '--font-geist-mono', subsets: ['latin'] });
 
 export const metadata: Metadata = {
-  description: 'Give everyone’s AI the access that person has, with a name on every action.',
+  description: 'Everyone’s AI app can work in the company’s tools, with only the access that person has.',
 };
 
 export const viewport: Viewport = {

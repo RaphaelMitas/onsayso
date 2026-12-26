@@ -3,16 +3,29 @@ import { mutation, query } from './_generated/server';
 import type { QueryCtx } from './_generated/server';
 import type { Doc, Id } from './_generated/dataModel';
 import { accessOf, grantsOn, levelIn, levelsWith, newRoster } from './lib/access';
+import { actionChanges, isStricter, toolChanges } from './lib/changeWords';
 import { cloudAccountOf } from './lib/cloudAccount';
-import { levelWords } from './lib/describe';
 import { closeAnswered, passSelfGain, waitingOn } from './lib/openAccess';
+import { onceOn } from './lib/passes';
 import { nameOf, reason, subjectCard } from './lib/present';
-import { askAgainAsChange } from './lib/becomeChange';
+import { askAgainAsChange, forgetGoAheads } from './lib/becomeChange';
 import { refuse } from './lib/refuse';
-import { log, needsAdmin, requireAdmin, requirePerson, requireToolRunner, runsTool } from './lib/viewer';
+import { awaitsAnswer } from './lib/requestFacts';
+import { handOver } from './lib/successors';
+import {
+  activeAdmins,
+  decidersOf,
+  log,
+  needsAdmin,
+  requireAdmin,
+  requirePerson,
+  requireToolRunner,
+  runsTool,
+} from './lib/viewer';
 import { actionCheck, level } from './schema';
 
 const MAX_TOOLS = 500;
+const statusWords = { paused: 'Paused', active: 'Turned on' };
 export const MAX_ACTIONS = 200;
 
 export async function visibleTools(ctx: QueryCtx) {
@@ -51,7 +64,9 @@ async function requestCard(ctx: QueryCtx, tool: Doc<'tools'>, personId: Id<'peop
     id: request._id,
     status: request.status,
     level: request.level,
+    agent: request.agent ?? null,
     note: request.note ?? null,
+    hasQuestion: awaitsAnswer(request),
     escalated: await needsAdmin(ctx, request, tool),
     decidedBy: await nameOf(ctx, request.decidedBy),
     askedAt: request._creationTime,
@@ -66,6 +81,7 @@ function toolCard(tool: Doc<'tools'>) {
     description: tool.description,
     kind: tool.kind,
     status: tool.status,
+    pausedByAdmin: tool.pausedByAdmin === true,
     browser: tool.browser,
   };
 }
@@ -75,6 +91,7 @@ export const home = query({
   handler: async (ctx) => {
     const person = await requirePerson(ctx);
     const access = await accessOf(ctx, person);
+    const admins = await activeAdmins(ctx);
     const tools = (await ctx.db.query('tools').take(MAX_TOOLS)).filter(
       (tool) => tool.status === 'active' || runsTool(person, tool),
     );
@@ -87,6 +104,7 @@ export const home = query({
         reasons: held ? await Promise.all(paths.map((path) => reason(ctx, path))) : [],
         owner: await nameOf(ctx, tool.ownerId),
         isOwner: tool.ownerId === person._id,
+        deciders: await decidersOf(ctx, { request: { personId: person._id }, tool }, admins),
         request: held === 'change' ? null : await requestCard(ctx, tool, person._id),
       };
     });
@@ -114,13 +132,18 @@ export const get = query({
       reasons: held ? await Promise.all(paths.map((path) => reason(ctx, path))) : [],
       owner: { id: tool.ownerId, name: await nameOf(ctx, tool.ownerId) },
       canManage: runsTool(person, tool),
+      deciders: await decidersOf(ctx, { request: { personId: person._id }, tool }, await activeAdmins(ctx)),
       request: held === 'change' ? null : await requestCard(ctx, tool, person._id),
       allowGroups: tool.allowGroups,
       logInputs: tool.logInputs,
       hasKey: tool.keyHash !== undefined,
       webUrl: tool.webUrl ?? null,
+      words: tool.words ?? '',
+      examples: tool.examples ?? [],
       account: tool.account ? { type: tool.account, connected: account?.status === 'active' } : null,
-      choices: Object.fromEntries(choices.map((choice) => [choice.key, choice.choice])),
+      choices: Object.fromEntries(
+        choices.filter(({ agent }) => agent === undefined).map((choice) => [choice.key, choice.choice]),
+      ),
       actions: actions
         .filter((action) => action.enabled || runsTool(person, tool))
         .map((action) => ({
@@ -136,6 +159,11 @@ export const get = query({
   },
 });
 
+async function askedBefore(ctx: QueryCtx, { requestId }: Doc<'grants'>) {
+  const request = requestId && (await ctx.db.get('requests', requestId));
+  return request ? { requestId, person: (await nameOf(ctx, request.personId)) ?? '', reason: request.reason } : null;
+}
+
 export const whoCanUse = query({
   args: { toolId: v.id('tools') },
   handler: async (ctx, { toolId }) => {
@@ -149,11 +177,18 @@ export const whoCanUse = query({
         openedBy: await nameOf(ctx, grant.openedBy),
         openedAt: grant._creationTime,
         selfApproved: grant.selfApproved === true,
+        asked: await askedBefore(ctx, grant),
         ...(await subjectCard(ctx, grant.subject, roster)),
       })),
     );
-    const total = (await levelsWith(ctx, grants, roster)).size;
-    return { total: tool.status === 'active' ? total : 0, rows };
+    const levels = tool.status === 'active' ? [...(await levelsWith(ctx, grants, roster)).values()] : [];
+    const change = levels.filter((held) => held === 'change').length;
+    return {
+      total: levels.length,
+      counts: { change, look: levels.length - change },
+      rows,
+      once: await onceOn(ctx, tool),
+    };
   },
 });
 
@@ -187,14 +222,13 @@ export const update = mutation({
     status: v.optional(v.union(v.literal('active'), v.literal('paused'))),
     ownerId: v.optional(v.id('people')),
   },
-  handler: async (ctx, { toolId, ...change }) => {
+  handler: async (ctx, { toolId, ownerId, ...change }) => {
     const { person, tool } = await requireToolRunner(ctx, toolId);
     if (tool.status === 'draft' && change.status) await requireAdmin(ctx);
-    if (change.ownerId) {
-      await requireAdmin(ctx);
-      const owner = await ctx.db.get('people', change.ownerId);
-      if (owner?.status !== 'active') refuse('Choose someone who is active.');
+    if (change.status === 'active' && tool.pausedByAdmin && !person.isAdmin) {
+      refuse('An admin paused this tool. Only an admin can turn it on again.');
     }
+    if (ownerId) await requireAdmin(ctx);
     if (change.name !== undefined && !change.name.trim()) refuse('Enter a name.');
     if (change.allowGroups === false) {
       const grants = await grantsOn(ctx, toolId);
@@ -202,14 +236,14 @@ export const update = mutation({
         refuse('Close this tool for groups and everyone first.');
       }
     }
-    await ctx.db.patch('tools', toolId, change);
+    const pausedByAdmin = change.status === 'paused' && (person.isAdmin || tool.pausedByAdmin === true);
+    await ctx.db.patch('tools', toolId, { ...change, ...(change.status ? { pausedByAdmin } : {}) });
     if (change.status === 'active') await closeAnswered(ctx, await waitingOn(ctx, toolId), person._id);
-    const detail = change.status
-      ? change.status === 'paused'
-        ? 'Paused'
-        : 'Turned on'
-      : `Changed ${Object.keys(change).join(', ')}`;
-    await log(ctx, { kind: 'tool.changed', actorId: person._id, toolId, detail });
+    const switched = change.status === undefined || change.status === tool.status ? [] : [statusWords[change.status]];
+    for (const detail of [...toolChanges(tool, change), ...switched]) {
+      await log(ctx, { kind: 'tool.changed', actorId: person._id, toolId, detail });
+    }
+    if (ownerId) await handOver(ctx, person, { tools: [{ id: toolId, next: ownerId }], groups: [] });
   },
 });
 
@@ -227,15 +261,16 @@ export const updateAction = mutation({
     if (change.title !== undefined && !change.title.trim()) refuse('Enter a name.');
     const { toolId } = action;
     await ctx.db.patch('actions', actionId, change);
-    if (change.level === undefined || change.level === action.level) {
-      await log(ctx, { kind: 'tool.changed', actorId: person._id, toolId, detail: `Changed "${action.title}"` });
-      return;
+    if (change.check && isStricter(change.check, action.check)) await forgetGoAheads(ctx, action);
+    if (change.level === 'change' && action.level === 'look' && change.check === undefined) {
+      await askAgainAsChange(ctx, action);
     }
-    const detail = `Moved "${action.title}" from "${levelWords[action.level]}" to "${levelWords[change.level]}"`;
-    await log(ctx, { kind: 'tool.changed', actorId: person._id, toolId, detail });
-    if (change.level === 'change' && change.check === undefined) await askAgainAsChange(ctx, action);
-    if (change.level === 'look') {
-      await passSelfGain(ctx, { actor: person, toolId, detail: `${person.name}: ${detail}` });
+    const details = actionChanges(action, (await ctx.db.get('actions', actionId)) ?? action);
+    for (const detail of details) {
+      await log(ctx, { kind: 'tool.changed', actorId: person._id, toolId, detail });
+    }
+    if (change.level === 'look' && action.level === 'change') {
+      await passSelfGain(ctx, { actor: person, toolId, detail: `${person.name}: ${details.join('. ')}` });
     }
   },
 });

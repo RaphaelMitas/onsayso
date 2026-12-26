@@ -1,9 +1,13 @@
 import rateLimiter from '@convex-dev/rate-limiter/test';
 import type { TestConvex } from 'convex-test';
+import type { FunctionArgs } from 'convex/server';
 import { convexTest } from 'convex-test';
 import { vi } from 'vitest';
 import { api, internal } from '@/convex/_generated/api';
+import type { Id } from '@/convex/_generated/dataModel';
 import schema from '@/convex/schema';
+
+type Decision = FunctionArgs<typeof api.requests.decide>['decision'];
 
 const modules = import.meta.glob('../../convex/**/*.*s');
 
@@ -16,13 +20,13 @@ async function giveRequestToMira(t: TestConvex<typeof schema>) {
     const request = await ctx.db.query('requests').first();
     if (!mira || !request) throw new Error('The demo company starts with Mira and one request');
     const reason = 'Refund ride 88213, the dock never locked.';
-    await ctx.db.patch('requests', request._id, { personId: mira._id, reason });
+    await ctx.db.patch('requests', request._id, { personId: mira._id, reason, attempt: undefined });
   });
 }
 
-export async function newCompany() {
+export async function newCompany({ transactionLimits = false } = {}) {
   vi.stubEnv('DEMO_JWKS', '{"keys":[]}');
-  const t = convexTest(schema, modules);
+  const t = convexTest({ schema, modules, transactionLimits });
   rateLimiter.register(t);
   await t.mutation(internal.demo.seed, {});
   await giveRequestToMira(t);
@@ -54,5 +58,10 @@ export async function newCompany() {
     const [request] = (await as('selin').query(api.requests.inbox, {})).yours;
     return request.id;
   };
-  return { t, as, personId, toolId, groupId, levelOf, waitingRequest };
+  const decide = async (key: string, requestId: Id<'requests'>, decision: Decision) => {
+    const request = await as(key).query(api.requests.get, { requestId });
+    const seen = { level: request?.level ?? 'look', version: request?.version ?? 0 };
+    await as(key).mutation(api.requests.decide, { requestId, seen, decision });
+  };
+  return { t, as, decide, personId, toolId, groupId, levelOf, waitingRequest };
 }

@@ -1,5 +1,6 @@
 import { CfWorkerJsonSchemaValidator } from '@modelcontextprotocol/server/validators/cf-worker';
 import type { JsonSchemaType } from '@modelcontextprotocol/server';
+import type { Doc } from '../_generated/dataModel';
 
 const MAX_INPUT = 100_000;
 
@@ -14,14 +15,33 @@ export function readSchema(schema: string): JsonSchemaType & { properties?: Reco
   return JSON.parse(schema);
 }
 
-export function inputProblem(schema: string, input: string) {
+export function wrongIn(schema: string, input: string) {
   if (input.length > MAX_INPUT) return 'This input is too long.';
-  const checked = new CfWorkerJsonSchemaValidator().getValidator(readSchema(schema))(readInput(input));
+  const lenient = { ...readSchema(schema), required: [] };
+  const checked = new CfWorkerJsonSchemaValidator().getValidator(lenient)(readInput(input));
   if (checked.valid) return null;
   const reason = (checked.errorMessage ?? '').split('; ').at(-1) ?? '';
   const [, field, detail] = /^#\/?([^:]*): (.*)$/.exec(reason) ?? [];
   if (!field) return detail ?? 'The input does not fit this action.';
-  return detail === 'False boolean schema.' ? `There is no field "${field}".` : `Field "${field}": ${detail}`;
+  if (detail === 'False boolean schema.') return `There is no field "${field}".`;
+  const hint = fieldsOf(schema).find(({ name }) => name === field)?.hint;
+  const isPattern = detail.includes('match pattern') && hint;
+  return isPattern ? `Field "${field}" does not fit. Expected: ${hint}.` : `Field "${field}": ${detail}`;
+}
+
+export function gapsIn(schema: string, input: string) {
+  const sent = readInput(input);
+  return fieldsOf(schema).filter(({ name, isRequired }) => isRequired && !Object.hasOwn(sent, name));
+}
+
+export const gapWords = (gaps: { name: string; hint: string }[]) =>
+  gaps.map(({ name, hint }) => (hint ? `${name} (${hint})` : name)).join(', ');
+
+export function inputProblem(schema: string, input: string) {
+  const wrong = wrongIn(schema, input);
+  if (wrong) return wrong;
+  const gaps = gapsIn(schema, input);
+  return gaps.length > 0 ? `Missing: ${gapWords(gaps)}.` : null;
 }
 
 function humanise(name: string) {
@@ -54,6 +74,22 @@ export function factsOf(schema: string, input: ActionInput) {
   }));
 }
 
-export function fillLabel(template: string, input: ActionInput) {
+function fillLabel(template: string, input: ActionInput) {
   return template.replace(/\{(\w+)\}/g, (_, name: string) => (Object.hasOwn(input, name) ? asText(input[name]) : ''));
+}
+
+const MAX_IN_LABEL = 60;
+const VALUES_IN_LABEL = 2;
+
+export function labelOf(
+  { confirmLabel, title, inputSchema }: Pick<Doc<'actions'>, 'confirmLabel' | 'title' | 'inputSchema'>,
+  input: ActionInput,
+) {
+  const fields = [...(confirmLabel ?? '').matchAll(/\{(\w+)\}/g)];
+  if (confirmLabel && fields.every(([, name]) => Object.hasOwn(input, name))) return fillLabel(confirmLabel, input);
+  const values = factsOf(inputSchema, input)
+    .map(({ value }) => value)
+    .filter((value) => value !== '' && value.length <= MAX_IN_LABEL)
+    .slice(0, VALUES_IN_LABEL);
+  return values.length > 0 ? `${title}: ${values.join(', ')}` : title;
 }

@@ -1,7 +1,7 @@
 'use client';
 
 import { Checkbox as BaseCheckbox, CheckboxIndicator } from '@ui-sdk/react/checkbox';
-import { Field, FieldLabel } from '@ui-sdk/react/field';
+import { Field, FieldError, FieldLabel } from '@ui-sdk/react/field';
 import { Radio, RadioGroup, RadioIndicator } from '@ui-sdk/react/radio';
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from '@ui-sdk/react/segmented-control';
 import { Switch as BaseSwitch, SwitchThumb } from '@ui-sdk/react/switch';
@@ -55,16 +55,23 @@ export function Segmented<T extends string>({
 
 type Choice<T> = { value: T; label: string; detail?: string; mark?: ReactNode; autoFocus?: boolean };
 
-type ChoicesProps<T> = { legend: string; options: Choice<T>[]; value: T; onChange: (value: T) => void };
+type ChoicesProps<T> = {
+  legend: string;
+  options: Choice<T>[];
+  value: T | null;
+  onChange: (value: T) => void;
+  ifMissing?: string;
+};
 
-export function Choices<T extends string>({ legend, options, value, onChange }: ChoicesProps<T>) {
+export function Choices<T extends string>({ legend, options, value, onChange, ifMissing }: ChoicesProps<T>) {
   return (
     <Field className="min-w-0">
       <FieldLabel className="mb-2 block font-semibold">{legend}</FieldLabel>
       <RadioGroup<T>
         value={value}
+        required={ifMissing !== undefined}
         onValueChange={(next) => next && onChange(next)}
-        className="divide-y divide-line overflow-hidden rounded-lg border border-edge"
+        className="divide-y divide-line overflow-hidden rounded-lg border border-edge data-invalid:border-no"
       >
         {options.map((option) => (
           <label
@@ -86,19 +93,50 @@ export function Choices<T extends string>({ legend, options, value, onChange }: 
           </label>
         ))}
       </RadioGroup>
+      {ifMissing && <FieldError className="mt-1.5 font-medium text-no">{ifMissing}</FieldError>}
     </Field>
   );
 }
 
-type CheckboxProps = { checked: boolean; onChange: (checked: boolean) => void; describedBy?: string };
+export function Tiles<T extends string>({ legend, options, value, onChange }: ChoicesProps<T>) {
+  return (
+    <Field className="min-w-0">
+      <FieldLabel className="mb-2.5 block text-[15px] font-semibold">{legend}</FieldLabel>
+      <RadioGroup<T>
+        value={value}
+        onValueChange={(next) => next && onChange(next)}
+        className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5"
+      >
+        {options.map((option) => (
+          <label
+            key={option.value}
+            className="min-w-0 rounded-xl border border-edge px-3.5 max-sm:last:odd:col-span-2 py-3 transition-colors hover:bg-fill/60 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent has-data-checked:border-accent has-data-checked:bg-tint has-data-checked:ring-1 has-data-checked:ring-accent"
+          >
+            <Radio value={option.value} className="sr-only" />
+            <span className="block font-medium">{option.label}</span>
+            {option.detail && <span className="block text-sm leading-tight text-soft">{option.detail}</span>}
+          </label>
+        ))}
+      </RadioGroup>
+    </Field>
+  );
+}
 
-export function Checkbox({ checked, onChange, describedBy }: CheckboxProps) {
+type CheckboxProps = {
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  describedBy?: string;
+  disabled?: boolean;
+};
+
+export function Checkbox({ checked, onChange, describedBy, disabled }: CheckboxProps) {
   return (
     <BaseCheckbox
       checked={checked}
+      disabled={disabled}
       onCheckedChange={(next) => onChange(next === true)}
       aria-describedby={describedBy}
-      className="mt-0.5 grid size-4.5 flex-none place-items-center rounded border border-soft bg-raised text-onink data-checked:border-accent data-checked:bg-accent"
+      className="mt-0.5 grid size-4.5 flex-none place-items-center rounded border border-soft bg-raised text-onink data-checked:border-accent data-checked:bg-accent data-disabled:opacity-40"
     >
       <CheckboxIndicator className={mark}>
         <DoneIcon className="size-3.5 stroke-[2.5]" />

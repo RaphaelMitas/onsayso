@@ -1,11 +1,12 @@
+import type { ObjectType } from 'convex/values';
 import { v } from 'convex/values';
 import { mutation, query } from './_generated/server';
-import type { QueryCtx } from './_generated/server';
+import type { MutationCtx, QueryCtx } from './_generated/server';
 import type { Doc } from './_generated/dataModel';
 import type { Level, Subject } from './lib/access';
 import { covers, grantsOn, levelsWith, newRoster, peopleIn, sameSubject } from './lib/access';
 import { levelWords } from './lib/describe';
-import { setGrant } from './lib/openAccess';
+import { selfGainRule, setGrant } from './lib/openAccess';
 import { subjectCard } from './lib/present';
 import { refuse } from './lib/refuse';
 import { log, requireToolRunner } from './lib/viewer';
@@ -26,7 +27,7 @@ export async function assertGrantable(ctx: QueryCtx, tool: Doc<'tools'>, who: Su
 export const preview = query({
   args: change,
   handler: async (ctx, args) => {
-    await requireToolRunner(ctx, args.toolId);
+    const { person: viewer } = await requireToolRunner(ctx, args.toolId);
     const roster = await newRoster(ctx);
     const grants = await grantsOn(ctx, args.toolId);
     const others = grants.filter((grant) => !sameSubject(grant.subject, args.subject));
@@ -42,24 +43,33 @@ export const preview = query({
       else if (was !== null && !covers(will, was)) counts.lose += 1;
       else if (was !== null) counts.keep += 1;
     }
-    return counts;
+    const own = after.get(viewer._id) ?? null;
+    const gainsSelf = own !== null && !covers(before.get(viewer._id) ?? null, own);
+    return { ...counts, forYou: gainsSelf ? await selfGainRule(ctx, viewer, args.subject) : null };
   },
 });
 
+export async function changeGrant(
+  ctx: MutationCtx,
+  { toolId, subject: who, level: wanted, why }: ObjectType<typeof change> & { why?: string },
+) {
+  const { person, tool } = await requireToolRunner(ctx, toolId);
+  const existing = (await grantsOn(ctx, toolId)).find((grant) => sameSubject(grant.subject, who));
+  if (wanted && !covers(existing?.level ?? null, wanted)) await assertGrantable(ctx, tool, who);
+  await setGrant(ctx, { actor: person, toolId, who, level: wanted });
+  const { name } = await subjectCard(ctx, who, await newRoster(ctx));
+  const what = wanted ? `Opened for ${name}: ${levelWords[wanted]}` : `Closed for ${name}`;
+  await log(ctx, {
+    kind: wanted ? 'access.opened' : 'access.closed',
+    actorId: person._id,
+    toolId,
+    personId: who.type === 'person' ? who.id : undefined,
+    groupId: who.type === 'group' ? who.id : undefined,
+    detail: why ? `${what}, ${why}` : what,
+  });
+}
+
 export const set = mutation({
   args: change,
-  handler: async (ctx, { toolId, subject: who, level: wanted }) => {
-    const { person, tool } = await requireToolRunner(ctx, toolId);
-    if (wanted) await assertGrantable(ctx, tool, who);
-    await setGrant(ctx, { actor: person, toolId, who, level: wanted });
-    const { name } = await subjectCard(ctx, who, await newRoster(ctx));
-    await log(ctx, {
-      kind: wanted ? 'access.opened' : 'access.closed',
-      actorId: person._id,
-      toolId,
-      personId: who.type === 'person' ? who.id : undefined,
-      groupId: who.type === 'group' ? who.id : undefined,
-      detail: wanted ? `Opened for ${name}: ${levelWords[wanted]}` : `Closed for ${name}`,
-    });
-  },
+  handler: async (ctx, args) => await changeGrant(ctx, args),
 });

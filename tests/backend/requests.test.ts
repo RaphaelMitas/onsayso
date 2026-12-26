@@ -7,6 +7,7 @@ describe('requests', () => {
     const { as, personId, levelOf, waitingRequest } = await newCompany();
     await as('selin').mutation(api.requests.decide, {
       requestId: await waitingRequest(),
+      seen: { level: 'change', version: 0 },
       decision: { type: 'open', subject: { type: 'person', id: await personId('mira') }, level: 'change' },
     });
     expect(await levelOf('mira', 'billing')).toBe('change');
@@ -15,14 +16,15 @@ describe('requests', () => {
 
   test('opening for a group reaches people who join later', async () => {
     const { as, personId, groupId, levelOf, waitingRequest } = await newCompany();
-    const crew = await groupId('Refund crew');
+    const crew = await groupId('Dock help');
     await as('selin').mutation(api.requests.decide, {
       requestId: await waitingRequest(),
+      seen: { level: 'change', version: 0 },
       decision: { type: 'open', subject: { type: 'group', id: crew }, level: 'change' },
     });
     const noor = await personId('noor');
-    const preview = await as('mira').query(api.groups.previewAdd, { groupId: crew, personId: noor });
-    expect(preview.gains.map((gain) => gain.slug).sort()).toEqual(['billing', 'dock']);
+    const preview = await as('mira').query(api.groups.previewJoin, { groupId: crew, personIds: [noor] });
+    expect(preview.map((gain) => gain.slug).sort()).toEqual(['billing', 'dock']);
     await as('mira').mutation(api.groups.addMember, { groupId: crew, personId: noor });
     expect(await levelOf('noor', 'billing')).toBe('change');
     await as('mira').mutation(api.groups.removeMember, { groupId: crew, personId: noor });
@@ -34,6 +36,7 @@ describe('requests', () => {
     await expect(
       as('selin').mutation(api.requests.decide, {
         requestId: await waitingRequest(),
+        seen: { level: 'change', version: 0 },
         decision: { type: 'open', subject: { type: 'group', id: await groupId('Hardware') }, level: 'look' },
       }),
     ).rejects.toThrow('Choose Mira Adler');
@@ -46,6 +49,7 @@ describe('requests', () => {
     await t.run(async (ctx) => await ctx.db.insert('memberships', { groupId: hardware, personId: noor }));
     await as('tomasz').mutation(api.requests.decide, {
       requestId,
+      seen: { level: 'look', version: 0 },
       decision: { type: 'open', subject: { type: 'group', id: hardware }, level: 'look' },
     });
     expect(await levelOf('ines', 'dock')).toBe('change');
@@ -56,7 +60,7 @@ describe('requests', () => {
     'access opened %s answers the waiting request',
     async (way) => {
       const { as, personId, toolId, groupId } = await newCompany();
-      const [dock, crew, noor] = [await toolId('dock'), await groupId('Refund crew'), await personId('noor')];
+      const [dock, crew, noor] = [await toolId('dock'), await groupId('Dock help'), await personId('noor')];
       const requestId = await as('noor').mutation(api.requests.make, {
         toolId: dock,
         level: 'look',
@@ -94,12 +98,15 @@ describe('requests', () => {
     const stock = { toolId: await toolId('stock'), subject: { type: 'person' as const, id: await personId('tomasz') } };
     await as('tomasz').mutation(api.grants.set, { ...stock, level: null });
     await as('tomasz').mutation(api.requests.make, { toolId: stock.toolId, level: 'look', reason: 'Counting' });
-    expect(await counts()).toEqual({ yours: 1, others: 2 });
+    expect(await counts()).toEqual({ yours: 1, others: 1 });
     await as('jonas').mutation(api.people.update, { personId: await personId('selin'), status: 'suspended' });
-    expect(await counts()).toEqual({ yours: 2, others: 2 });
+    expect(await counts()).toEqual({ yours: 2, others: 0 });
     const home = await as('mira').query(api.tools.home, {});
     expect(home.find((tool) => tool.slug === 'billing')?.request?.escalated).toBe(true);
-    expect((await as('jonas').query(api.requests.inbox, {})).others.every((request) => request.escalated)).toBe(true);
+    expect((await as('jonas').query(api.requests.inbox, {})).yours.map(({ escalated }) => escalated)).toEqual([
+      true,
+      true,
+    ]);
   });
 
   test('nobody floods owners with requests', async () => {
@@ -113,15 +120,14 @@ describe('requests', () => {
     await expect(askAndWithdraw()).rejects.toThrow('a lot of requests');
   });
 
-  test('declining needs a note and shows it to the person', async () => {
-    const { as, waitingRequest } = await newCompany();
-    const requestId = await waitingRequest();
-    const decline = (note: string) =>
-      as('selin').mutation(api.requests.decide, { requestId, decision: { type: 'decline', note } });
-    await expect(decline(' ')).rejects.toThrow('Say what Mira Adler should do instead');
-    await decline('Send refunds to me for now.');
+  test.each([
+    ['Send refunds to me for now.', 'Send refunds to me for now.'],
+    [' ', null],
+  ])('declining with the note "%s" shows it to the person', async (written, shown) => {
+    const { as, decide, waitingRequest } = await newCompany();
+    await decide('selin', await waitingRequest(), { type: 'decline', note: written });
     const billing = (await as('mira').query(api.tools.home, {})).find((tool) => tool.slug === 'billing');
-    expect(billing?.request).toMatchObject({ status: 'declined', note: 'Send refunds to me for now.' });
+    expect(billing?.request).toMatchObject({ status: 'declined', note: shown });
   });
 
   test('strangers cannot see or decide a request, and nobody decides twice', async () => {
@@ -130,6 +136,7 @@ describe('requests', () => {
     const mira = await personId('mira');
     const open = {
       requestId,
+      seen: { level: 'change' as const, version: 0 },
       decision: { type: 'open' as const, subject: { type: 'person' as const, id: mira }, level: 'look' as const },
     };
     await expect(as('mira').mutation(api.requests.decide, open)).rejects.toThrow('Only the owner');
@@ -153,7 +160,7 @@ describe('groups', () => {
   test('only the person who runs a group or an admin changes it', async () => {
     const { as, personId, groupId } = await newCompany();
     const noor = await personId('noor');
-    const crew = await groupId('Refund crew');
+    const crew = await groupId('Dock help');
     await expect(as('lena').mutation(api.groups.addMember, { groupId: crew, personId: noor })).rejects.toThrow(
       'Only the person who runs this group',
     );
@@ -164,7 +171,7 @@ describe('groups', () => {
 
   test('removing a group closes what it opened', async () => {
     const { as, groupId, levelOf } = await newCompany();
-    await as('mira').mutation(api.groups.remove, { groupId: await groupId('Refund crew') });
+    await as('mira').mutation(api.groups.remove, { groupId: await groupId('Dock help') });
     expect(await levelOf('mira', 'dock')).toBeNull();
     expect(await levelOf('omar', 'dock')).toBe('change');
   });

@@ -2,6 +2,7 @@
 
 import { useMutation, useQueries, useQuery } from 'convex/react';
 import type { FunctionReturnType } from 'convex/server';
+import type { ReactNode } from 'react';
 import { useMemo, useState } from 'react';
 import { api } from '@/convex/_generated/api';
 import type { Doc, Id } from '@/convex/_generated/dataModel';
@@ -23,12 +24,15 @@ export type AccessChange = {
 
 type Counts = FunctionReturnType<typeof api.grants.preview>;
 
+const NOT_FOR_YOURSELF =
+  'This would open it for you alone, or for a group with fewer than 3 people who have signed in. Ask the owner or another admin.';
+
 const isCounts = (value: Counts | Error | undefined): value is Counts =>
   value !== undefined && !(value instanceof Error);
 
 function impact(
   { tool, subject, subjectName, level }: AccessChange,
-  { size, gain, lose, keep }: Counts,
+  { size, gain, lose, keep, forYou }: Counts,
   browser: Doc<'tools'>['browser'],
 ) {
   const isPerson = subject.type === 'person';
@@ -37,6 +41,10 @@ function impact(
   const outside = browser === 'own' && gain + lose > 0 ? [ownSignIn(tool.name)] : [];
   const verb = (count: number, one: string, many: string) => (count === 1 ? one : many);
   const lines: string[] = [];
+  if (forYou === 'shared') lines.push('You get it too. The owner and the other admins are told.');
+  if (forYou === 'alone')
+    lines.push('You open this for yourself, as the only admin. It is marked, and the owner is told.');
+  if (forYou === 'refused') lines.push(NOT_FOR_YOURSELF);
   if (level === null) {
     if (isPerson) {
       lines.push(
@@ -89,9 +97,15 @@ function impact(
   };
 }
 
-type ReviewProps = { changes: AccessChange[]; onSaved: () => void; onClose: () => void };
+type ReviewProps = {
+  changes: AccessChange[];
+  save?: () => Promise<void>;
+  onSaved: () => void;
+  onClose: () => void;
+  children?: ReactNode;
+};
 
-export function ReviewChanges({ changes, onSaved, onClose }: ReviewProps) {
+export function ReviewChanges({ changes, save: saveTogether, onSaved, onClose, children }: ReviewProps) {
   const setGrant = useMutation(api.grants.set);
   const { run, pending, problem } = useRun();
   const [frozen, setFrozen] = useState<Record<string, Counts | Error | undefined> | null>(null);
@@ -114,13 +128,15 @@ export function ReviewChanges({ changes, onSaved, onClose }: ReviewProps) {
     return tool && isCounts(counts) ? [{ change, ...impact(change, counts, tool.browser) }] : [];
   });
   const isReady = rows.length === changes.length;
+  const isRefused = Object.values(previews).some((counts) => isCounts(counts) && counts.forYou === 'refused');
   const only = changes.length === 1 ? rows[0] : undefined;
   const closesSomething = changes.every((change) => change.level === null);
 
   const save = () =>
     run(async () => {
       setFrozen(live);
-      for (const { tool, subject, level } of changes) await setGrant({ toolId: tool.id, subject, level });
+      if (saveTogether) await saveTogether();
+      else for (const { tool, subject, level } of changes) await setGrant({ toolId: tool.id, subject, level });
       notify(changes.length === 1 ? `${changes[0].tool.name} updated` : `${changes.length} changes saved`);
       onSaved();
     });
@@ -136,7 +152,7 @@ export function ReviewChanges({ changes, onSaved, onClose }: ReviewProps) {
       mark={only && <ToolMark slug={only.change.tool.slug} name={only.change.tool.name} />}
       confirm={only?.button ?? `Save ${plural(changes.length, 'change', 'changes')}`}
       danger={closesSomething}
-      disabled={!isReady}
+      disabled={!isReady || isRefused}
       pending={pending}
       problem={problem}
       onConfirm={() => void save()}
@@ -159,6 +175,7 @@ export function ReviewChanges({ changes, onSaved, onClose }: ReviewProps) {
           ))}
         </ul>
       )}
+      {children}
     </ConfirmDialog>
   );
 }

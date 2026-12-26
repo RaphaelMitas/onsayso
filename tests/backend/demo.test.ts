@@ -47,11 +47,10 @@ test('the scripted agent can run again after it finished', async () => {
   expect(await runOnce()).toBe('done');
   expect(await runOnce()).toBe('done');
   const { call } = await agentOf('selin');
-  await call('billing_create_refund', { ride: '88213', rider: 'Jule Peters', amount: '14.20' });
-  const { id } = await waitingCheck('selin');
-  await as('selin').mutation(api.checks.decide, { checkId: id, go: true, remember: false });
-  await runScheduled();
-  expect((await call('wait_for', { id })).text).toContain('Ride 88213 was already refunded in full.');
+  const again = await call('billing_create_refund', { ride: '88213', rider: 'Jule Peters', amount: '14.20' });
+  expect(again).toMatchObject({ failed: true });
+  expect(again.text).toContain('Ride 88213 was already refunded by Selin Kaya just now');
+  expect(await waitingCheck('selin')).toBeUndefined();
 });
 
 describe('the scripted agent while it waits', () => {
@@ -64,14 +63,15 @@ describe('the scripted agent while it waits', () => {
 
   async function waitingAgent() {
     const company = await newCompanyWithAgents();
-    const { t, as, personId, waitingRequest } = company;
+    const { t, as, decide, personId, waitingRequest } = company;
     const say = async () => await as('mira').action(api.demoAgent.say, {});
     const scene = async () => await as('mira').query(api.demoAgent.scene, {});
     const pass = async (ms: number) => await vi.advanceTimersByTimeAsync(ms);
     const open = async (level: 'look' | 'change' = 'change') =>
-      await as('selin').mutation(api.requests.decide, {
-        requestId: await waitingRequest(),
-        decision: { type: 'open', subject: { type: 'person', id: await personId('mira') }, level },
+      await decide('selin', await waitingRequest(), {
+        type: 'open',
+        subject: { type: 'person', id: await personId('mira') },
+        level,
       });
     const checks = async () => await t.run(async (ctx) => await ctx.db.query('checks').take(10));
     const requests = async () => await t.run(async (ctx) => await ctx.db.query('requests').take(10));
@@ -95,7 +95,7 @@ describe('the scripted agent while it waits', () => {
     await pass(5000);
     expect(await checks()).toHaveLength(1);
     expect((await scene())?.check).toMatchObject({ status: 'done' });
-    expect((await lastCalls())[0]).toMatchObject({ agent: 'Scripted agent', status: 'done' });
+    expect((await lastCalls())[0]).toMatchObject({ agent: 'Demo assistant', status: 'done' });
   });
 
   test('stops when the owner opens less, and does not ask again by itself', async () => {
@@ -107,13 +107,16 @@ describe('the scripted agent while it waits', () => {
     expect(await requests()).toHaveLength(1);
   });
 
-  test('gives up after five minutes', async () => {
-    const { say, pass, open, checks } = await waitingAgent();
+  test.each(['open', 'once'] as const)('goes on however late the yes comes: %s', async (type) => {
+    const { say, scene, pass, open, checks, decide, waitingRequest } = await waitingAgent();
     await say();
-    await pass(5 * 60_000 + 2000);
-    await open();
-    await pass(5000);
-    expect(await checks()).toHaveLength(0);
+    await pass(60 * 60_000);
+    if (type === 'open') await open();
+    else await decide('selin', await waitingRequest(), { type: 'once' });
+    expect((await scene())?.isAllowed).toBe(true);
+    await pass(1000);
+    expect(await checks()).toHaveLength(1);
+    expect((await scene())?.check).toMatchObject({ status: 'waiting' });
   });
 
   test('starting over ends it', async () => {
@@ -138,6 +141,6 @@ describe('the scripted agent while it waits', () => {
     await say();
     await open();
     await pass(2000);
-    expect((await lastCalls())[0]).toMatchObject({ agent: 'Scripted agent', status: 'done' });
+    expect((await lastCalls())[0]).toMatchObject({ agent: 'Demo assistant', status: 'done' });
   });
 });

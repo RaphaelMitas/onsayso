@@ -2,7 +2,24 @@ import { v } from 'convex/values';
 import type { Doc, Id } from './_generated/dataModel';
 import type { MutationCtx } from './_generated/server';
 import { env, internalMutation, mutation, query } from './_generated/server';
-import { DEMO_DOCK, DEMO_OFFICE, demoGroups, demoPeople, demoRecords, demoTools } from './lib/demoCompany';
+import {
+  DEMO_DOCK,
+  DEMO_OFFICE,
+  demoAttempt,
+  demoChanges,
+  demoCounts,
+  demoEarlierUsage,
+  demoGroups,
+  demoPeople,
+  demoPilot,
+  demoRecords,
+  demoStatements,
+  demoTimeBefore,
+  demoTools,
+  demoWishes,
+} from './lib/demoCompany';
+import { fillCounts } from './lib/demoNumbers';
+import { monthBefore } from './lib/months';
 import { refuse } from './lib/refuse';
 import { saveSettings } from './lib/settings';
 import { monthOf } from './lib/usage';
@@ -10,6 +27,7 @@ import schema from './schema';
 import { toolCalled } from './tools';
 
 const CLEAR_LIMIT = 4000;
+const DAY = 24 * 60 * 60_000;
 const tables = Object.keys(schema.tables) as (keyof typeof schema.tables)[];
 
 function requireDemo() {
@@ -39,7 +57,13 @@ function pick<T>(map: Map<string, T>, key: string) {
 }
 
 async function fill(ctx: MutationCtx, wiring?: Map<string, Wiring>) {
-  await saveSettings(ctx, { companyName: 'Rackline', emailDomains: ['rackline.example'], setupDone: true });
+  await saveSettings(ctx, {
+    companyName: 'Rackline',
+    emailDomains: ['rackline.example'],
+    setupDone: true,
+    requestTimeBefore: demoTimeBefore,
+    ...demoStatements,
+  });
 
   const people = new Map<string, Id<'people'>>();
   for (const { key, name, team, isAdmin } of demoPeople) {
@@ -83,7 +107,9 @@ async function fill(ctx: MutationCtx, wiring?: Map<string, Wiring>) {
       logInputs: true,
     });
     tools.set(tool.slug, toolId);
-    await ctx.db.insert('usage', { toolId, month, ...usage });
+    for (const [ago, counted] of [usage, ...demoEarlierUsage[tool.slug]].entries()) {
+      await ctx.db.insert('usage', { toolId, month: monthBefore(month, ago), ...counted });
+    }
     for (const { input, ...action } of actions) {
       await ctx.db.insert('actions', {
         ...action,
@@ -105,17 +131,43 @@ async function fill(ctx: MutationCtx, wiring?: Map<string, Wiring>) {
     }
   }
 
+  await fillCounts(ctx, { month, counts: demoCounts, personIds: [...people.values()] });
   for (const record of demoRecords) await ctx.db.insert('sampleRecords', record);
+
+  const { tool: pilotTool, startedDaysAgo, endedDaysAgo, ...pilot } = demoPilot;
+  await ctx.db.insert('pilots', {
+    ...pilot,
+    groupId: await ctx.db.insert('groups', { name: pilot.groupName, source: 'local', status: 'archived' }),
+    tools: demoTools.filter(({ slug }) => slug === pilotTool).map(({ slug, name }) => ({ slug, name })),
+    startedAt: Date.now() - startedDaysAgo * DAY,
+    endedAt: Date.now() - endedDaysAgo * DAY,
+    endedBy: pick(people, 'jonas'),
+    closed: [],
+  });
+
+  for (const { person, supporters, text } of demoWishes) {
+    await ctx.db.insert('wishes', {
+      text,
+      personId: pick(people, person),
+      supporters: supporters.map((key) => pick(people, key)),
+      status: 'waiting',
+    });
+  }
 
   const mira = pick(people, 'mira');
   const lena = pick(people, 'lena');
   const billing = pick(tools, 'billing');
+  const refund = await ctx.db
+    .query('actions')
+    .withIndex('by_tool', (q) => q.eq('toolId', billing).eq('name', 'create_refund'))
+    .unique();
   await ctx.db.insert('requests', {
     personId: lena,
     toolId: billing,
     level: 'change',
     reason: 'Refund ride 88190, it was charged twice.',
     agent: 'Claude',
+    attempt: refund ? { actionId: refund._id, ...demoAttempt } : undefined,
     status: 'waiting',
     escalated: false,
   });
@@ -126,6 +178,13 @@ async function fill(ctx: MutationCtx, wiring?: Map<string, Wiring>) {
     toolId: billing,
     detail: 'Lena Okafor asked to look up and change things',
   });
+
+  for (const { actor, tool, detail } of demoChanges) {
+    const change = { kind: 'tool.changed' as const, actorId: pick(people, actor), toolId: pick(tools, tool), detail };
+    await ctx.db.insert('events', change);
+  }
+  const claude = { personId: mira, agent: 'Claude', verified: true, lastUsedAt: Date.now() };
+  await ctx.db.insert('agentsSeen', claude);
 
   const earlier = [
     { tool: 'rider', action: 'Look up a ride', door: 'agent', agent: 'Claude', inputs: '{"ride":"88213"}' },
