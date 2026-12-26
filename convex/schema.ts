@@ -70,8 +70,10 @@ export default defineSchema({
     directorySyncedAt: v.optional(v.number()),
     directoryError: v.optional(v.string()),
     directoryAlertedAt: v.optional(v.number()),
+    directoryFailingSince: v.optional(v.number()),
     agentsPaused: v.optional(v.object({ by: v.id('people'), at: v.number(), reason: v.string() })),
     recordGuardianId: v.optional(v.id('people')),
+    guardianEnd: v.optional(v.object({ by: v.id('people'), at: v.number() })),
     retentionCut: v.optional(v.object({ days: v.number(), at: v.number() })),
   }),
 
@@ -332,8 +334,11 @@ export default defineSchema({
     open: v.boolean(),
     searchId: v.optional(v.id('toolSearches')),
     agreedBy: v.optional(v.id('people')),
+    status: v.optional(v.union(v.literal('waiting'), v.literal('declined'))),
+    openedAt: v.optional(v.number()),
   })
     .index('by_person', ['personId'])
+    .index('by_status', ['status'])
     .index('by_search', ['searchId', 'personId']),
 
   toolSearches: defineTable({
@@ -345,6 +350,9 @@ export default defineSchema({
     reason: v.string(),
     status: v.union(v.literal('waiting'), v.literal('open'), v.literal('declined'), v.literal('closed')),
     agreedBy: v.optional(v.id('people')),
+    openedAt: v.optional(v.number()),
+    callIds: v.optional(v.array(v.id('calls'))),
+    isCut: v.optional(v.boolean()),
   })
     .index('by_viewer', ['viewerId'])
     .index('by_status', ['status']),
@@ -367,10 +375,13 @@ export default defineSchema({
     agent: v.string(),
     verified: v.boolean(),
     keyId: v.optional(v.id('agentKeys')),
+    sid: v.optional(v.string()),
+    stoppedAt: v.optional(v.number()),
     lastUsedAt: v.number(),
   })
     .index('by_person', ['personId', 'agent'])
-    .index('by_last_use', ['lastUsedAt']),
+    .index('by_last_use', ['lastUsedAt'])
+    .index('by_stop', ['stoppedAt', 'lastUsedAt']),
 
   wishes: defineTable({
     text: v.string(),

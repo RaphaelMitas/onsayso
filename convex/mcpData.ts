@@ -4,6 +4,7 @@ import type { QueryCtx } from './_generated/server';
 import { internalMutation, internalQuery } from './_generated/server';
 import { levelWords } from './lib/describe';
 import { appLink } from './lib/links';
+import { pausedProblem } from './lib/pause';
 import { nameOf } from './lib/present';
 import { refuse } from './lib/refuse';
 import { loadSettings } from './lib/settings';
@@ -19,7 +20,7 @@ export const caller = internalQuery({
   handler: async (ctx, { personId }) => {
     const person = await ctx.db.get('people', personId);
     if (person?.status !== 'active') return null;
-    return { name: person.name, company: (await loadSettings(ctx)).companyName };
+    return { name: person.name, company: (await loadSettings(ctx)).companyName, paused: await pausedProblem(ctx) };
   },
 });
 

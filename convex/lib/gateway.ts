@@ -6,13 +6,14 @@ import type { callStatus, door } from '../schema';
 import { accessOf, levelIn, ruleFor } from './access';
 import { inputProblem, readInput } from './input';
 import { maskedInputs, maskedLabel } from './mask';
+import { pausedProblem } from './pause';
 import { nameOf } from './present';
 import { refuse } from './refuse';
 import { countUse } from './usage';
 
 type Door = Infer<typeof door>;
 type Status = Infer<typeof callStatus>;
-export type Agent = { name: string; verified: boolean };
+export type Agent = { name: string; verified: boolean; keyId?: Id<'agentKeys'> };
 export type Ending = {
   status: Exclude<Status, 'waiting' | 'running'>;
   problem?: string;
@@ -42,6 +43,8 @@ export async function ruleOn(
   const action = await ctx.db.get('actions', args.actionId);
   const tool = action && (await ctx.db.get('tools', action.toolId));
   if (person?.status !== 'active') return no('Your access is paused. Ask an admin.');
+  const paused = args.door === 'browser' ? null : await pausedProblem(ctx);
+  if (paused) return no(paused);
   if (!tool) return no('This tool no longer exists.');
   const held = levelIn((await accessOf(ctx, person)).get(tool._id));
   const setting =

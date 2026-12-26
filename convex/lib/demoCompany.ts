@@ -239,3 +239,8 @@ export const demoRecords = [
   { slug: 'stock', title: 'Brake cable', detail: '42 left, shelf B3' },
   { slug: 'stock', title: 'Dock lock motor', detail: '3 left, shelf A1' },
 ];
+
+export const demoChanges = [
+  { actor: 'jonas', tool: 'rider', detail: 'Owner: Jonas Weil, now Lena Okafor' },
+  { actor: 'selin', tool: 'billing', detail: 'Issue refunds: ask the person first, now always ask' },
+] as const;

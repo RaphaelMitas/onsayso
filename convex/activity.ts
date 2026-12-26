@@ -2,17 +2,16 @@ import { paginationOptsValidator } from 'convex/server';
 import { v } from 'convex/values';
 import { internal } from './_generated/api';
 import type { Doc } from './_generated/dataModel';
-import type { QueryCtx } from './_generated/server';
+import type { MutationCtx, QueryCtx } from './_generated/server';
 import { internalMutation, mutation, query } from './_generated/server';
+import { askGuardian, askState, guardianFor, reasonFrom, VIEW_MS } from './lib/guardian';
 import { nameOf, personCard } from './lib/present';
 import { refuse } from './lib/refuse';
 import { log, requireAdmin, requirePerson } from './lib/viewer';
 
-const VIEW_MS = 30 * 60 * 1000;
-const MAX_REASON = 300;
 const MAX_OPENED = 50;
 
-function callCard(call: Doc<'calls'>) {
+export function callCard(call: Doc<'calls'>) {
   return {
     id: call._id,
     at: call._creationTime,
@@ -30,10 +29,10 @@ function callCard(call: Doc<'calls'>) {
   };
 }
 
-async function openView(ctx: QueryCtx, viewer: Doc<'people'>, viewId: string) {
+async function viewOf(ctx: QueryCtx, viewer: Doc<'people'>, viewId: string) {
   const id = ctx.db.normalizeId('recordViews', viewId);
   const view = id && (await ctx.db.get('recordViews', id));
-  return view?.viewerId === viewer._id && view.open ? view : null;
+  return view?.viewerId === viewer._id && !view.searchId && (view.open || view.status) ? view : null;
 }
 
 export const mine = query({
@@ -87,34 +86,69 @@ export const viewsOfMe = query({
       .query('recordViews')
       .withIndex('by_person', (q) => q.eq('personId', person._id))
       .order('desc')
-      .take(20);
+      .take(MAX_OPENED);
+    const opened = views.filter((view) => view.status === undefined);
     return await Promise.all(
-      views.map(async (view) => ({
-        id: view._id,
-        at: view._creationTime,
-        viewer: await nameOf(ctx, view.viewerId),
-        reason: view.reason,
-      })),
+      opened.map(async (view) => {
+        const search = view.searchId && (await ctx.db.get('toolSearches', view.searchId));
+        const tool = search && (await ctx.db.get('tools', search.toolId));
+        return {
+          id: view._id,
+          at: view.openedAt ?? view._creationTime,
+          viewer: await nameOf(ctx, view.viewerId),
+          reason: view.reason,
+          agreedBy: await nameOf(ctx, view.agreedBy),
+          search: search ? { tool: tool?.name ?? '', from: search.from, to: search.to } : null,
+        };
+      }),
     );
   },
 });
 
+async function startView(ctx: MutationCtx, admin: Doc<'people'>, view: Doc<'recordViews'>) {
+  const { _id: viewId, personId, reason } = view;
+  await ctx.db.patch('recordViews', viewId, { open: true, status: undefined, openedAt: Date.now() });
+  await log(ctx, {
+    kind: 'record.opened',
+    actorId: admin._id,
+    personId,
+    detail: `Opened the record of ${await nameOf(ctx, personId)}: ${reason}`,
+  });
+  await ctx.scheduler.runAfter(VIEW_MS, internal.activity.closeView, { viewId });
+}
+
 export const openRecord = mutation({
   args: { personId: v.id('people'), reason: v.string() },
-  handler: async (ctx, { personId, reason }) => {
+  handler: async (ctx, args) => {
     const admin = await requireAdmin(ctx);
-    const person = (await ctx.db.get('people', personId)) ?? refuse('This person no longer exists.');
-    const why = reason.trim().slice(0, MAX_REASON);
-    if (!why) refuse('Say why you need to see this record.');
-    const viewId = await ctx.db.insert('recordViews', { viewerId: admin._id, personId, reason: why, open: true });
-    await log(ctx, {
-      kind: 'record.opened',
-      actorId: admin._id,
-      personId,
-      detail: `Opened the record of ${person.name}: ${why}`,
+    const person = (await ctx.db.get('people', args.personId)) ?? refuse('This person no longer exists.');
+    const reason = reasonFrom(args.reason, 'Say why you need to see this record.');
+    const guardian = await guardianFor(ctx, admin);
+    const viewId = await ctx.db.insert('recordViews', {
+      viewerId: admin._id,
+      personId: person._id,
+      reason,
+      open: false,
+      status: 'waiting',
     });
-    await ctx.scheduler.runAfter(VIEW_MS, internal.activity.closeView, { viewId });
+    const view = await ctx.db.get('recordViews', viewId);
+    if (!guardian && view) await startView(ctx, admin, view);
+    if (guardian) {
+      const detail = `Asked ${guardian.name} to agree to opening the record of ${person.name}: ${reason}`;
+      await log(ctx, { kind: 'record.asked', actorId: admin._id, personId: person._id, detail });
+      await askGuardian(ctx, guardian, admin, `open the record of ${person.name}`);
+    }
     return viewId;
+  },
+});
+
+export const openAgreed = mutation({
+  args: { viewId: v.id('recordViews') },
+  handler: async (ctx, { viewId }) => {
+    const admin = await requireAdmin(ctx);
+    const view = await viewOf(ctx, admin, viewId);
+    if (view?.status !== 'waiting' || !view.agreedBy) refuse('Nobody agreed to this yet.');
+    await startView(ctx, admin, view);
   },
 });
 
@@ -128,17 +162,18 @@ export const closeView = internalMutation({
 export const view = query({
   args: { viewId: v.string() },
   handler: async (ctx, { viewId }) => {
-    const found = await openView(ctx, await requireAdmin(ctx), viewId);
+    const found = await viewOf(ctx, await requireAdmin(ctx), viewId);
     const person = found && (await ctx.db.get('people', found.personId));
-    return person ? { person: personCard(person), reason: found.reason } : null;
+    if (!person) return null;
+    return { id: found._id, person: personCard(person), reason: found.reason, state: await askState(ctx, found) };
   },
 });
 
 export const record = query({
   args: { viewId: v.string(), paginationOpts: paginationOptsValidator },
   handler: async (ctx, { viewId, paginationOpts }) => {
-    const found =
-      (await openView(ctx, await requireAdmin(ctx), viewId)) ?? refuse('This view is closed. Open the record again.');
+    const found = await viewOf(ctx, await requireAdmin(ctx), viewId);
+    if (!found?.open) refuse('This view is closed. Open the record again.');
     const calls = await ctx.db
       .query('calls')
       .withIndex('by_person', (q) => q.eq('personId', found.personId))

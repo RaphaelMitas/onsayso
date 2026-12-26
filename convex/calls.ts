@@ -44,7 +44,7 @@ function runOf(call: Pick<Run, 'callId' | 'personId' | 'input'>, tool: Doc<'tool
 
 const attempt = v.object({
   personId: v.id('people'),
-  agent: v.object({ name: v.string(), verified: v.boolean() }),
+  agent: v.object({ name: v.string(), verified: v.boolean(), keyId: v.optional(v.id('agentKeys')) }),
   name: v.string(),
   input: v.string(),
 });

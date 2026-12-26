@@ -4,9 +4,11 @@ import { internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
 import type { MutationCtx, QueryCtx } from './_generated/server';
 import { action, env, internalMutation, mutation, query } from './_generated/server';
+import { actionChanges, changed } from './lib/changeWords';
 import { DEMO_OFFICE } from './lib/demoCompany';
 import { openForOwner } from './lib/openAccess';
 import { askAgainAsChange } from './lib/becomeChange';
+import { nameOf } from './lib/present';
 import { refuse } from './lib/refuse';
 import { hashOf, newSecret } from './lib/secrets';
 import { log, requireAdmin } from './lib/viewer';
@@ -78,19 +80,25 @@ export const create = action({
 export const save = internalMutation({
   args: { name: v.string(), keyHash: v.string() },
   handler: async (ctx, { name, keyHash }): Promise<Id<'connectors'>> => {
-    await requireAdmin(ctx);
+    const admin = await requireAdmin(ctx);
     if (!name.trim()) refuse('Enter a name.');
-    return await ctx.db.insert('connectors', { name: name.trim(), keyHash, revoked: false, offers: [] });
+    const connectorId = await ctx.db.insert('connectors', { name: name.trim(), keyHash, revoked: false, offers: [] });
+    const detail = `Made a key for the office connector ${name.trim()}`;
+    await log(ctx, { kind: 'connector.changed', actorId: admin._id, detail });
+    return connectorId;
   },
 });
 
 export const revoke = mutation({
   args: { connectorId: v.id('connectors') },
   handler: async (ctx, { connectorId }): Promise<void> => {
-    await requireAdmin(ctx);
+    const admin = await requireAdmin(ctx);
     const connector = (await ctx.db.get('connectors', connectorId)) ?? refuse('This connector no longer exists.');
     if (env.DEMO_JWKS && connector.name === DEMO_OFFICE) refuse('The demo needs this connector.');
+    if (connector.revoked) return;
     await ctx.db.patch('connectors', connectorId, { revoked: true });
+    const detail = `Took back the key of the office connector ${connector.name}`;
+    await log(ctx, { kind: 'connector.changed', actorId: admin._id, detail });
   },
 });
 
@@ -128,6 +136,10 @@ async function applyOffer(ctx: MutationCtx, tool: Doc<'tools'>, offer: Offer, be
     if (isSame) continue;
     await ctx.db.patch('actions', row._id, { title, level, description, inputSchema, enabled: false });
     if (level === 'change' && row.level === 'look') await askAgainAsChange(ctx, row);
+    const after = { ...row, ...(await ctx.db.get('actions', row._id)), enabled: row.enabled };
+    for (const change of actionChanges(row, after)) {
+      await log(ctx, { kind: 'tool.changed', toolId: tool._id, detail: `${change}, says the connector` });
+    }
     turnedOff.push(title);
   }
   for (const row of rows) {
@@ -173,8 +185,12 @@ export const addTool = mutation({
         kind: 'tool.changed',
         actorId: admin._id,
         toolId: existing._id,
-        detail: `Connected through ${connector.name}, owned by ${owner.name}`,
+        detail: `Connected through ${connector.name}`,
       });
+      const before = (await nameOf(ctx, existing.ownerId)) ?? '';
+      for (const detail of changed('Owner', before, owner.name)) {
+        await log(ctx, { kind: 'tool.changed', actorId: admin._id, toolId: existing._id, detail });
+      }
       return await added(existing._id);
     }
 

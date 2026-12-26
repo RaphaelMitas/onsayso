@@ -1,18 +1,25 @@
 import { ConvexError, v } from 'convex/values';
 import { internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
-import type { ActionCtx, MutationCtx } from './_generated/server';
+import type { ActionCtx, MutationCtx, QueryCtx } from './_generated/server';
 import { action, env, internalAction, internalMutation, internalQuery } from './_generated/server';
-import { revokeKeys } from './agentKeys';
+import { stopAgents } from './agentKeys';
 import { batches } from './lib/batches';
+import { changed } from './lib/changeWords';
+import { plural } from './lib/describe';
 import { closeAnswered, waitingOf } from './lib/openAccess';
 import { refuse } from './lib/refuse';
-import { saveSettings } from './lib/settings';
-import { isOnlyAdmin, log, personWith, requireAdmin } from './lib/viewer';
+import { loadSettings, saveSettings } from './lib/settings';
+import { tell } from './lib/tell';
+import { activeAdmins, isOnlyAdmin, log, personWith, requireAdmin } from './lib/viewer';
 import { loadDirectories } from './lib/workosDirectory';
 
 const PAGE = 1000;
 const BATCH = 200;
+const ALERT_AFTER_MS = 60 * 60_000;
+const UNFINISHED = 'The last update from the company directory did not finish.';
+
+type Member = { groupId: Id<'groups'>; personId: Id<'people'> };
 
 const cursor = v.union(v.string(), v.null());
 
@@ -80,7 +87,7 @@ export const suspend = internalMutation({
         continue;
       }
       await ctx.db.patch('people', personId, { status: 'suspended', suspendedByDirectory: true });
-      await revokeKeys(ctx, personId);
+      await stopAgents(ctx, personId);
       await log(ctx, { kind: 'person.changed', personId, detail: 'Left the company directory, access paused' });
     }
     return kept;
@@ -88,7 +95,7 @@ export const suspend = internalMutation({
 });
 
 async function makeWay(ctx: MutationCtx, former: Doc<'people'>) {
-  await revokeKeys(ctx, former._id);
+  await stopAgents(ctx, former._id);
   await ctx.db.patch('people', former._id, {
     subject: undefined,
     directoryId: undefined,
@@ -99,6 +106,10 @@ async function makeWay(ctx: MutationCtx, former: Doc<'people'>) {
   });
   const detail = 'This email belongs to someone else in the company directory now';
   await log(ctx, { kind: 'person.changed', personId: former._id, detail });
+}
+
+async function isFirstUpdate(ctx: QueryCtx) {
+  return (await loadSettings(ctx)).directorySyncedAt === undefined;
 }
 
 export const savePeople = internalMutation({
@@ -116,6 +127,7 @@ export const savePeople = internalMutation({
     ),
   },
   handler: async (ctx, { users }) => {
+    const isFirst = await isFirstUpdate(ctx);
     const saved: { directoryUserId: string; personId: Id<'people'> }[] = [];
     for (const { personId, formerId, directoryId, directoryUserId, email, name, team } of users) {
       const known = personId && (await ctx.db.get('people', personId));
@@ -131,6 +143,12 @@ export const savePeople = internalMutation({
         const created = { directoryId, directoryUserId, email, name: name ?? email, team: team ?? undefined };
         const id = await ctx.db.insert('people', { ...created, status: 'active', isAdmin: false });
         saved.push({ directoryUserId, personId: id });
+        if (!isFirst)
+          await log(ctx, {
+            kind: 'person.changed',
+            personId: id,
+            detail: `${created.name} is new in the company directory`,
+          });
         continue;
       }
       if (!known && person._id === formerId) continue;
@@ -162,6 +180,7 @@ export const savePeople = internalMutation({
 export const saveGroups = internalMutation({
   args: { groups: v.array(v.object({ externalId: v.string(), name: v.string() })) },
   handler: async (ctx, { groups }) => {
+    const isFirst = await isFirstUpdate(ctx);
     const saved: { externalId: string; groupId: Id<'groups'> }[] = [];
     for (const { externalId, name } of groups) {
       const existing = await ctx.db
@@ -170,9 +189,17 @@ export const saveGroups = internalMutation({
         .first();
       if (existing && (existing.name !== name || existing.status !== 'active')) {
         await ctx.db.patch('groups', existing._id, { name, status: 'active' });
+        const details = [
+          ...changed('Name of a group', `“${existing.name}”`, `“${name}”`),
+          ...(existing.status === 'active' ? [] : [`${name} is back in the company directory`]),
+        ];
+        for (const detail of details) await log(ctx, { kind: 'group.changed', groupId: existing._id, detail });
       }
       const groupId =
         existing?._id ?? (await ctx.db.insert('groups', { externalId, name, source: 'directory', status: 'active' }));
+      if (!existing && !isFirst) {
+        await log(ctx, { kind: 'group.created', groupId, detail: `New group from the company directory: ${name}` });
+      }
       saved.push({ externalId, groupId });
     }
     return saved;
@@ -189,22 +216,43 @@ export const archive = internalMutation({
   },
 });
 
+async function logMember(ctx: MutationCtx, { groupId, personId }: Member, kind: 'group.joined' | 'group.left') {
+  const person = await ctx.db.get('people', personId);
+  const group = await ctx.db.get('groups', groupId);
+  if (group?.status !== 'active' || !person) return;
+  const verb = kind === 'group.joined' ? 'joined' : 'left';
+  await log(ctx, {
+    kind,
+    groupId,
+    personId,
+    detail: `${person.name} ${verb} ${group.name}, says the company directory`,
+  });
+}
+
 export const removeMembers = internalMutation({
   args: { membershipIds: v.array(v.id('memberships')) },
   handler: async (ctx, { membershipIds }) => {
-    for (const id of membershipIds) if (await ctx.db.get('memberships', id)) await ctx.db.delete('memberships', id);
+    for (const id of membershipIds) {
+      const membership = await ctx.db.get('memberships', id);
+      if (!membership) continue;
+      await ctx.db.delete('memberships', id);
+      await logMember(ctx, membership, 'group.left');
+    }
   },
 });
 
 export const addMembers = internalMutation({
   args: { members: v.array(v.object({ groupId: v.id('groups'), personId: v.id('people') })) },
   handler: async (ctx, { members }) => {
+    const isFirst = await isFirstUpdate(ctx);
     for (const { groupId, personId } of members) {
       const existing = await ctx.db
         .query('memberships')
         .withIndex('by_group', (q) => q.eq('groupId', groupId).eq('personId', personId))
         .first();
-      if (!existing) await ctx.db.insert('memberships', { groupId, personId });
+      if (existing) continue;
+      await ctx.db.insert('memberships', { groupId, personId });
+      if (!isFirst) await logMember(ctx, { groupId, personId }, 'group.joined');
     }
     for (const personId of new Set(members.map((member) => member.personId))) {
       await closeAnswered(ctx, await waitingOf(ctx, personId));
@@ -213,12 +261,52 @@ export const addMembers = internalMutation({
 });
 
 export const note = internalMutation({
-  args: { isApplied: v.boolean(), problem: v.union(v.string(), v.null()) },
-  handler: async (ctx, { isApplied, problem }) => {
+  args: {
+    applied: v.union(v.object({ people: v.number(), groups: v.number() }), v.null()),
+    problem: v.union(v.string(), v.null()),
+  },
+  handler: async (ctx, { applied, problem }) => {
+    if (!applied && problem !== null) {
+      await saveSettings(ctx, { directoryError: problem });
+      return await alertAdmins(ctx);
+    }
+    if (applied && (await isFirstUpdate(ctx))) {
+      const detail = `First update from the company directory: ${plural(applied.people, 'person', 'people')} and ${plural(applied.groups, 'group', 'groups')}`;
+      await log(ctx, { kind: 'settings.changed', detail });
+    }
     await saveSettings(ctx, {
       directoryError: problem ?? undefined,
-      ...(isApplied ? { directorySyncedAt: Date.now() } : {}),
+      directoryFailingSince: undefined,
+      directoryAlertedAt: undefined,
+      ...(applied ? { directorySyncedAt: Date.now() } : {}),
     });
+  },
+});
+
+async function alertAdmins(ctx: MutationCtx) {
+  const { directoryFailingSince: since, directoryAlertedAt, directoryError } = await loadSettings(ctx);
+  if (since === undefined || directoryAlertedAt !== undefined || Date.now() - since < ALERT_AFTER_MS) return;
+  await saveSettings(ctx, { directoryAlertedAt: Date.now() });
+  const problem = directoryError ?? UNFINISHED;
+  await log(ctx, { kind: 'settings.changed', detail: `The company directory has not updated for an hour: ${problem}` });
+  await tell(ctx, await activeAdmins(ctx), {
+    subject: 'The company directory has stopped updating',
+    lines: [
+      'People and groups have not been updated from the company directory for an hour.',
+      'Until it works again, people who leave the company keep their access here. Pause them by hand.',
+      'The app keeps trying every 10 minutes. You get no further email about this.',
+    ],
+    quote: { label: 'What went wrong:', text: problem },
+    button: { label: 'Open the settings', path: '/settings' },
+  });
+}
+
+export const begin = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const { directoryFailingSince } = await loadSettings(ctx);
+    if (directoryFailingSince === undefined) await saveSettings(ctx, { directoryFailingSince: Date.now() });
+    else await alertAdmins(ctx);
   },
 });
 
@@ -229,7 +317,7 @@ async function reconcile(ctx: ActionCtx) {
   const known = await everyRow((next) => ctx.runQuery(internal.directory.peoplePage, { cursor: next }));
   const knownGroups = await everyRow((next) => ctx.runQuery(internal.directory.groupsPage, { cursor: next }));
   if (directories.length === 0 && known.length === 0 && knownGroups.length === 0) {
-    await ctx.runMutation(internal.directory.note, { isApplied: false, problem: null });
+    await ctx.runMutation(internal.directory.note, { applied: null, problem: null });
     return { people: 0, groups: 0 };
   }
 
@@ -259,6 +347,10 @@ async function reconcile(ctx: ActionCtx) {
     if (groups.length === 0 && goneGroups.length > 0) {
       refuse('The company directory suddenly has no groups. Nothing was changed.');
     }
+  }
+
+  if (directories.length > 0 && users.length === 0 && known.length > 0) {
+    refuse('The company directory suddenly has no people. Nothing was changed.');
   }
 
   const kept: string[] = [];
@@ -293,11 +385,10 @@ async function reconcile(ctx: ActionCtx) {
   const problem = kept
     .map((name) => `${name} left the company directory but is the only admin. Make someone else an admin.`)
     .join(' ');
-  await ctx.runMutation(internal.directory.note, { isApplied: true, problem: problem || null });
-  return { people: users.length, groups: groups.length };
+  const applied = { people: users.length, groups: groups.length };
+  await ctx.runMutation(internal.directory.note, { applied, problem: problem || null });
+  return applied;
 }
-
-type Member = { groupId: Id<'groups'>; personId: Id<'people'> };
 
 async function mirrorMembers(ctx: ActionCtx, wanted: { groups: Id<'groups'>[]; members: Member[] }) {
   const keyOf = ({ groupId, personId }: Member) => `${groupId} ${personId}`;
@@ -317,12 +408,12 @@ async function mirrorMembers(ctx: ActionCtx, wanted: { groups: Id<'groups'>[]; m
 }
 
 async function syncDirectory(ctx: ActionCtx): Promise<{ people: number; groups: number }> {
+  await ctx.runMutation(internal.directory.begin, {});
   try {
     return await reconcile(ctx);
   } catch (error) {
-    const problem =
-      error instanceof ConvexError ? String(error.data) : 'The last update from the company directory did not finish.';
-    await ctx.runMutation(internal.directory.note, { isApplied: false, problem });
+    const problem = error instanceof ConvexError ? String(error.data) : UNFINISHED;
+    await ctx.runMutation(internal.directory.note, { applied: null, problem });
     throw error;
   }
 }

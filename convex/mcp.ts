@@ -18,7 +18,14 @@ import { limits } from './lib/limits';
 import { waitForAnswer } from './lib/waitForAnswer';
 import { identify } from './mcpAuth';
 
-type Session = { ctx: ActionCtx; personId: Id<'people'>; person: string; company: string; agent: Agent };
+type Session = {
+  ctx: ActionCtx;
+  personId: Id<'people'>;
+  person: string;
+  company: string;
+  paused: string | null;
+  agent: Agent;
+};
 type Reply = { content: { type: 'text'; text: string }[]; isError?: boolean };
 
 const WAIT_MS = 25_000;
@@ -137,7 +144,8 @@ async function wait({ ctx, personId }: Session, id: string) {
 }
 
 async function callTool(session: Session, name: string, input: unknown) {
-  const { ctx, personId, agent } = session;
+  const { ctx, personId, agent, paused } = session;
+  if (paused) return problem(paused);
   if (name === 'find_tools') {
     const found = await ctx.runQuery(internal.mcpData.find, { personId, ...findTools.parse(input ?? {}) });
     return reply(JSON.stringify(found, null, 2));
@@ -208,5 +216,5 @@ export const handle = httpAction(async (ctx, request) => {
       { status: 429, headers: { 'Retry-After': String(seconds) } },
     );
   }
-  return await serve({ ctx, ...caller, person: person.name, company: person.company }, request);
+  return await serve({ ctx, ...caller, person: person.name, company: person.company, paused: person.paused }, request);
 });

@@ -77,7 +77,7 @@ describe('who is calling', () => {
     const { as, personId, post, agentOf } = await newCompanyWithAgents();
     const { key } = await agentOf('mira');
     await as('jonas').mutation(api.people.update, { personId: await personId('mira'), status: 'suspended' });
-    expect((await post('/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/list' }, key)).status).toBe(403);
+    expect((await post('/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/list' }, key)).status).toBe(401);
   });
 
   test('too many requests are slowed down', async () => {
