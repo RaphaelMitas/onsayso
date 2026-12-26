@@ -3,6 +3,7 @@ import type { Doc } from './_generated/dataModel';
 import type { MutationCtx } from './_generated/server';
 import { env, mutation, query } from './_generated/server';
 import { dayCount, settingsChanges } from './lib/changeWords';
+import { sendsMail } from './lib/email';
 import { namedGuardian, reasonFrom, waitingSearches, waitingViews } from './lib/guardian';
 import { pauseOf } from './lib/pause';
 import { nameOf } from './lib/present';
@@ -22,7 +23,12 @@ export const company = query({
   args: {},
   handler: async (ctx) => {
     const settings = await loadSettings(ctx);
-    return { name: settings.companyName, setupDone: settings.setupDone, isDemo: env.DEMO_JWKS !== undefined };
+    return {
+      name: settings.companyName,
+      setupDone: settings.setupDone,
+      isDemo: env.DEMO_JWKS !== undefined,
+      sendsMail: sendsMail(),
+    };
   },
 });
 
@@ -37,7 +43,7 @@ export const whatWeStore = query({
       retentionCut: settings.retentionCut ?? null,
       usageVisibility: settings.usageVisibility,
       usesComposio: env.COMPOSIO_API_KEY !== undefined,
-      sendsEmail: env.RESEND_API_KEY !== undefined && env.EMAIL_FROM !== undefined,
+      sendsEmail: sendsMail(),
       admins: (await activeAdmins(ctx)).map((admin) => admin.name),
       guardian: await nameOf(ctx, settings.recordGuardianId),
     };
@@ -83,7 +89,7 @@ export const get = query({
       },
       connected: {
         composio: env.COMPOSIO_API_KEY !== undefined,
-        email: env.RESEND_API_KEY !== undefined && env.EMAIL_FROM !== undefined,
+        email: sendsMail(),
         directory: directoryState(settings),
         agentSignIn: env.AUTHKIT_DOMAIN !== undefined,
       },

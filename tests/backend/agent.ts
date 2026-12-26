@@ -6,10 +6,10 @@ import { newCompany } from './company';
 export const siteUrl = 'https://rackline.convex.site';
 const appUrl = 'https://access.rackline.example';
 
-export async function newCompanyWithAgents() {
+export async function newCompanyWithAgents(options?: Parameters<typeof newCompany>[0]) {
   vi.stubEnv('CONVEX_SITE_URL', siteUrl);
   vi.stubEnv('APP_URL', appUrl);
-  const company = await newCompany();
+  const company = await newCompany(options);
   const { t, as } = company;
 
   const post = (path: string, body: unknown, token?: string) =>

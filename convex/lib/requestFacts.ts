@@ -5,6 +5,7 @@ import type { Level, Roster, Subject } from './access';
 import { activePeople, covers, grantsOn, levelsWith, peopleIn } from './access';
 import { factsOf, readInput } from './input';
 import { maskedInputs } from './mask';
+import { fold, wordsIn } from './matching';
 import { passFrom } from './passes';
 import { nameOf } from './present';
 
@@ -23,8 +24,10 @@ export async function forgetAttemptLater(ctx: MutationCtx, requestId: Doc<'reque
   await ctx.scheduler.runAfter(UNDO_MS, internal.requests.forgetAttempt, { requestId });
 }
 
+export const writerOf = ({ agent, typedByPerson }: Doc<'requests'>) => (typedByPerson ? undefined : agent);
+
 export function reasonsOf(request: Doc<'requests'>) {
-  const entries = [...(request.earlier ?? []), { ...request, at: request._creationTime }];
+  const entries = [...(request.earlier ?? []), { ...request, agent: writerOf(request), at: request._creationTime }];
   const told = entries.map(({ reason, agent }, index) => ({
     reason,
     agent: agent ?? null,
@@ -33,15 +36,39 @@ export function reasonsOf(request: Doc<'requests'>) {
   return told.filter(({ reason }, index) => told.findIndex((each) => each.reason === reason) === index).reverse();
 }
 
-export async function attemptOf(ctx: QueryCtx, { attempt }: Doc<'requests'>) {
+export async function keptAttempt(ctx: QueryCtx, { _id, attempt, openedOnce }: Doc<'requests'>) {
+  return attempt ?? (openedOnce ? await passFrom(ctx, _id) : null);
+}
+
+export async function attemptOf(ctx: QueryCtx, request: Doc<'requests'>) {
+  const attempt = await keptAttempt(ctx, request);
   const action = attempt && (await ctx.db.get('actions', attempt.actionId));
   if (!action) return null;
   return {
     label: attempt.label,
+    before: replacedLabel(request),
     facts: attempt.input ? factsOf(action.inputSchema, readInput(maskedInputs(readInput(attempt.input)))) : [],
     needsOk: action.check !== 'run',
     canOnce: attempt.input !== '' && action.enabled && action.check !== 'people',
   };
+}
+
+export const replacedLabel = ({ earlier = [] }: Doc<'requests'>) =>
+  earlier.findLast(({ wanted }) => wanted !== undefined)?.wanted ?? null;
+
+function textsIn(value: unknown): string[] {
+  if (typeof value === 'object' && value !== null) return Object.values(value).flatMap(textsIn);
+  return [String(value)];
+}
+
+const partsOf = (words: string[]) => words.flatMap((word) => word.split(/[@._-]+/)).filter(Boolean);
+
+export function isForAsker({ attempt }: Doc<'requests'>, person: Doc<'people'>) {
+  if (!attempt?.input) return false;
+  const sent = wordsIn(textsIn(readInput(attempt.input)).join(' '));
+  const parts = new Set(partsOf(sent));
+  const name = partsOf(wordsIn(person.name));
+  return sent.includes(fold(person.email)) || (name.length > 0 && name.every((part) => parts.has(part)));
 }
 
 export async function passOf(ctx: QueryCtx, request: Doc<'requests'>) {
@@ -67,15 +94,16 @@ export async function membersOf(ctx: QueryCtx, who: Subject, { people, roster }:
     .map(({ name, team }) => ({ name, team: team ?? null }));
 }
 
-async function decidedBefore(ctx: QueryCtx, { request, tool, person }: Asked, held: Level | null) {
+async function answersBefore(ctx: QueryCtx, { request, tool, person }: Asked) {
   const requests = await ctx.db
     .query('requests')
     .withIndex('by_person', (q) => q.eq('personId', person._id).eq('toolId', tool._id))
     .order('desc')
     .take(MAX_EARLIER);
-  const last = requests.find(
-    ({ _id, status }) => _id !== request._id && (status === 'approved' || status === 'declined'),
-  );
+  return requests.filter(({ _id, status }) => _id !== request._id && (status === 'approved' || status === 'declined'));
+}
+
+async function answerCard(ctx: QueryCtx, last: Doc<'requests'> | undefined, held: Level | null) {
   if (!last) return null;
   return {
     status: last.status,
@@ -95,8 +123,17 @@ export async function factsFor(ctx: QueryCtx, asked: Asked, here: PeopleHere) {
   const mates = others.filter(({ team }) => team !== undefined && team === person.team);
   const having = (people: Doc<'people'>[]) =>
     people.filter(({ _id }) => covers(levels.get(_id) ?? null, request.level)).length;
+  const answers = await answersBefore(ctx, asked);
+  const hadIt = answers.some(
+    ({ status, openedOnce, openedLevel, level }) =>
+      status === 'approved' && !openedOnce && covers(openedLevel ?? level, request.level),
+  );
+  const attempt = await attemptOf(ctx, request);
+  const wantsChange = request.level === 'change' && attempt?.canOnce === true;
   return {
-    before: await decidedBefore(ctx, asked, levels.get(person._id) ?? null),
+    isForAsker: isForAsker(request, person),
+    startsOnce: wantsChange && !hadIt,
+    before: await answerCard(ctx, answers[0], levels.get(person._id) ?? null),
     team: person.team && mates.length > 0 ? { name: person.team, others: mates.length, have: having(mates) } : null,
     have: having(others),
   };

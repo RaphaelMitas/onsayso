@@ -94,7 +94,8 @@ export default defineSchema({
     directoryId: v.optional(v.string()),
     directoryUserId: v.optional(v.string()),
     suspendedByDirectory: v.optional(v.boolean()),
-    standIn: v.optional(v.object({ personId: v.id('people'), until: v.number() })),
+    standIn: v.optional(v.object({ personId: v.id('people'), until: v.number(), since: v.optional(v.number()) })),
+    awaySince: v.optional(v.number()),
     agentsStoppedAt: v.optional(v.number()),
   })
     .index('by_subject', ['subject'])
@@ -178,6 +179,7 @@ export default defineSchema({
     level,
     openedBy: v.id('people'),
     selfApproved: v.optional(v.boolean()),
+    requestId: v.optional(v.id('requests')),
   })
     .index('by_tool', ['toolId', 'subject'])
     .index('by_subject', ['subject', 'toolId']),
@@ -188,6 +190,7 @@ export default defineSchema({
     level,
     reason: v.string(),
     agent: v.optional(v.string()),
+    typedByPerson: v.optional(v.boolean()),
     status: v.union(v.literal('waiting'), v.literal('approved'), v.literal('declined'), v.literal('withdrawn')),
     decidedBy: v.optional(v.id('people')),
     decidedFor: v.optional(v.id('people')),
@@ -200,7 +203,15 @@ export default defineSchema({
     seenAt: v.optional(v.number()),
     attempt: v.optional(v.object({ actionId: v.id('actions'), input: v.string(), label: v.string() })),
     earlier: v.optional(
-      v.array(v.object({ level, reason: v.string(), agent: v.optional(v.string()), at: v.number() })),
+      v.array(
+        v.object({
+          level,
+          reason: v.string(),
+          agent: v.optional(v.string()),
+          at: v.number(),
+          wanted: v.optional(v.string()),
+        }),
+      ),
     ),
     question: v.optional(
       v.object({ text: v.string(), by: v.id('people'), at: v.number(), answer: v.optional(v.string()) }),
@@ -214,6 +225,7 @@ export default defineSchema({
     .index('by_decision', ['personId', 'status', 'decidedAt'])
     .index('by_tool_decision', ['toolId', 'decidedAt'])
     .index('by_time_decided', ['decidedAt'])
+    .index('by_decided_for', ['decidedFor', 'decidedAt'])
     .index('by_tool', ['toolId', 'status'])
     .index('by_status', ['status', 'escalated'])
     .index('by_reminder', ['status', 'remindedAt']),

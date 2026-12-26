@@ -1,5 +1,4 @@
 import { v } from 'convex/values';
-import { internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
 import type { MutationCtx, QueryCtx } from './_generated/server';
 import { internalAction, internalMutation } from './_generated/server';
@@ -7,31 +6,26 @@ import { grantsFor } from './lib/access';
 import { levelWords } from './lib/describe';
 import type { Mail } from './lib/email';
 import { mail, sendMails } from './lib/email';
-import { nameOf } from './lib/present';
-import { awaitsAnswer } from './lib/requestFacts';
+import { firstName, nameOf } from './lib/present';
+import { awaitsAnswer, isForAsker, replacedLabel, writerOf } from './lib/requestFacts';
 import type { AskOutcome } from './lib/requestNews';
 import { goOnWords } from './lib/requestNews';
-import { activeAdmins, deciderOf } from './lib/viewer';
+import { otherAdmins, tell } from './lib/tell';
+import { deciderOf } from './lib/viewer';
+import type { WhileAway } from './lib/whileAway';
 import { actionsOf } from './tools';
 
 const DAY = 24 * 60 * 60 * 1000;
 const MAX_REMINDERS = 5;
 const MAX_AT_ONCE = 50;
 const MAX_LOOKED_AT = 1000;
-const MAX_RECIPIENTS = 50;
 
 const dayFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' });
-
-const firstName = (name: string) => name.trim().split(/\s+/)[0];
 
 export const deliver = internalAction({
   args: { mails: v.array(mail) },
   handler: async (_, { mails }) => await sendMails(mails),
 });
-
-async function send(ctx: MutationCtx, mails: Mail[]) {
-  if (mails.length > 0) await ctx.scheduler.runAfter(0, internal.notify.deliver, { mails });
-}
 
 async function loadRequest(ctx: QueryCtx, requestId: Id<'requests'>) {
   const request = await ctx.db.get('requests', requestId);
@@ -45,15 +39,23 @@ async function loadWaiting(ctx: QueryCtx, requestId: Id<'requests'>) {
   if (!found) return null;
   const decider = await deciderOf(ctx, found);
   const { person, tool } = found;
-  const notAdmins = [person._id, tool.ownerId, decider?.person._id];
-  const admins = (await activeAdmins(ctx)).filter((admin) => !notAdmins.includes(admin._id));
-  return { ...found, decider, admins: admins.map((admin) => admin.email).slice(0, MAX_RECIPIENTS) };
+  const notAdmins = [person._id, tool.ownerId, ...(decider ? [decider.person._id] : [])];
+  return { ...found, decider, admins: await otherAdmins(ctx, notAdmins) };
 }
 
-function wantedOnce({ request, tool }: { request: Doc<'requests'>; tool: Doc<'tools'> }) {
-  return request.attempt && tool.logInputs
-    ? [`${request.agent ?? 'The agent'} wanted to: ${request.attempt.label}`]
-    : [];
+type Loaded = NonNullable<Awaited<ReturnType<typeof loadRequest>>>;
+
+function wantedOnce({ request, tool }: Loaded) {
+  if (!request.attempt || !tool.logInputs) return [];
+  const before = replacedLabel(request);
+  return [
+    `${request.agent ?? 'The agent'} wanted to: ${request.attempt.label}`,
+    ...(before ? [`Before that it was: ${before}`] : []),
+  ];
+}
+
+function forAsker({ request, person }: Loaded) {
+  return isForAsker(request, person) ? [`Look closely: this is for ${firstName(person.name)} personally.`] : [];
 }
 
 async function wish(ctx: QueryCtx, { request, tool }: { request: Doc<'requests'>; tool: Doc<'tools'> }) {
@@ -63,8 +65,9 @@ async function wish(ctx: QueryCtx, { request, tool }: { request: Doc<'requests'>
   return `${title.replace(/^[A-Z](?=[a-z])/, (letter) => letter.toLowerCase())} in ${tool.name}`;
 }
 
-function reasonOf({ agent, reason }: Doc<'requests'>) {
-  return { label: agent ? `Reason, written by ${agent}:` : 'Reason:', text: reason };
+function reasonOf(request: Doc<'requests'>) {
+  const writer = writerOf(request);
+  return { label: writer ? `Reason, written by ${writer}:` : 'Reason:', text: request.reason };
 }
 
 function reviewButton(request: Doc<'requests'>) {
@@ -74,6 +77,8 @@ function reviewButton(request: Doc<'requests'>) {
 const news = {
   new: (name: string, _: string, wanted: string) => `${name} wants to ${wanted}`,
   more: (name: string, _: string, wanted: string) => `${name} now also wants to ${wanted}`,
+  less: (name: string, tool: string) => `${name} now asks for less in ${tool}`,
+  attempt: (name: string, tool: string) => `${name} changed the request for ${tool}`,
   reason: (name: string, tool: string) => `${name} added a reason for ${tool}`,
   answer: (name: string, tool: string) => `${name} answered your question about ${tool}`,
 } satisfies Record<Exclude<AskOutcome, 'same'>, (name: string, tool: string, wanted: string) => string>;
@@ -82,33 +87,29 @@ export async function requestMade(ctx: MutationCtx, requestId: Id<'requests'>, o
   const waiting = await loadWaiting(ctx, requestId);
   if (!waiting) return;
   const { request, person, tool, decider, admins } = waiting;
-  const to = decider ? [decider.person.email] : admins;
-  if (to.length === 0) return;
   const wanted = await wish(ctx, waiting);
-  await send(ctx, [
-    {
-      to,
-      subject: news[outcome](firstName(person.name), tool.name, wanted),
-      lines: [
-        ...(decider?.standsInFor ? [`You decide for ${decider.standsInFor.name} at the moment.`] : []),
-        `${person.name} wants to ${wanted}.`,
-        `This would let ${firstName(person.name)} ${levelWords[request.level]}.`,
-        ...wantedOnce(waiting),
-      ],
-      quote: reasonOf(request),
-      button: reviewButton(request),
-    },
-  ]);
+  await tell(ctx, decider ? [decider.person] : admins, {
+    subject: news[outcome](firstName(person.name), tool.name, wanted),
+    lines: [
+      ...forAsker(waiting),
+      ...(decider?.standsInFor ? [`You decide for ${decider.standsInFor.name} at the moment.`] : []),
+      `${person.name} wants to ${wanted}.`,
+      `This would let ${firstName(person.name)} ${levelWords[request.level]}.`,
+      ...wantedOnce(waiting),
+    ],
+    quote: reasonOf(request),
+    button: reviewButton(request),
+  });
 }
 
 async function tellAsker(
   ctx: MutationCtx,
-  { request, person }: { request: Doc<'requests'>; person: Doc<'people'> },
+  { request, person }: Loaded,
   message: Omit<Mail, 'to' | 'button'> & { button?: Mail['button'] },
 ) {
   if (person.status !== 'active') return;
   const button = { label: 'See your request', path: `/requests/${request._id}` };
-  await send(ctx, [{ button, ...message, to: [person.email] }]);
+  await tell(ctx, [person], { button, ...message });
 }
 
 export async function questionAsked(ctx: MutationCtx, requestId: Id<'requests'>) {
@@ -168,7 +169,7 @@ export async function requestDecided(ctx: MutationCtx, requestId: Id<'requests'>
     lines,
     ...(request.agent
       ? {
-          quote: { label: '', text: goOnWords(found) },
+          quote: { label: '', text: await goOnWords(ctx, found) },
           button: { label: 'See the answer and copy the text', path: `/requests/${requestId}` },
         }
       : { button: { label: `See ${tool.name}`, path: `/tools/${tool.slug}` } }),
@@ -177,17 +178,26 @@ export async function requestDecided(ctx: MutationCtx, requestId: Id<'requests'>
 
 export async function standInNamed(ctx: MutationCtx, owner: Doc<'people'>, standIn: Doc<'people'>, until: number) {
   const day = dayFormat.format(until - DAY / 2);
-  await send(ctx, [
-    {
-      to: [standIn.email],
-      subject: `You decide for ${firstName(owner.name)} until ${day}`,
-      lines: [
-        `${owner.name} asked you to decide about requests for their tools until ${day}. It ends by itself.`,
-        'You get an email for each request. Your own requests are decided by someone else.',
-      ],
-      button: { label: 'See the requests', path: '/requests' },
-    },
-  ]);
+  await tell(ctx, [standIn], {
+    subject: `You decide for ${firstName(owner.name)} until ${day}`,
+    lines: [
+      `${owner.name} asked you to decide about requests for their tools until ${day}. It ends by itself.`,
+      'You get an email for each request. Your own requests are decided by someone else.',
+      'You can open for the person who asks, up to what they ask for. Groups and more stay with the owner.',
+    ],
+    button: { label: 'See the requests', path: '/requests' },
+  });
+}
+
+export async function ownerIsBack(ctx: MutationCtx, owner: Doc<'people'>, { did, rows }: WhileAway) {
+  if (owner.status !== 'active') return;
+  const summary = `While you were away, ${did}`;
+  await tell(ctx, [owner], {
+    subject: summary,
+    lines: [`${summary}.`, 'You can change every answer on the page of the tool.'],
+    quote: { label: 'This was decided for you:', text: rows.map(({ words }) => words).join('\n') },
+    button: { label: 'See each answer', path: '/' },
+  });
 }
 
 export async function selfGain(
@@ -197,14 +207,11 @@ export async function selfGain(
   const tool = await ctx.db.get('tools', toolId);
   const owner = tool && (await ctx.db.get('people', tool.ownerId));
   if (!tool || owner?.status !== 'active' || owner._id === actor._id) return;
-  await send(ctx, [
-    {
-      to: [owner.email],
-      subject: `${firstName(actor.name)} opened ${tool.name} for themselves`,
-      lines: [`This is about ${tool.name}, which you own.`, `${detail}.`],
-      button: { label: 'See who can use it', path: `/tools/${tool.slug}?tab=people` },
-    },
-  ]);
+  await tell(ctx, [owner], {
+    subject: `${firstName(actor.name)} opened ${tool.name} for themselves`,
+    lines: [`This is about ${tool.name}, which you own.`, `${detail}.`],
+    button: { label: 'See who can use it', path: `/tools/${tool.slug}?tab=people` },
+  });
 }
 
 export async function groupGrew(
@@ -219,21 +226,17 @@ export async function groupGrew(
       return tool ? [{ ownerId: tool.ownerId, line: `${tool.name}: ${levelWords[level]}` }] : [];
     }),
   );
-  const mails = ownerIds.map(async (ownerId) => {
+  for (const ownerId of ownerIds) {
     const owner = await ctx.db.get('people', ownerId);
-    if (owner?.status !== 'active') return [];
+    if (owner?.status !== 'active') continue;
     const tools = opened.flat().filter((tool) => tool.ownerId === ownerId);
-    return [
-      {
-        to: [owner.email],
-        subject: `${firstName(actor.name)} added ${added} to ${group.name}`,
-        lines: [`${actor.name} added ${added} to ${group.name}. The group opens these tools of yours:`],
-        quote: { label: '', text: tools.map((tool) => tool.line).join('\n') },
-        button: { label: 'See the group', path: `/groups/${group._id}` },
-      },
-    ];
-  });
-  await send(ctx, (await Promise.all(mails)).flat());
+    await tell(ctx, [owner], {
+      subject: `${firstName(actor.name)} added ${added} to ${group.name}`,
+      lines: [`${actor.name} added ${added} to ${group.name}. The group opens these tools of yours:`],
+      quote: { label: '', text: tools.map((tool) => tool.line).join('\n') },
+      button: { label: 'See the group', path: `/groups/${group._id}` },
+    });
+  }
 }
 
 export function oneWorkingDayBefore(now: number) {
@@ -282,8 +285,6 @@ async function requestOverdue(ctx: MutationCtx, requestId: Id<'requests'>) {
   const days = request.reminders === 1 ? 'a working day' : `${request.reminders} working days`;
   const asked = `${person.name} wants to ${await wish(ctx, waiting)} and has waited for more than ${days}.`;
   const silent = `${decider?.person.name ?? (await nameOf(ctx, tool.ownerId)) ?? ''} has not answered yet. As an admin you can decide too.`;
-  await send(ctx, [
-    ...(decider ? [{ ...message, to: [decider.person.email], lines: [asked] }] : []),
-    ...(admins.length > 0 ? [{ ...message, to: admins, lines: [asked, silent] }] : []),
-  ]);
+  await tell(ctx, decider ? [decider.person] : [], { ...message, lines: [...forAsker(waiting), asked] });
+  await tell(ctx, admins, { ...message, lines: [...forAsker(waiting), asked, silent] });
 }

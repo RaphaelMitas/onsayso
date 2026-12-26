@@ -5,7 +5,8 @@ import type { MutationCtx } from './_generated/server';
 import { internalMutation, mutation, query } from './_generated/server';
 import { refuse } from './lib/refuse';
 import { log, requirePerson, standInOf } from './lib/viewer';
-import { standInNamed } from './notify';
+import { whileAway } from './lib/whileAway';
+import { ownerIsBack, standInNamed } from './notify';
 
 const DAY = 24 * 60 * 60_000;
 const MAX_DAYS = 180;
@@ -30,10 +31,30 @@ export const mine = query({
   },
 });
 
+export const report = query({
+  args: {},
+  handler: async (ctx) => {
+    const person = await requirePerson(ctx);
+    return person.awaySince === undefined ? null : await whileAway(ctx, person, person.awaySince);
+  },
+});
+
+export const reportRead = mutation({
+  args: {},
+  handler: async (ctx) => {
+    const person = await requirePerson(ctx);
+    await ctx.db.patch('people', person._id, { awaySince: undefined });
+  },
+});
+
 async function end(ctx: MutationCtx, person: Doc<'people'>, actorId?: Doc<'people'>['_id']) {
   if (!person.standIn) return;
   const standIn = await ctx.db.get('people', person.standIn.personId);
-  await ctx.db.patch('people', person._id, { standIn: undefined });
+  const since = person.standIn.since ?? person.standIn.until - MAX_DAYS * DAY;
+  const news = await whileAway(ctx, person, since);
+  const awaySince = person.awaySince ?? (news ? since : undefined);
+  await ctx.db.patch('people', person._id, { standIn: undefined, awaySince });
+  if (news) await ownerIsBack(ctx, person, news);
   const detail = `${standIn?.name} no longer decides for ${person.name}`;
   await log(ctx, { kind: 'standin.changed', actorId, personId: person._id, detail });
 }
@@ -53,7 +74,7 @@ export const set = mutation({
     const now = Date.now();
     if (until <= now) refuse('Choose a day that is not over yet.');
     if (until > now + MAX_DAYS * DAY) refuse('Choose a day within the next 6 months.');
-    await ctx.db.patch('people', person._id, { standIn: { personId, until } });
+    await ctx.db.patch('people', person._id, { standIn: { personId, until, since: person.standIn?.since ?? now } });
     await ctx.scheduler.runAt(until, internal.standIns.finish, { personId: person._id });
     await log(ctx, {
       kind: 'standin.changed',

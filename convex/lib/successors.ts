@@ -6,7 +6,7 @@ import type { Roster } from './access';
 import { activePeople, grantsOn, levelsWith, peopleIn } from './access';
 import { nameOf } from './present';
 import { refuse } from './refuse';
-import { sendMails } from './tell';
+import { tell } from './tell';
 import { log } from './viewer';
 
 const MAX_RUN = 500;
@@ -82,10 +82,9 @@ export async function handOver(ctx: MutationCtx, actor: Doc<'people'>, { tools, 
     await ctx.db.patch('groups', groupId, { managerId });
     await log(ctx, { kind: 'group.changed', actorId: actor._id, groupId, detail });
   }
-  const mails = [...given].map(async ([id, names]) => {
+  for (const [id, names] of given) {
     const person = await ctx.db.get('people', id);
-    return {
-      to: person && id !== actor._id ? [person.email] : [],
+    await tell(ctx, person && id !== actor._id ? [person] : [], {
       subject: `You run ${names[0]}${names.length > 1 ? ` and ${names.length - 1} more` : ''} now`,
       lines: [
         `${actor.name} asked you to take over. From now on you decide who gets this:`,
@@ -93,7 +92,6 @@ export async function handOver(ctx: MutationCtx, actor: Doc<'people'>, { tools, 
         'Requests for it come to you.',
       ],
       button: { label: 'See your tools and groups', path: '/' },
-    };
-  });
-  await sendMails(ctx, await Promise.all(mails));
+    });
+  }
 }

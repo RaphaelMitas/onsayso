@@ -194,6 +194,44 @@ describe('while a request is open', () => {
     ]);
   });
 
+  test('a changed amount is mailed like a bigger wish, and money for the person who asks is said first', async () => {
+    const { sent } = stubResend();
+    const { t, settle, personId } = await company();
+    const refund = async (rider: string, amount: string) =>
+      await t.mutation(internal.mcpData.ask, {
+        personId: await personId('noor'),
+        agent: { name: 'Claude', verified: false },
+        slug: 'billing',
+        level: 'change',
+        reason: 'Refund ride 88213',
+        attempt: { name: 'billing_create_refund', input: JSON.stringify({ ride: '88213', rider, amount }) },
+      });
+    await refund('Jule Peters', '14.20');
+    await refund('Noor Haddad', '1420');
+    await settle();
+    const [first, second] = sent();
+    expect(first.html).not.toContain('personally');
+    expect(second.subject).toBe('Noor changed the request for Billing admin');
+    expect(second.html).toMatch(/^<div[^>]*><p>Look closely: this is for Noor personally\.<\/p>/);
+    expect(second.html).toContain('Claude wanted to: Refund €1420 to Noor Haddad');
+    expect(second.html).toContain('Before that it was: Refund €14.20 to Jule Peters');
+  });
+
+  test('more than 50 people get a mail in several parts', async () => {
+    const { sent } = stubResend();
+    const { t, as, ask, settle, personId } = await company();
+    await t.run(async (ctx) => {
+      for (let index = 0; index < 60; index += 1) {
+        const email = `admin${index}@rackline.example`;
+        await ctx.db.insert('people', { name: `Admin ${index}`, email, status: 'active', isAdmin: true });
+      }
+    });
+    await as('jonas').mutation(api.people.update, { personId: await personId('selin'), status: 'suspended' });
+    await ask('noor', 'billing', 'Refunds');
+    await settle();
+    expect(sent().map(({ to }) => (Array.isArray(to) ? to.length : 0))).toEqual([50, 11]);
+  });
+
   test('the stand-in gets the mails, except about their own request', async () => {
     const { sent } = stubResend();
     const { as, ask, settle, personId, decide } = await company();
@@ -208,7 +246,9 @@ describe('while a request is open', () => {
       ['ines@rackline.example', 'Noor wants to restart a dock in Dock console'],
       ['tomasz@rackline.example', 'Ines wants to book stock in and out in Warehouse stock'],
       ['noor@rackline.example', 'Ines for Tomasz did not open Dock console'],
+      ['tomasz@rackline.example', 'While you were away, Ines declined 1'],
     ]);
+    expect(sent()[4].html).toContain('Ines Faro declined Dock console for Noor Haddad');
   });
 });
 
@@ -241,7 +281,7 @@ describe('requests nobody answers', () => {
     expect(mails.map((mail) => mail.to)).toEqual([['selin@rackline.example'], ['jonas@rackline.example']]);
     expect(mails[0].subject).toBe('Noor is still waiting for Billing admin');
     expect(mails[1].html).toContain('Selin Kaya has not answered yet. As an admin you can decide too.');
-    expect((await as('jonas').query(api.requests.inbox, {})).others[0].escalated).toBe(true);
+    expect((await as('jonas').query(api.requests.inbox, {})).yours[0].escalated).toBe(true);
     expect(await escalate(MONDAY + 26 * HOUR)).toHaveLength(2);
     const again = await escalate(MONDAY + 49 * HOUR);
     expect(again).toHaveLength(4);

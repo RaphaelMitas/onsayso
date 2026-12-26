@@ -122,6 +122,13 @@ export async function grantsFor(ctx: QueryCtx, who: Subject) {
     .take(MAX_GRANTS);
 }
 
+export async function grantOf(ctx: QueryCtx, toolId: Id<'tools'>, who: Subject) {
+  return await ctx.db
+    .query('grants')
+    .withIndex('by_tool', (q) => q.eq('toolId', toolId).eq('subject', who))
+    .unique();
+}
+
 export async function grantsOn(ctx: QueryCtx, toolId: Id<'tools'>) {
   return await ctx.db
     .query('grants')
