@@ -1,13 +1,14 @@
 import type { Infer } from 'convex/values';
 import { v } from 'convex/values';
 import { internal } from './_generated/api';
-import type { Id } from './_generated/dataModel';
+import type { Doc, Id } from './_generated/dataModel';
 import type { MutationCtx, QueryCtx } from './_generated/server';
 import { action, internalMutation, internalQuery } from './_generated/server';
 import type { Level } from './lib/access';
 import { levelOn } from './lib/access';
 import type { Risk } from './lib/actionAdvice';
 import { isEveryday, riskOf, summaryOf } from './lib/actionAdvice';
+import { changed } from './lib/changeWords';
 import { cloudAccountOf } from './lib/cloudAccount';
 import type { RemoteTool } from './lib/composioApi';
 import {
@@ -25,7 +26,7 @@ import {
 import { appLink } from './lib/links';
 import { openForOwner, passSelfGain } from './lib/openAccess';
 import { refuse } from './lib/refuse';
-import { log, requirePerson, requireToolRunner, runsTool } from './lib/viewer';
+import { currentPerson, log, requirePerson, requireToolRunner, runsTool } from './lib/viewer';
 import schema, { actionCheck, level } from './schema';
 import { actionsOf, MAX_ACTIONS, toolCalled } from './tools';
 
@@ -282,20 +283,36 @@ export const saveAccount = internalMutation({
 });
 
 async function sameAccount(ctx: MutationCtx, accountId: Id<'accounts'>, externalId: string) {
-  return (await ctx.db.get('accounts', accountId))?.externalId === externalId;
+  const account = await ctx.db.get('accounts', accountId);
+  return account?.externalId === externalId ? account : null;
+}
+
+async function logShared(ctx: MutationCtx, { toolId, personId, status }: Doc<'accounts'>, isConnected: boolean) {
+  if (personId) return;
+  const words = (isOn: boolean) => (isOn ? 'connected' : 'not connected');
+  const actorId = (await currentPerson(ctx))?._id;
+  for (const detail of changed('Shared account', words(status === 'active'), words(isConnected))) {
+    await log(ctx, { kind: 'tool.changed', actorId, toolId, detail });
+  }
 }
 
 export const setAccountStatus = internalMutation({
   args: { accountId: v.id('accounts'), externalId: v.string(), status: schema.tables.accounts.validator.fields.status },
   handler: async (ctx, { accountId, externalId, status }) => {
-    if (await sameAccount(ctx, accountId, externalId)) await ctx.db.patch('accounts', accountId, { status });
+    const account = await sameAccount(ctx, accountId, externalId);
+    if (!account) return;
+    await ctx.db.patch('accounts', accountId, { status });
+    await logShared(ctx, account, status === 'active');
   },
 });
 
 export const removeAccount = internalMutation({
   args: { accountId: v.id('accounts'), externalId: v.string() },
   handler: async (ctx, { accountId, externalId }) => {
-    if (await sameAccount(ctx, accountId, externalId)) await ctx.db.delete('accounts', accountId);
+    const account = await sameAccount(ctx, accountId, externalId);
+    if (!account) return;
+    await ctx.db.delete('accounts', accountId);
+    await logShared(ctx, account, false);
   },
 });
 

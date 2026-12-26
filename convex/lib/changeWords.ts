@@ -24,8 +24,10 @@ const visibilityWords = {
 
 const strictness = { run: 0, ask: 1, always: 2, people: 3 } satisfies Record<Check, number>;
 
+export const isStricter = (next: Check, before: Check) => strictness[next] > strictness[before];
+
 export function loosens(before: Rules, after: Rules) {
-  return strictness[after.check] < strictness[before.check] || (before.level === 'change' && after.level === 'look');
+  return isStricter(before.check, after.check) || (before.level === 'change' && after.level === 'look');
 }
 
 const quoted = (text: string) => (text ? `“${text}”` : 'empty');

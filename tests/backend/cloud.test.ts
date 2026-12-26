@@ -436,6 +436,12 @@ describe('connecting an account', () => {
     expect(await run('mira')).toMatchObject({ ok: true });
     expect(outside.to('POST /tools/execute/LINEAR_SEARCH_ISSUES')[0].body).toMatchObject({ user_id: `tool_${toolId}` });
     await expect(as('mira').action(api.cloud.disconnectAccount, { toolId })).rejects.toThrow('Only the owner');
+    await as('jonas').action(api.cloud.disconnectAccount, { toolId });
+    const history = await as('jonas').query(api.tools.history, { toolId });
+    expect(history.slice(0, 2)).toMatchObject([
+      { actor: 'Jonas Weil', detail: 'Shared account: connected, now not connected' },
+      { actor: 'Jonas Weil', detail: 'Shared account: not connected, now connected' },
+    ]);
   });
 
   test('disconnecting also ends it at Composio, and keeps it when that fails', async () => {
