@@ -11,6 +11,7 @@ import { firstName, joinWords } from '@/lib/words';
 import { readPeople } from '../access/readPeople';
 import { ConfirmDialog, Dialog } from '../ui/Dialog';
 import { GroupMark } from '../ui/marks';
+import { Problem } from '../ui/Message';
 import { notify } from '../ui/Notice';
 import type { PickedPerson } from '../ui/PersonPicker';
 import { PeoplePicker } from '../ui/PersonPicker';
@@ -21,18 +22,20 @@ import { JoinPreview } from './JoinPreview';
 export type GroupDetails = NonNullable<FunctionReturnType<typeof api.groups.get>>;
 function usePastedPeople(onFound: (people: PickedPerson[]) => void) {
   const convex = useConvex();
+  const { run, problem } = useRun();
   const [missing, setMissing] = useState<string[]>([]);
   const paste = (event: ClipboardEvent) => {
     const { people, unclear } = readPeople(event.clipboardData.getData('text'));
     const entries = [...people.map(({ email }) => email), ...unclear];
     if (entries.length < 2) return;
     event.preventDefault();
-    void convex.query(api.people.fromList, { entries }).then((found) => {
+    void run(async () => {
+      const found = await convex.query(api.people.fromList, { entries });
       setMissing(found.missing);
       onFound(found.people);
     });
   };
-  return { missing, paste };
+  return { missing, problem, paste };
 }
 
 type AddProps = { group: GroupDetails; onClose: () => void };
@@ -41,7 +44,7 @@ export function AddPeople({ group, onClose }: AddProps) {
   const add = useMutation(api.groups.addMembers);
   const { run, ...state } = useRun();
   const [people, setPeople] = useState<PickedPerson[]>([]);
-  const { missing, paste } = usePastedPeople((pasted) => {
+  const { missing, paste, problem } = usePastedPeople((pasted) => {
     const taken = new Set([...group.members.filter(({ isDirect }) => isDirect), ...people].map(({ id }) => id));
     setPeople([...people, ...pasted.filter(({ id }) => !taken.has(id))]);
   });
@@ -67,6 +70,7 @@ export function AddPeople({ group, onClose }: AddProps) {
           value={people}
           onChange={setPeople}
         />
+        <Problem>{problem}</Problem>
         <p role="status" className="text-soft">
           {missing.length > 0
             ? `Not found here: ${joinWords(missing)}. An admin can invite them under Access.`

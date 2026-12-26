@@ -54,7 +54,8 @@ export async function changeGrant(
   { toolId, subject: who, level: wanted, why }: ObjectType<typeof change> & { why?: string },
 ) {
   const { person, tool } = await requireToolRunner(ctx, toolId);
-  if (wanted) await assertGrantable(ctx, tool, who);
+  const existing = (await grantsOn(ctx, toolId)).find((grant) => sameSubject(grant.subject, who));
+  if (wanted && !covers(existing?.level ?? null, wanted)) await assertGrantable(ctx, tool, who);
   await setGrant(ctx, { actor: person, toolId, who, level: wanted });
   const { name } = await subjectCard(ctx, who, await newRoster(ctx));
   const what = wanted ? `Opened for ${name}: ${levelWords[wanted]}` : `Closed for ${name}`;

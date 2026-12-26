@@ -109,15 +109,16 @@ describe('ending a pilot', () => {
     const company = await companyWithPilot();
     const { as, start, end, billing, dock, levelOfCrew, levelOf, crew } = company;
     await start('jonas', [billing, dock], 'change');
-    const stock = await company.toolId('rider');
+    const rider = await company.toolId('rider');
     await as('jonas').mutation(api.grants.set, {
-      toolId: stock,
+      toolId: rider,
       subject: { type: 'group', id: crew },
       level: 'look',
     });
     expect([await levelOfCrew(billing), await levelOfCrew(dock)]).toEqual(['change', 'change']);
+    await as('jonas').mutation(api.tools.update, { toolId: dock, status: 'paused' });
     const pilotId = await end({ decision: 'stop' });
-    expect([await levelOfCrew(billing), await levelOfCrew(dock), await levelOfCrew(stock)]).toEqual([
+    expect([await levelOfCrew(billing), await levelOfCrew(dock), await levelOfCrew(rider)]).toEqual([
       null,
       'look',
       'look',
