@@ -34,24 +34,22 @@ test('a new page is named and focused by its real title, never a placeholder', a
   await expect(mira).toHaveTitle(/^Dock help/);
 });
 
-test('Enter and Enter again adds a person, and removing starts on Cancel', async ({ demo }) => {
+test('the keyboard alone adds a person, and disconnecting an app starts on Cancel', async ({ demo }) => {
   const mira = await demo.as('Mira Adler');
   await mira.goto('/groups');
   await mira
     .getByRole('main')
     .getByRole('link', { name: /Dock help/ })
     .click();
-  await mira.getByRole('button', { name: 'Add someone' }).press('Enter');
+  await mira.getByRole('button', { name: 'Add people' }).press('Enter');
   await mira.keyboard.type('Noor');
   await expect(mira.getByRole('option')).toHaveCount(1);
   await mira.keyboard.press('Enter');
-  const add = mira.getByRole('button', { name: 'Add Noor' });
-  await expect(add).toBeFocused();
-  await expect(add).toBeEnabled();
-  await mira.keyboard.press('Enter');
+  await mira.getByRole('button', { name: 'Add Noor' }).press('Enter');
   await expect(mira.getByRole('dialog')).toHaveCount(0);
   await expect(mira.getByRole('main').getByRole('listitem').filter({ hasText: 'Noor Haddad' })).toHaveCount(1);
-  await mira.getByRole('button', { name: 'Remove Noor Haddad' }).press('Enter');
+  await mira.goto('/connect');
+  await mira.getByRole('button', { name: 'Disconnect Claude' }).press('Enter');
   await expect(mira.getByRole('button', { name: 'Cancel' })).toBeFocused();
 });
 

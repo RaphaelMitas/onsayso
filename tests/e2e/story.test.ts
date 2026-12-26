@@ -264,7 +264,7 @@ test('closing the second step of a dialog puts the keyboard back where it starte
 test('on a phone a clear request takes two taps and no scrolling', async ({ demo }) => {
   const selin = await demo.as('Selin Kaya');
   await selin.setViewportSize({ width: 390, height: 844 });
-  await selin.getByRole('link', { name: 'Lena Okafor wants to issue refunds in Billing admin' }).click();
+  await selin.getByRole('link', { name: /^Decide/ }).click();
   await expect(selin.getByRole('list', { name: 'Good to know' })).toBeInViewport({ ratio: 1 });
   await expect(selin.getByRole('navigation', { name: 'Main' })).toBeHidden();
   await selin.getByRole('button', { name: 'Open for Lena' }).click();
@@ -295,7 +295,7 @@ test('a request that grows is read again, and one action can be allowed once', a
   expect(await run({ ...refund, amount: '142.00' })).toContain('is locked');
   await mira.goto(linkIn(await run(refund), 'checks'));
   await mira.getByRole('button', { name: 'Refund €14.20 to Jule Peters' }).click();
-  await expect(mira.getByText('Done', { exact: true })).toBeVisible();
+  await expect(mira.getByRole('img', { name: /^Claude finished the job/ })).toBeVisible();
   expect(await run(refund)).toContain('is locked');
 });
 

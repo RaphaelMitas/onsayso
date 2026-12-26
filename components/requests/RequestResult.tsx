@@ -18,6 +18,7 @@ import { Problem } from '../ui/Message';
 import { Page } from '../ui/Page';
 import { Status } from '../ui/Status';
 import { deciderWords } from './outcomeWords';
+import { RequestChain } from './RequestChain';
 import type { RequestDetails } from './RequestReason';
 import { RequestReason } from './RequestReason';
 
@@ -92,6 +93,7 @@ export function RequestResult({ request, mark, back, focus }: ResultProps) {
         </>
       }
     >
+      <RequestChain request={request} />
       <div className="grid gap-3">
         <p className="max-w-prose text-base">
           {result.text}

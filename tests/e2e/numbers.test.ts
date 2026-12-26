@@ -3,7 +3,7 @@ import { expect, test } from './demo';
 test('an admin starts a pilot, gets the message to send, and sees it under this week', async ({ demo }) => {
   const jonas = await demo.as('Jonas Weil');
   await jonas.getByRole('link', { name: 'This week' }).click();
-  await expect(jonas.getByText('Nothing needs you right now.')).toBeVisible();
+  await expect(jonas.getByText('1 wish for a tool you don’t have yet')).toBeVisible();
   await jonas.getByRole('link', { name: 'Set up a pilot' }).click();
   await jonas.getByRole('combobox', { name: 'Find a group' }).fill('support');
   await jonas.keyboard.press('Enter');

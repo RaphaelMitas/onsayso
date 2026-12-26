@@ -6,6 +6,7 @@ import type { ReactNode } from 'react';
 import { useState } from 'react';
 import { DecideForm } from '@/components/requests/DecideForm';
 import { MyRequest } from '@/components/requests/MyRequest';
+import { RequestChain } from '@/components/requests/RequestChain';
 import type { RequestDetails } from '@/components/requests/RequestReason';
 import { RequestReason } from '@/components/requests/RequestReason';
 import { RequestResult } from '@/components/requests/RequestResult';
@@ -73,6 +74,9 @@ function WaitingRequest({ live, mark, isBack, onDecided }: WaitingRequestProps) 
       intro={isMine ? `To ${doing}.` : [person.name, person.team].filter(Boolean).join(', ')}
     >
       <div className="grid gap-9 max-md:gap-4">
+        <div className={isMine ? '' : 'max-md:hidden'}>
+          <RequestChain request={request} />
+        </div>
         <RequestReason request={request} />
         {isMine && <MyRequest request={request} />}
         {request.canDecide && (
