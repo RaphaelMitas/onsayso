@@ -2,6 +2,7 @@ import { internal } from './_generated/api';
 import type { MutationCtx } from './_generated/server';
 import { internalMutation } from './_generated/server';
 import { changed, dayCount } from './lib/changeWords';
+import { dropSeen } from './lib/connectedApps';
 import { loadSettings, saveSettings } from './lib/settings';
 import { monthOf } from './lib/usage';
 import { log } from './lib/viewer';
@@ -56,7 +57,7 @@ export const daily = internalMutation({
       .query('toolSearches')
       .withIndex('by_status', (q) => q.eq('status', 'waiting').lt('_creationTime', now - ASK_DAYS * DAY))
       .take(BATCH);
-    for (const { _id } of agentsSeen) await ctx.db.delete('agentsSeen', _id);
+    for (const row of agentsSeen) await dropSeen(ctx, row);
     for (const { _id } of oldViews) await ctx.db.delete('recordViews', _id);
     for (const { _id } of oldSearches) await ctx.db.delete('toolSearches', _id);
     const monthSeen = await ctx.db

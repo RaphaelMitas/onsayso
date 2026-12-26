@@ -61,6 +61,7 @@ export const eventKind = v.union(
   v.literal('connector.changed'),
   v.literal('standin.changed'),
   v.literal('pass.given'),
+  v.literal('pass.used'),
   v.literal('record.asked'),
   v.literal('record.answered'),
   v.literal('wish.made'),
@@ -239,7 +240,9 @@ export default defineSchema({
     openedOnce: v.optional(v.boolean()),
     heldBefore: v.optional(v.union(level, v.null())),
     seenAt: v.optional(v.number()),
-    attempt: v.optional(v.object({ actionId: v.id('actions'), input: v.string(), label: v.string() })),
+    attempt: v.optional(
+      v.object({ actionId: v.id('actions'), input: v.string(), label: v.string(), agent: v.optional(agent) }),
+    ),
     earlier: v.optional(
       v.array(
         v.object({
@@ -308,6 +311,7 @@ export default defineSchema({
     why: v.optional(v.string()),
   })
     .index('by_person', ['personId'])
+    .index('by_app', ['agent', 'personId', 'agentVerified', 'keyId'])
     .index('by_tool', ['toolId']),
 
   checks: defineTable({
@@ -443,8 +447,10 @@ export default defineSchema({
     label: v.string(),
     requestId: v.id('requests'),
     openedBy: v.id('people'),
+    agent: v.optional(agent),
     usedAt: v.optional(v.number()),
     callId: v.optional(v.id('calls')),
+    isForAsker: v.optional(v.boolean()),
   })
     .index('by_person', ['personId', 'actionId'])
     .index('by_request', ['requestId'])
@@ -457,6 +463,7 @@ export default defineSchema({
     keyId: v.optional(v.id('agentKeys')),
     sid: v.optional(v.string()),
     stoppedAt: v.optional(v.number()),
+    since: v.optional(v.number()),
     lastUsedAt: v.number(),
   })
     .index('by_person', ['personId', 'agent'])

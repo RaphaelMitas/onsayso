@@ -8,9 +8,9 @@ import { settle } from './jobs';
 import { appOf } from './lib/agentChoice';
 import { agentFrom } from './lib/agentName';
 import type { ConnectedApp } from './lib/connectedApps';
-import { connectedApps, keysOf, MAX_KEYS, signInsOf } from './lib/connectedApps';
+import { connectedApps, firstSeen, keysOf, MAX_KEYS, signInsOf } from './lib/connectedApps';
 import { agentOf, endCall, notConnected } from './lib/gateway';
-import { passesOf } from './lib/passes';
+import { endPass, livePassesOf } from './lib/passes';
 import { refuse } from './lib/refuse';
 import { hashOf, newSecret } from './lib/secrets';
 import { log, requireAdmin, requirePerson } from './lib/viewer';
@@ -74,12 +74,7 @@ async function stopAgents(ctx: MutationCtx, personId: Id<'people'>) {
 
 export async function shutOut(ctx: MutationCtx, personId: Id<'people'>) {
   await stopAgents(ctx, personId);
-  for (const { _id, toolId, actionId } of await passesOf(ctx, personId)) {
-    const action = await ctx.db.get('actions', actionId);
-    await ctx.db.delete('passes', _id);
-    const detail = `“${action?.title}” was allowed once and not used. It ended because the access was paused`;
-    await log(ctx, { kind: 'access.closed', personId, toolId, detail });
-  }
+  for (const pass of await livePassesOf(ctx, personId)) await endPass(ctx, pass, 'the access was paused');
 }
 
 export const create = action({
@@ -115,8 +110,11 @@ async function noteSeen(
   seen: Omit<Doc<'agentsSeen'>, '_id' | '_creationTime' | 'lastUsedAt'>,
 ) {
   const lastUsedAt = Date.now();
+  const { since } = seen;
   if (!known) await ctx.db.insert('agentsSeen', { ...seen, lastUsedAt });
-  else if (lastUsedAt - known.lastUsedAt > NOTED_EVERY_MS) await ctx.db.patch('agentsSeen', known._id, { lastUsedAt });
+  else if (lastUsedAt - known.lastUsedAt > NOTED_EVERY_MS || since !== known.since) {
+    await ctx.db.patch('agentsSeen', known._id, { lastUsedAt, since });
+  }
 }
 
 export const use = internalMutation({
@@ -157,7 +155,9 @@ export const arrive = internalMutation({
       stoppedAt !== undefined && (issuedAt <= stoppedAt || (sid !== undefined && sid === seen.sid));
     if (rows.some(isStopped)) return false;
     const known = rows.find((row) => row.stoppedAt === undefined && row.sid === seen.sid);
-    await noteSeen(ctx, known, seen);
+    const { agent, verified } = seen;
+    const since = known?.since ?? (await firstSeen(ctx, person, { agent, verified, rows }));
+    await noteSeen(ctx, known, { ...seen, since });
     return true;
   },
 });

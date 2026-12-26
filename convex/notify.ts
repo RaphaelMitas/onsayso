@@ -49,7 +49,7 @@ function wantedOnce({ request, tool }: Loaded) {
   if (!request.attempt || !tool.logInputs) return [];
   const before = replacedLabel(request);
   return [
-    `${request.agent ?? 'The AI app'} wanted to: ${request.attempt.label}`,
+    `${request.attempt.agent?.name ?? request.agent ?? 'The AI app'} wanted to: ${request.attempt.label}`,
     ...(before ? [`Before that it was: ${before}`] : []),
   ];
 }
@@ -161,7 +161,9 @@ export async function requestDecided(ctx: MutationCtx, requestId: Id<'requests'>
       : []),
     ...(request.note ? [`${by} wrote: ${request.note}`] : []),
     ...(request.agent
-      ? [`If ${request.agent} is still waiting, it carries on by itself. If it has stopped, tell it:`]
+      ? [
+          `If ${request.agent} is still waiting, it carries on by itself. If it has stopped, ${tool.logInputs ? 'tell it:' : 'open the answer and copy the text for it.'}`,
+        ]
       : []),
   ];
   await tellAsker(ctx, found, {
@@ -169,7 +171,7 @@ export async function requestDecided(ctx: MutationCtx, requestId: Id<'requests'>
     lines,
     ...(request.agent
       ? {
-          quote: { label: '', text: await goOnWords(ctx, found) },
+          quote: tool.logInputs ? { label: '', text: await goOnWords(ctx, found) } : undefined,
           button: { label: 'See the answer and copy the text', path: `/requests/${requestId}` },
         }
       : { button: { label: `See ${tool.name}`, path: `/tools/${tool.slug}` } }),

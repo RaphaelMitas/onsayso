@@ -14,6 +14,7 @@ import { PersonMark } from '../ui/marks';
 import { RowsLoading } from '../ui/Page';
 import type { PickedPerson } from '../ui/PersonPicker';
 import { PersonPicker } from '../ui/PersonPicker';
+import { onceMeta, onceWords } from './onceWords';
 import { Row, Rows } from '../ui/Rows';
 import type { ToolDetails } from './WhyChain';
 
@@ -53,6 +54,13 @@ function Answer({ tool, person, onOpen }: Pick<CheckPersonProps, 'tool' | 'onOpe
       See everything {name} can use
     </Link>
   );
+  const once = answer.once.length > 0 && (
+    <Rows label="Allowed once">
+      {answer.once.map(({ requestId, ...pass }) => (
+        <Row key={requestId} href={`/requests/${requestId}`} title={onceWords(name, pass)} meta={onceMeta(pass)} />
+      ))}
+    </Rows>
+  );
   if (answer.isPaused) {
     return (
       <>
@@ -69,6 +77,7 @@ function Answer({ tool, person, onOpen }: Pick<CheckPersonProps, 'tool' | 'onOpe
         <p>
           <strong>No.</strong> {tool.name} is not open for everyone, for a group {name} is in, or for {name} personally.
         </p>
+        {once}
         {page}
         {answer.isToolOn && (
           <Button
@@ -104,6 +113,7 @@ function Answer({ tool, person, onOpen }: Pick<CheckPersonProps, 'tool' | 'onOpe
           />
         ))}
       </Rows>
+      {once}
       {page}
     </>
   );

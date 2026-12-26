@@ -141,7 +141,8 @@ export function DecideForm({ request, heading, news, onRead, onDecided }: Decide
   const doors = tool.browser === 'own' ? 'through AI apps' : doorWords(tool.browser);
   const until = request.canManage ? 'until you close it' : `until ${owner} closes it`;
   const always = `${who}, ${until}: ${doing}, ${doors}.`;
-  const once = `${request.agent ?? 'The AI app'} may do exactly what is written above, one time. Nothing else opens, also not in the browser.${attempt?.missing.length ? ` The ${joinWords(attempt.missing)} can be looked up first, for this only.` : ''}${attempt?.needsOk ? ` ${name} still has to say yes first.` : ''}`;
+  const lookUp = `It can also look up the same thing in ${tool.name}${attempt?.missing.length ? ` to find the ${joinWords(attempt.missing)}` : ''}, until 15 minutes after.`;
+  const once = `${attempt?.agent ?? 'The AI app'} may do exactly what is written above, one time.${request.level === 'change' ? ` ${lookUp}` : ''} Nothing else opens, also not in the browser.${attempt?.needsOk ? ` ${name} still has to say yes first.` : ''}`;
 
   return (
     <div className="grid gap-4">

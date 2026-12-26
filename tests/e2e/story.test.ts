@@ -335,6 +335,7 @@ test('a request that grows is read again, and one action can be allowed once', a
   await mira.goto(linkIn(await run(refund), 'checks'));
   await mira.getByRole('button', { name: 'Refund €14.20 to Jule Peters' }).click();
   await expect(mira.getByRole('img', { name: /^Claude finished the job/ })).toBeVisible();
+  await expect(selin.getByText('It was used: Refund €14.20 to Jule Peters.')).toBeVisible();
   expect(await run(refund)).toContain('is locked');
 });
 

@@ -10,9 +10,11 @@ import { connectedSince } from './connectedApps';
 import { inputProblem, labelOf, readInput } from './input';
 import { appLink } from './links';
 import { keptText, maskedInput, maskedText } from './mask';
-import { hasGaps, openPass, passOnTheWay, spendPass } from './passes';
+import { hasGaps, openPass, passOnTheWay } from './passes';
 import { pausedProblem } from './pause';
 import { nameOf } from './present';
+import type { Use } from './receipt';
+import { spendPass } from './receipt';
 import { countUse } from './usage';
 
 type Door = Infer<typeof door>;
@@ -75,9 +77,10 @@ export async function ruleOn(
   if (caller?.connectedSince === null) return no(notConnected(caller.agent.name));
   const held = levelIn((await accessOf(ctx, person)).get(tool._id));
   const isOpen = covers(held, action.level);
-  const pass = args.door === 'agent' && !isOpen ? await openPass(ctx, args) : null;
+  const app = args.door === 'agent' ? args.agent : undefined;
+  const pass = app ? await openPass(ctx, { ...args, agent: app }) : null;
   const isAllowed =
-    isOpen || pass !== null || (args.door === 'agent' && (await passOnTheWay(ctx, { ...args, action })));
+    isOpen || pass !== null || (app !== undefined && (await passOnTheWay(ctx, { ...args, agent: app, action })));
   const choices =
     args.door === 'browser'
       ? []
@@ -111,7 +114,7 @@ export async function ruleOn(
   if (rule === 'locked') {
     return no(`"${action.title}" in ${tool.name} is locked for ${person.name}. ${owner} decides who can use it.`, true);
   }
-  return { allowed: true, mode: pass && hasGaps(action, pass) ? 'ask' : rule, passId: pass?._id };
+  return { allowed: true, mode: pass && !isOpen && hasGaps(action, pass) ? 'ask' : rule, passId: pass?._id };
 }
 
 function keptInput(tool: Doc<'tools'>, action: Doc<'actions'> | undefined, sent: string | undefined) {
@@ -169,8 +172,8 @@ export async function countSoon(ctx: MutationCtx, callId: Id<'calls'>) {
   await ctx.scheduler.runAfter(0, internal.calls.count, { callId });
 }
 
-export async function startCall(ctx: MutationCtx, callId: Id<'calls'>, passId?: Id<'passes'>) {
-  if (passId) await spendPass(ctx, passId, callId);
+export async function startCall(ctx: MutationCtx, callId: Id<'calls'>, use: Use | null) {
+  if (use) await spendPass(ctx, callId, use);
   await ctx.db.patch('calls', callId, { status: 'running' });
   await countSoon(ctx, callId);
   await ctx.scheduler.runAfter(GIVE_UP_MS, internal.calls.giveUp, { callId });

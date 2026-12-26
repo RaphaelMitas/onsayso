@@ -82,7 +82,8 @@ async function mayRefund(ctx: QueryCtx, person: Doc<'people'>, tool: Doc<'tools'
   if (covers(await levelOn(ctx, person, tool), 'change')) return true;
   const tried = await findAction(ctx, { person, agent }, REFUND_ACTION);
   return (
-    tried !== undefined && (await openPass(ctx, { personId: person._id, actionId: tried.action._id, input })) !== null
+    tried !== undefined &&
+    (await openPass(ctx, { personId: person._id, actionId: tried.action._id, agent, input })) !== null
   );
 }
 
@@ -113,7 +114,7 @@ export const begin = internalMutation({
     if (started.type !== 'refused' || !started.locked) return started;
     const { level } = started.locked;
     const tried = await findAction(ctx, { person, agent }, REFUND_ACTION);
-    const attempt = tried && { action: tried.action, input };
+    const attempt = tried && { action: tried.action, input, agent };
     const requestId = await openRequest(ctx, { person, tool, level, reason: wish, agent: SCRIPTED_AGENT, attempt });
     const refused = await latestScripted(ctx, person._id);
     if (refused) {

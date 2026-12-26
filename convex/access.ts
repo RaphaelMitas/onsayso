@@ -15,6 +15,7 @@ import {
   peopleIn,
 } from './lib/access';
 import { withoutOwner as ownerless } from './lib/oversight';
+import { onceOn } from './lib/passes';
 import { nameOf, personCard, reason, subjectCard } from './lib/present';
 import { refuse } from './lib/refuse';
 import { handOver, handover, successorFinder } from './lib/successors';
@@ -101,6 +102,7 @@ export const check = query({
       isToolOn: tool.status === 'active',
       level: levelIn(paths),
       reasons: await Promise.all(paths.map((path) => reason(ctx, path))),
+      once: (await onceOn(ctx, tool)).filter((each) => each.person.id === personId),
     };
   },
 });

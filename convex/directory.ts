@@ -8,6 +8,7 @@ import { batches } from './lib/batches';
 import { changed } from './lib/changeWords';
 import { plural } from './lib/describe';
 import { closeAnswered, waitingOf } from './lib/openAccess';
+import { endingLostPasses } from './lib/passes';
 import { refuse } from './lib/refuse';
 import { loadSettings, saveSettings } from './lib/settings';
 import { tell } from './lib/tell';
@@ -211,7 +212,7 @@ export const archive = internalMutation({
   handler: async (ctx, { groupId }) => {
     const group = await ctx.db.get('groups', groupId);
     if (group?.status !== 'active') return;
-    await ctx.db.patch('groups', groupId, { status: 'archived' });
+    await endingLostPasses(ctx, async () => await ctx.db.patch('groups', groupId, { status: 'archived' }));
     await log(ctx, { kind: 'group.removed', groupId, detail: `${group.name} left the company directory` });
   },
 });
@@ -232,12 +233,14 @@ async function logMember(ctx: MutationCtx, { groupId, personId }: Member, kind: 
 export const removeMembers = internalMutation({
   args: { membershipIds: v.array(v.id('memberships')) },
   handler: async (ctx, { membershipIds }) => {
-    for (const id of membershipIds) {
-      const membership = await ctx.db.get('memberships', id);
-      if (!membership) continue;
-      await ctx.db.delete('memberships', id);
-      await logMember(ctx, membership, 'group.left');
-    }
+    await endingLostPasses(ctx, async () => {
+      for (const id of membershipIds) {
+        const membership = await ctx.db.get('memberships', id);
+        if (!membership) continue;
+        await ctx.db.delete('memberships', id);
+        await logMember(ctx, membership, 'group.left');
+      }
+    });
   },
 });
 

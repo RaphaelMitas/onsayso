@@ -18,6 +18,7 @@ import { CopyBlock } from '../ui/Copy';
 import { Problem } from '../ui/Message';
 import { Page } from '../ui/Page';
 import { Status } from '../ui/Status';
+import { ForAsker } from './ForAsker';
 import { deciderWords } from './outcomeWords';
 import { RequestChain } from './RequestChain';
 import type { RequestDetails } from './RequestReason';
@@ -32,9 +33,20 @@ type ResultProps = {
 
 const onceStates = {
   ready: { tone: 'ok', word: 'Allowed once', text: 'It has not been used yet. Nothing else was opened.' },
-  used: { tone: 'ok', word: 'Allowed once', text: 'It was used. Nothing else was opened.' },
   gone: { tone: 'off', word: 'Taken back', text: 'It was taken back before it was used.' },
 } as const;
+
+const endings: Record<string, string> = {
+  failed: ' It did not work.',
+  refused: ' It did not work.',
+  unknown: ' It is not clear if it worked.',
+};
+
+function usedState({ label, status }: NonNullable<RequestDetails['became']>) {
+  const ending = (status && endings[status]) ?? '';
+  const text = `It was used${label ? `: ${label}` : ''}.${ending} Nothing else was opened.`;
+  return { tone: 'ok' as const, word: 'Allowed once', text };
+}
 
 const isClosed = ({ status, once, openNow }: RequestDetails) => status === 'approved' && !once && !openNow;
 
@@ -48,7 +60,8 @@ function resultOf(request: RequestDetails, decider: string) {
   const nothing = 'Nothing was opened.';
   const isStillThere = openedFor?.subject.type === 'person' && !request.isGrantOpen;
   if (once) {
-    return { ...onceStates[once], title: `${decider} allowed this once${isMine ? '' : ` for ${name}`}` };
+    const state = request.became ? usedState(request.became) : once === 'gone' ? onceStates.gone : onceStates.ready;
+    return { ...state, title: `${decider} allowed this once${isMine ? '' : ` for ${name}`}` };
   }
   if (isClosed(request)) {
     return {
@@ -113,7 +126,8 @@ export function RequestResult({ request, mark, back, focus }: ResultProps) {
     >
       <RequestChain request={request} />
       <div className="grid gap-3">
-        <p className="max-w-prose text-base">
+        {request.became?.isForAsker && !isMine && <ForAsker person={request.person.name} />}
+        <p className="max-w-prose text-base wrap-anywhere">
           {result.text}
           {isLess && isMine && ' That is less than you asked for.'}
         </p>

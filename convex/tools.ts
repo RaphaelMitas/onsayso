@@ -6,6 +6,7 @@ import { accessOf, grantsOn, levelIn, levelsWith, newRoster } from './lib/access
 import { actionChanges, isStricter, toolChanges } from './lib/changeWords';
 import { cloudAccountOf } from './lib/cloudAccount';
 import { closeAnswered, passSelfGain, waitingOn } from './lib/openAccess';
+import { onceOn } from './lib/passes';
 import { nameOf, reason, subjectCard } from './lib/present';
 import { askAgainAsChange, forgetGoAheads } from './lib/becomeChange';
 import { refuse } from './lib/refuse';
@@ -180,7 +181,12 @@ export const whoCanUse = query({
     );
     const levels = tool.status === 'active' ? [...(await levelsWith(ctx, grants, roster)).values()] : [];
     const change = levels.filter((held) => held === 'change').length;
-    return { total: levels.length, counts: { change, look: levels.length - change }, rows };
+    return {
+      total: levels.length,
+      counts: { change, look: levels.length - change },
+      rows,
+      once: await onceOn(ctx, tool),
+    };
   },
 });
 

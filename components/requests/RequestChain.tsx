@@ -8,11 +8,19 @@ const states = { waiting: 'waiting', approved: 'open', declined: 'stopped', with
   ChainState
 >;
 const passStates = { ready: 'open', used: 'done', gone: 'locked' } satisfies Record<string, ChainState>;
+const passNotes = { ready: 'Once', used: undefined, gone: undefined };
+
+function endingOf({ became }: RequestDetails): { state: ChainState; note: string } | null {
+  const status = became?.status;
+  if (status === 'failed' || status === 'refused') return { state: 'stopped', note: 'Did not work' };
+  return status === 'unknown' ? { state: 'unsure', note: 'Not clear if it worked' } : null;
+}
 
 export function RequestChain({ request }: { request: RequestDetails }) {
   const { me } = useViewer();
   const { person, tool, agent, status, once } = request;
   const state = status === 'approved' && !once && !request.openNow ? 'locked' : states[status];
+  const ending = endingOf(request);
   return (
     <Chain
       person={person.name}
@@ -20,8 +28,8 @@ export function RequestChain({ request }: { request: RequestDetails }) {
       agent={agent}
       tool={tool}
       owner={request.decidedBy ?? request.decider?.name ?? 'The owner'}
-      state={once ? passStates[once] : state}
-      note={once === 'ready' ? 'Once' : undefined}
+      state={ending?.state ?? (once ? passStates[once] : state)}
+      note={ending?.note ?? (once ? passNotes[once] : undefined)}
     />
   );
 }

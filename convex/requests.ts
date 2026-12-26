@@ -8,12 +8,15 @@ import { assertGrantable } from './grants';
 import type { Level, Subject } from './lib/access';
 import { accessOf, covers, grantOf, groupsOf, levelIn, levelOn, sameSubject } from './lib/access';
 import { levelWords } from './lib/describe';
+import { appOf } from './lib/agentChoice';
+import type { Agent } from './lib/gateway';
 import { labelOf, readInput } from './lib/input';
 import { limits } from './lib/limits';
 import { maskedInput } from './lib/mask';
 import { approve, setGrant, waitingOf, waitingOn } from './lib/openAccess';
 import { exactInput, openPass, passFrom, unusedPasses } from './lib/passes';
 import { nameOf, personCard, subjectCard, subjectName } from './lib/present';
+import { receiptOf } from './lib/receipt';
 import { refuse } from './lib/refuse';
 import type { Asked } from './lib/requestFacts';
 import {
@@ -21,6 +24,7 @@ import {
   awaitsAnswer,
   factsFor,
   forgetAttemptLater,
+  forgetWords,
   isForAsker,
   membersOf,
   passOf,
@@ -54,7 +58,7 @@ const MAX_TOGETHER = 50;
 const KEPT_IN_LIST_MS = 30 * 24 * 60 * 60_000;
 const NEWS_MS = 3 * 24 * 60 * 60_000;
 
-type Attempt = { action: Doc<'actions'>; input: string };
+type Attempt = { action: Doc<'actions'>; input: string; agent: Agent };
 type Ask = {
   person: Doc<'people'>;
   tool: Doc<'tools'>;
@@ -69,8 +73,9 @@ const trimmed = (text: string | undefined) => text?.trim().slice(0, MAX_REASON) 
 const withLabel = (tool: Doc<'tools'>, words: string, label: string | undefined) =>
   tool.logInputs && label ? `${words}: ${label}` : words;
 
-function readyAttempt({ action, input }: Attempt) {
-  return { actionId: action._id, input: exactInput(input), label: labelOf(action, maskedInput(readInput(input))) };
+function readyAttempt({ action, input, agent }: Attempt) {
+  const label = labelOf(action, maskedInput(readInput(input)));
+  return { actionId: action._id, input: exactInput(input), label, agent };
 }
 
 export async function askFor(ctx: MutationCtx, args: Ask): Promise<{ requestId: Id<'requests'>; outcome: AskOutcome }> {
@@ -138,11 +143,15 @@ async function addTo(
   const isNewAttempt =
     ask.attempt !== undefined &&
     (ask.attempt.actionId !== request.attempt?.actionId || ask.attempt.input !== request.attempt.input);
+  const isOtherApp =
+    ask.attempt?.agent !== undefined &&
+    request.attempt?.agent !== undefined &&
+    appOf(ask.attempt.agent) !== appOf(request.attempt.agent);
   const question = awaitsAnswer(request) ? request.question : undefined;
   if (question && !isNewReason) {
     refuse(`${await nameOf(ctx, question.by)} asked: “${question.text}” Answer that with a new reason.`);
   }
-  if (!isMore && !isLess && !isNewReason && !isNewAttempt) return 'same';
+  if (!isMore && !isLess && !isNewReason && !isNewAttempt && !isOtherApp) return 'same';
   if (earlier.length >= MAX_CHANGES) refuse('You already added a lot to this request. Wait for the answer.');
   const attempt = ask.attempt ?? (isLess ? undefined : request.attempt);
   const before = request.attempt?.label;
@@ -167,11 +176,13 @@ async function addTo(
     isLess && `now asks only to ${levelWords[ask.level]}`,
     question && `answered: ${ask.reason}`,
     isNewAttempt && ask.attempt && attemptWords(tool, before, ask.attempt.label),
+    isOtherApp && `now asks through ${ask.agent}`,
   ].filter((words) => typeof words === 'string');
   for (const words of changes.length > 0 ? changes : ['added to the reason']) {
     const entry = { actorId: person._id, personId: person._id, toolId: tool._id };
     await log(ctx, { kind: 'request.changed', ...entry, detail: `${person.name} ${words}` });
   }
+  if (isOtherApp && !isMore && !isLess && !isNewReason && !isNewAttempt) return 'same';
   const isOther = isNewAttempt && before !== undefined;
   const outcome = isMore ? 'more' : question ? 'answer' : isOther ? 'attempt' : isLess ? 'less' : 'reason';
   if (outcome !== 'reason' || (isNewReason && earlier.length === 0)) await requestMade(ctx, request._id, outcome);
@@ -193,14 +204,15 @@ export const withdraw = mutation({
     const person = await requirePerson(ctx);
     const request = await ctx.db.get('requests', requestId);
     if (request?.personId !== person._id || request.status !== 'waiting') refuse('This request is already closed.');
-    await ctx.db.patch('requests', requestId, { status: 'withdrawn', decidedAt: Date.now() });
+    const decidedAt = Date.now();
+    await ctx.db.patch('requests', requestId, { status: 'withdrawn', decidedAt });
     await log(ctx, {
       kind: 'request.withdrawn',
       actorId: person._id,
       toolId: request.toolId,
       detail: `${person.name} withdrew the request`,
     });
-    await forgetAttemptLater(ctx, requestId);
+    await forgetAttemptLater(ctx, requestId, decidedAt);
   },
 });
 
@@ -504,6 +516,7 @@ export const get = query({
       decidedFor: await nameOf(ctx, request.decidedFor),
       decidedAt: request.decidedAt ?? null,
       once,
+      became: await receiptOf(ctx, request),
       undoUntil:
         request.decidedAt !== undefined &&
         request.decidedBy === viewer._id &&
@@ -594,7 +607,7 @@ async function settle(ctx: MutationCtx, { actor, requestId, seen: shown, decisio
     await ctx.db.patch('requests', requestId, { status: 'declined', ...answer });
     const why = answer.note ? `: ${answer.note}` : '';
     await log(ctx, { kind: 'request.declined', ...entry, detail: `${forOwner}Declined for ${person.name}${why}` });
-    await forgetAttemptLater(ctx, requestId);
+    await forgetAttemptLater(ctx, requestId, answer.decidedAt);
     await requestDecided(ctx, requestId);
   } else if (made.type === 'once') {
     await ctx.db.patch('requests', requestId, { status: 'approved', openedOnce: true, ...answer });
@@ -605,7 +618,7 @@ async function settle(ctx: MutationCtx, { actor, requestId, seen: shown, decisio
     const detail = `${forOwner}Allowed once for ${person.name}: ${what}`;
     await log(ctx, { kind: 'pass.given', ...entry, detail });
     if (person._id === actor._id) await selfGain(ctx, { actor, toolId: tool._id, detail });
-    await forgetAttemptLater(ctx, requestId);
+    await forgetAttemptLater(ctx, requestId, answer.decidedAt);
     await requestDecided(ctx, requestId);
   } else {
     const who = made.subject;
@@ -645,17 +658,14 @@ async function givePass(ctx: MutationCtx, actor: Doc<'people'>, { request, perso
 }
 
 export const forgetAttempt = internalMutation({
-  args: { requestId: v.id('requests') },
-  handler: async (ctx, { requestId }) => {
+  args: { requestId: v.id('requests'), decidedAt: v.optional(v.number()) },
+  handler: async (ctx, { requestId, decidedAt }) => {
     const request = await ctx.db.get('requests', requestId);
-    const tool = request && (await ctx.db.get('tools', request.toolId));
-    if (!request?.attempt || request.status === 'waiting') return;
-    if (tool?.logInputs) {
-      await ctx.db.patch('requests', requestId, { attempt: { ...request.attempt, input: '' } });
-      return;
-    }
-    const earlier = request.earlier?.map((entry) => ({ ...entry, wanted: undefined }));
-    await ctx.db.patch('requests', requestId, { attempt: undefined, earlier });
+    if (!request || request.status === 'waiting') return;
+    if (decidedAt !== undefined && decidedAt !== request.decidedAt) return;
+    const { attempt, toolId } = request;
+    if (!(await ctx.db.get('tools', toolId))?.logInputs) return await forgetWords(ctx, requestId);
+    if (attempt) await ctx.db.patch('requests', requestId, { attempt: { ...attempt, input: '' } });
   },
 });
 

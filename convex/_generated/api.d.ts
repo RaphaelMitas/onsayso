@@ -68,6 +68,7 @@ import type * as lib_pause from "../lib/pause.js";
 import type * as lib_people from "../lib/people.js";
 import type * as lib_pilot from "../lib/pilot.js";
 import type * as lib_present from "../lib/present.js";
+import type * as lib_receipt from "../lib/receipt.js";
 import type * as lib_refuse from "../lib/refuse.js";
 import type * as lib_requestFacts from "../lib/requestFacts.js";
 import type * as lib_requestNews from "../lib/requestNews.js";
@@ -174,6 +175,7 @@ declare const fullApi: ApiFromModules<{
   "lib/people": typeof lib_people;
   "lib/pilot": typeof lib_pilot;
   "lib/present": typeof lib_present;
+  "lib/receipt": typeof lib_receipt;
   "lib/refuse": typeof lib_refuse;
   "lib/requestFacts": typeof lib_requestFacts;
   "lib/requestNews": typeof lib_requestNews;

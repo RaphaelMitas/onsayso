@@ -1,9 +1,16 @@
 import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
+import { accessOf, covers, levelIn } from './access';
+import { appOf } from './agentChoice';
+import type { Agent } from './gateway';
 import { gapsIn, readInput } from './input';
+import { nameOf, personCard } from './present';
+import { log } from './viewer';
 
 const MAX_PASSES = 100;
+const MAX_LIVE = 500;
 const MAX_OF_PERSON = 1000;
+export const LOOK_UP_MS = 15 * 60_000;
 
 function inOrder(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(inOrder);
@@ -27,9 +34,14 @@ function isWithin({ inputSchema }: Doc<'actions'>, pass: Kept, sent: string) {
   return exactInput(JSON.stringify(Object.fromEntries(said))) === pass.input;
 }
 
+export async function isPassOf(ctx: QueryCtx, pass: Doc<'passes'>, agent: Agent) {
+  if (pass.agent) return appOf(pass.agent) === appOf(agent);
+  return (await ctx.db.get('requests', pass.requestId))?.agent === agent.name;
+}
+
 export async function openPass(
   ctx: QueryCtx,
-  args: { personId: Id<'people'>; actionId: Id<'actions'>; input?: string; callId?: Id<'calls'> },
+  args: { personId: Id<'people'>; actionId: Id<'actions'>; agent: Agent; input?: string; callId?: Id<'calls'> },
 ) {
   const passes = await ctx.db
     .query('passes')
@@ -40,30 +52,39 @@ export async function openPass(
   const { input } = args;
   const action = input === undefined ? null : await ctx.db.get('actions', args.actionId);
   if (input === undefined || !action) return null;
-  return passes.find((pass) => pass.usedAt === undefined && isWithin(action, pass, input)) ?? null;
+  for (const pass of passes) {
+    if (pass.usedAt === undefined && isWithin(action, pass, input) && (await isPassOf(ctx, pass, args.agent))) {
+      return pass;
+    }
+  }
+  return null;
 }
 
 export async function passOnTheWay(
   ctx: QueryCtx,
-  { personId, action, input }: { personId: Id<'people'>; action: Doc<'actions'>; input?: string },
+  args: { personId: Id<'people'>; action: Doc<'actions'>; agent: Agent; input?: string },
 ) {
-  const sent = Object.entries(readInput(input ?? '{}'));
+  const { personId, action, agent } = args;
+  const sent = Object.entries(readInput(args.input ?? '{}'));
   if (action.level !== 'look' || sent.length === 0) return false;
-  for (const pass of await passesOf(ctx, personId)) {
-    const change = pass.toolId === action.toolId ? await ctx.db.get('actions', pass.actionId) : null;
-    if (!change || !hasGaps(change, pass)) continue;
+  for (const pass of await livePassesOf(ctx, personId)) {
+    if (pass.toolId !== action.toolId || !(await isPassOf(ctx, pass, agent))) continue;
+    if ((await ctx.db.get('actions', pass.actionId))?.level !== 'change') continue;
     const known = readInput(pass.input);
     if (sent.every(([name, value]) => Object.hasOwn(known, name) && isSame(known[name], value))) return true;
   }
   return false;
 }
 
-export async function passesOf(ctx: QueryCtx, personId: Id<'people'>) {
+const isLive = ({ usedAt, input }: Doc<'passes'>) =>
+  usedAt === undefined || (input !== '' && usedAt > Date.now() - LOOK_UP_MS);
+
+export async function livePassesOf(ctx: QueryCtx, personId: Id<'people'>) {
   const passes = await ctx.db
     .query('passes')
     .withIndex('by_person', (q) => q.eq('personId', personId))
     .take(MAX_OF_PERSON);
-  return passes.filter(({ usedAt }) => usedAt === undefined);
+  return passes.filter(isLive);
 }
 
 export async function passFrom(ctx: QueryCtx, requestId: Id<'requests'>) {
@@ -73,13 +94,58 @@ export async function passFrom(ctx: QueryCtx, requestId: Id<'requests'>) {
     .unique();
 }
 
-export async function spendPass(ctx: MutationCtx, passId: Id<'passes'>, callId: Id<'calls'>) {
-  await ctx.db.patch('passes', passId, { usedAt: Date.now(), callId, input: '' });
-}
-
 export async function unusedPasses(ctx: QueryCtx): Promise<Doc<'passes'>[]> {
   return await ctx.db
     .query('passes')
     .withIndex('by_use', (q) => q.eq('usedAt', undefined))
-    .take(MAX_PASSES);
+    .take(MAX_LIVE);
+}
+
+export async function onceOn(ctx: QueryCtx, tool: Doc<'tools'>) {
+  const passes = (await unusedPasses(ctx)).filter(({ toolId }) => toolId === tool._id);
+  const rows = await Promise.all(
+    passes.map(async ({ _creationTime, requestId, personId, openedBy, label }) => {
+      const person = await ctx.db.get('people', personId);
+      const by = await nameOf(ctx, openedBy);
+      return person && { requestId, person: personCard(person), label, openedBy: by, openedAt: _creationTime };
+    }),
+  );
+  return rows.filter((row) => row !== null);
+}
+
+export async function dropPass(ctx: MutationCtx, { _id, requestId }: Doc<'passes'>) {
+  await ctx.db.delete('passes', _id);
+  await ctx.db.patch('requests', requestId, { agentToldAt: undefined });
+}
+
+export async function endPass(ctx: MutationCtx, pass: Doc<'passes'>, because: string) {
+  if (pass.usedAt !== undefined) return await ctx.db.patch('passes', pass._id, { input: '' });
+  const { personId, toolId, actionId } = pass;
+  const action = await ctx.db.get('actions', actionId);
+  await dropPass(ctx, pass);
+  const detail = `“${action?.title}” was allowed once and not used. It ended because ${because}`;
+  await log(ctx, { kind: 'access.closed', personId, toolId, detail });
+}
+
+async function heldBy(ctx: QueryCtx, { personId, toolId }: Doc<'passes'>) {
+  const person = await ctx.db.get('people', personId);
+  return person && levelIn((await accessOf(ctx, person)).get(toolId));
+}
+
+export async function endingLostPasses(
+  ctx: MutationCtx,
+  change: () => Promise<void>,
+  isAffected: (pass: Doc<'passes'>) => boolean = () => true,
+) {
+  const justUsed = await ctx.db
+    .query('passes')
+    .withIndex('by_use', (q) => q.gt('usedAt', Date.now() - LOOK_UP_MS))
+    .take(MAX_LIVE);
+  const passes = [...(await unusedPasses(ctx)), ...justUsed].filter(isAffected);
+  const before = await Promise.all(passes.map((pass) => heldBy(ctx, pass)));
+  await change();
+  for (const [index, pass] of passes.entries()) {
+    const held = before[index];
+    if (held && !covers(await heldBy(ctx, pass), held)) await endPass(ctx, pass, 'the access was closed');
+  }
 }

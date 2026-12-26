@@ -19,6 +19,7 @@ export type Topic = Infer<typeof topic>;
 export const topicOf = {
   'access.opened': 'opened',
   'pass.given': 'opened',
+  'pass.used': 'opened',
   'access.closed': 'closed',
   'request.made': 'asked',
   'request.withdrawn': 'asked',

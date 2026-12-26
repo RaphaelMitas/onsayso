@@ -15,6 +15,7 @@ import { internal } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import type { ActionCtx } from './_generated/server';
 import { httpAction } from './_generated/server';
+import type { Started } from './calls';
 import { carryOut } from './calls';
 import type { Agent } from './lib/gateway';
 import { appLink } from './lib/links';
@@ -65,9 +66,19 @@ const lenientRequestAccess = requestAccess.partial({ action: true, input: true }
 const waitFor = z.object({
   id: z.string().describe('The id from request_access or from an action that needs an OK.'),
 });
-const runAction = z.object({
+const MAX_ACTIONS = 10;
+const oneAction = z.object({
   action: z.string().describe('The name of the action from find_tools.'),
   input: z.record(z.string(), z.unknown()).default({}).describe('The input of the action.'),
+});
+const runAction = oneAction.partial({ action: true }).extend({
+  actions: z
+    .array(oneAction)
+    .max(MAX_ACTIONS)
+    .default([])
+    .describe(
+      'Several actions in one call, instead of action and input. Use it whenever you want to change more than one thing.',
+    ),
 });
 
 const builtIn: Tool[] = [
@@ -99,7 +110,7 @@ const builtIn: Tool[] = [
     name: 'run_action',
     title: 'Run an action by name',
     description:
-      'Run an action that find_tools shows as usable but that is not in your tool list yet, for example right after access was opened. The same rules apply.',
+      'Run several actions in one call, or one that find_tools shows as usable but that is not in your tool list yet, for example right after access was opened. When you want to change more than one thing, always send all of it in one call with "actions", also across different tools: the person is then asked once for everything. The same rules apply to each action.',
     inputSchema: schemaOf(runAction),
     annotations: { readOnlyHint: false },
   },
@@ -114,6 +125,7 @@ function instructions({ person, company }: Session) {
     `These are the tools of ${company}. You work for ${person} and can use exactly what ${person} can use. Every action is recorded with their name and yours.`,
     `If something is missing, call find_tools. A locked action can be requested with request_access, a true, short reason and what you know of the input. If ${person} did not ask for something that needs it, ask before you request it.`,
     `Some changes need an OK first. You then get a link and an id. ${person} only sees what you write, so always write the link in a message of your own before you call wait_for. The change runs once ${person} agrees, so never send the same action again.`,
+    `More than one change to make? Send all of them in one run_action call with "actions", not one by one. ${person} then says yes once for all.`,
     'Actions that change something take a short "why". Fill it in, it is shown next to the question.',
     'If an answer says it is not clear whether something went through, do not repeat it. Ask the person to look in the tool.',
   ].join('\n');
@@ -139,11 +151,18 @@ const writeThenWait = (person: string, message: string, id: string) => [
   `2. Then call wait_for with id "${id}".`,
 ];
 
-function askText(person: string, { id, label, message }: { id: string; label: string; message: string }) {
+function askText(person: string, { id, labels, message }: { id: string; labels: string[]; message: string }) {
+  const isOne = labels.length === 1;
   return [
-    `This needs an OK from ${person} and has not happened yet: ${label}`,
+    isOne
+      ? `This needs an OK from ${person} and has not happened yet: ${labels[0]}`
+      : [`These need an OK from ${person} and have not happened yet:`, ...labels.map((label) => `- ${label}`)].join(
+          '\n',
+        ),
     ...writeThenWait(person, message, id),
-    'It runs by itself after the OK. Do not send the action again.',
+    isOne
+      ? 'It runs by itself after the OK. Do not send the action again.'
+      : 'They run by themselves after the OK. Do not send them again.',
   ].join('\n');
 }
 
@@ -159,41 +178,72 @@ const pageOpener = z.object({
 });
 const opensPages = ({ envelope }: Turn) => pageOpener.safeParse(envelope).success;
 
-async function run(
-  { ctx, personId, person, agent }: Session,
-  { name, input, turn }: { name: string; input: unknown; turn: Turn },
-): Promise<Answer> {
-  const started = await ctx.runMutation(internal.calls.start, {
-    personId,
-    agent,
-    name,
-    input: JSON.stringify(input ?? {}),
-  });
+type Step = Reply | Extract<Started, { type: 'ask' }>;
+const isAsk = (step: Step): step is Extract<Started, { type: 'ask' }> => 'checkId' in step;
+const isReply = (step: Step): step is Reply => !isAsk(step);
+
+async function take({ ctx, personId, agent }: Session, { action: name, input }: z.infer<typeof oneAction>) {
+  const started = await ctx.runMutation(internal.calls.start, { personId, agent, name, input: JSON.stringify(input) });
+  if (started.type === 'ask') return started;
   if (started.type === 'refused') {
     const { locked } = started;
     return problem(locked ? `${started.problem} ${askWords(name, locked)}` : started.problem);
-  }
-  if (started.type === 'ask') {
-    const { checkId, confirmLabel, message } = started;
-    if (opensPages(turn)) {
-      const url = appLink(`/checks/${checkId}`);
-      const page = inputRequired.elicitUrl({ url, message: `${confirmLabel} needs your OK.` });
-      return inputRequired({ inputRequests: { [PAGE]: page }, requestState: checkId });
-    }
-    return reply(askText(person, { id: checkId, label: confirmLabel, message }));
   }
   const outcome = await carryOut(ctx, started.run);
   return outcome.ok ? reply(outcome.text) : problem([outcome.problem, outcome.detail].filter(Boolean).join('\n'));
 }
 
-async function afterPage({ ctx, personId, person }: Session, id: string, turn: Turn) {
+async function takeAll(session: Session, actions: z.infer<typeof oneAction>[]): Promise<Step[]> {
+  const { ctx, personId, agent } = session;
+  const limit = await limits.limit(ctx, 'agentRequests', {
+    key: callerKey({ personId, agent }),
+    count: actions.length - 1,
+    reserve: true,
+  });
+  if (!limit.ok) return [problem('Too many actions in a short time, so nothing was done. Wait a minute.')];
+  const steps: Step[] = [];
+  for (const each of actions) {
+    const step = await answered<Step>(take(session, each));
+    const said = isAsk(step) ? '' : `${each.action}, ${step.isError ? 'not done' : 'done'}: ${textOf(step)}`;
+    steps.push(isAsk(step) ? step : { ...step, ...reply(said) });
+  }
+  return steps;
+}
+
+const textOf = ({ content }: Reply) => content.map(({ text }) => text).join('\n');
+const after = (before: string, answer: Reply): Reply =>
+  before ? { ...answer, content: [...reply(before).content, ...answer.content] } : answer;
+
+async function run(session: Session, actions: z.infer<typeof oneAction>[], turn: Turn): Promise<Answer> {
+  const { person } = session;
+  const steps = actions.length === 1 ? [await take(session, actions[0])] : await takeAll(session, actions);
+  const said = steps.filter(isReply);
+  const before = said.map(textOf).join('\n');
+  const asked = [...new Map(steps.filter(isAsk).map((step) => [step.checkId, step])).values()];
+  const last = asked.at(-1);
+  if (!last) return said.some(({ isError }) => !isError) ? reply(before) : problem(before);
+  const id = asked.map(({ checkId }) => checkId).join(',');
+  const labels = asked.map(({ confirmLabel }) => confirmLabel);
+  if (!opensPages(turn)) return after(before, reply(askText(person, { id, labels, message: last.message })));
+  const isOne = asked.length === 1;
+  const page = inputRequired.elicitUrl({
+    url: appLink(isOne ? `/checks/${last.checkId}` : '/checks'),
+    message: isOne ? `${last.confirmLabel} needs your OK.` : `${asked.length} changes need your OK.`,
+  });
+  return inputRequired({ inputRequests: { [PAGE]: page }, requestState: JSON.stringify({ id, before }) });
+}
+
+const askedState = z.object({ id: z.string(), before: z.string() });
+
+async function afterPage({ ctx, personId, person, agent }: Session, state: string, turn: Turn) {
+  const { id, before } = askedState.parse(JSON.parse(state));
   const page = inputResponse(turn.inputResponses, PAGE);
   const wasOpened = page.kind === 'elicit' && page.action === 'accept';
-  const look = () => ctx.runQuery(internal.mcpData.progress, { personId, id });
+  const look = () => ctx.runQuery(internal.mcpData.progress, { personId, agent, id });
   const progress = await waitForAnswer(look, wasOpened ? WAIT_MS : 0);
-  if (progress.type !== 'waiting') return answerWith(person, progress, id);
-  const { label = '', message = '' } = progress;
-  return reply(askText(person, { id, label, message }));
+  if (progress.type !== 'waiting' || !progress.message) return after(before, answerWith(person, progress, id));
+  const { labels = [], message } = progress;
+  return after(before, reply(askText(person, { id, labels, message })));
 }
 
 function answerWith(person: string, progress: Progress, id: string) {
@@ -207,8 +257,8 @@ function answerWith(person: string, progress: Progress, id: string) {
   return progress.ok ? reply(progress.text) : problem(progress.text);
 }
 
-async function wait({ ctx, personId, person }: Session, { id }: z.infer<typeof waitFor>) {
-  const look = () => ctx.runQuery(internal.mcpData.progress, { personId, id });
+async function wait({ ctx, personId, person, agent }: Session, { id }: z.infer<typeof waitFor>) {
+  const look = () => ctx.runQuery(internal.mcpData.progress, { personId, agent, id });
   const first = await look();
   if (first.type === 'waiting' && first.message && first.isFirst) {
     await ctx.runMutation(internal.mcpData.awaited, { id });
@@ -247,10 +297,11 @@ async function perform(session: Session, name: string, input: unknown, turn: Tur
   }
   if (name === 'wait_for') return await wait(session, waitFor.parse(input));
   if (name === 'run_action') {
-    const { action, input: actionInput } = runAction.parse(input);
-    return await run(session, { name: action, input: actionInput, turn });
+    const { action, input: actionInput, actions } = runAction.parse(input);
+    const wanted = action === undefined ? actions : [{ action, input: actionInput }, ...actions];
+    return wanted.length > 0 ? await run(session, wanted, turn) : problem('Say which action to run.');
   }
-  return await run(session, { name, input, turn });
+  return await run(session, [oneAction.parse({ action: name, input })], turn);
 }
 
 const waitedFor = (name: string, input: unknown) =>
@@ -266,7 +317,7 @@ async function callTool(session: Session, name: string, input: unknown, turn: Tu
   return { ...answer, content: [...answer.content, ...other.flatMap(({ text }) => reply(text).content)] };
 }
 
-async function answered(work: Promise<Answer>): Promise<Answer> {
+async function answered<T>(work: Promise<T>): Promise<T | Reply> {
   try {
     return await work;
   } catch (error) {
@@ -299,12 +350,18 @@ async function serve(session: Session, request: Request) {
 }
 
 const toolCall = z.object({
-  params: z.object({ name: z.string(), arguments: z.object({ action: z.string().optional() }).optional() }),
+  params: z.object({
+    name: z.string(),
+    arguments: z
+      .object({ action: z.string().optional(), actions: z.array(z.object({ action: z.string() })).optional() })
+      .optional(),
+  }),
 });
 
 function actionIn(message: unknown) {
   const params = toolCall.safeParse(message).data?.params;
-  return params?.arguments?.action ?? params?.name ?? '';
+  const { action, actions } = params?.arguments ?? {};
+  return action ?? actions?.at(0)?.action ?? params?.name ?? '';
 }
 
 export const handle = httpAction(async (ctx, request) => {

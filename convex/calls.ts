@@ -1,8 +1,8 @@
 import type { Infer } from 'convex/values';
 import { v } from 'convex/values';
 import { internal } from './_generated/api';
-import type { Doc, Id } from './_generated/dataModel';
-import type { ActionCtx, MutationCtx, QueryCtx } from './_generated/server';
+import type { Doc } from './_generated/dataModel';
+import type { ActionCtx, MutationCtx } from './_generated/server';
 import { internalAction, internalMutation } from './_generated/server';
 import { openCheck } from './checks';
 import type { Level } from './lib/access';
@@ -10,7 +10,6 @@ import { agentOf, checkOf, countCall, endCall, recordCall, ruleOn, startCall } f
 import { gapsIn, inputProblem } from './lib/input';
 import type { Outcome } from './lib/outcome';
 import { clip, outcome } from './lib/outcome';
-import { reasonsOf } from './lib/requestFacts';
 import { findAction } from './lib/toolNames';
 import { splitWhy } from './lib/why';
 import { foreseenProblem } from './samples';
@@ -53,12 +52,6 @@ const attempt = v.object({
   input: v.string(),
 });
 
-async function reasonBehind(ctx: QueryCtx, passId: Id<'passes'>) {
-  const pass = await ctx.db.get('passes', passId);
-  const request = pass && (await ctx.db.get('requests', pass.requestId));
-  return request && reasonsOf(request).find((told) => told.agent !== null)?.reason;
-}
-
 export async function startAction(
   ctx: MutationCtx,
   { personId, agent, name, input: sent }: Infer<typeof attempt>,
@@ -74,8 +67,7 @@ export async function startAction(
   const { tool, action } = found;
   const { input, why } = splitWhy(action, sent);
   const rule = await ruleOn(ctx, { personId, actionId: action._id, door: 'agent', agent, input });
-  const reason = rule.allowed && rule.passId ? await reasonBehind(ctx, rule.passId) : undefined;
-  const entry = { personId, tool, action, agent, door: 'agent' as const, input, why: reason ?? why };
+  const entry = { personId, tool, action, agent, door: 'agent' as const, input, why };
   if (!rule.allowed) {
     await recordCall(ctx, { ...entry, status: 'refused', problem: rule.problem });
     return no(rule.problem, rule.locked ? { slug: tool.slug, level: action.level } : null);
@@ -95,7 +87,7 @@ export async function startAction(
     return no(`${foreseen} ${person.name} was not asked.`);
   }
   const callId = await recordCall(ctx, { ...entry, status: 'running' });
-  await startCall(ctx, callId, rule.passId);
+  await startCall(ctx, callId, rule.passId ? { passId: rule.passId, input } : null);
   return { type: 'run', run: runOf({ callId, personId, input }, tool, action) };
 }
 

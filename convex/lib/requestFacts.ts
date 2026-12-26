@@ -1,5 +1,5 @@
 import { internal } from '../_generated/api';
-import type { Doc } from '../_generated/dataModel';
+import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
 import type { Level, Roster, Subject } from './access';
 import { activePeople, covers, grantsOn, levelsWith, peopleIn } from './access';
@@ -20,8 +20,14 @@ export const versionOf = (request: Doc<'requests'>) => request.earlier?.length ?
 export const awaitsAnswer = ({ status, question }: Doc<'requests'>) =>
   status === 'waiting' && question !== undefined && question.answer === undefined;
 
-export async function forgetAttemptLater(ctx: MutationCtx, requestId: Doc<'requests'>['_id']) {
-  await ctx.scheduler.runAfter(UNDO_MS, internal.requests.forgetAttempt, { requestId });
+export async function forgetAttemptLater(ctx: MutationCtx, requestId: Id<'requests'>, decidedAt: number) {
+  await ctx.scheduler.runAfter(UNDO_MS, internal.requests.forgetAttempt, { requestId, decidedAt });
+}
+
+export async function forgetWords(ctx: MutationCtx, requestId: Id<'requests'>) {
+  const request = await ctx.db.get('requests', requestId);
+  const earlier = request?.earlier?.map((entry) => ({ ...entry, wanted: undefined }));
+  if (request) await ctx.db.patch('requests', requestId, { attempt: undefined, earlier });
 }
 
 export const writerOf = ({ agent, typedByPerson }: Doc<'requests'>) => (typedByPerson ? undefined : agent);
@@ -37,7 +43,9 @@ export function reasonsOf(request: Doc<'requests'>) {
 }
 
 export async function keptAttempt(ctx: QueryCtx, { _id, attempt, openedOnce }: Doc<'requests'>) {
-  return attempt ?? (openedOnce ? await passFrom(ctx, _id) : null);
+  if (attempt) return attempt;
+  const pass = openedOnce ? await passFrom(ctx, _id) : null;
+  return pass?.label ? pass : null;
 }
 
 export async function attemptOf(ctx: QueryCtx, request: Doc<'requests'>) {
@@ -48,6 +56,7 @@ export async function attemptOf(ctx: QueryCtx, request: Doc<'requests'>) {
   const missing = input ? gapsIn(action.inputSchema, attempt.input) : [];
   const isSomethingKnown = input !== null && (missing.length === 0 || Object.keys(input).length > 0);
   return {
+    agent: attempt.agent?.name ?? request.agent ?? null,
     label: attempt.label,
     before: replacedLabel(request),
     facts: [
@@ -70,13 +79,15 @@ function textsIn(value: unknown): string[] {
 
 const partsOf = (words: string[]) => words.flatMap((word) => word.split(/[@._-]+/)).filter(Boolean);
 
-export function isForAsker({ attempt }: Doc<'requests'>, person: Doc<'people'>) {
-  if (!attempt?.input) return false;
-  const sent = wordsIn(textsIn(readInput(attempt.input)).join(' '));
+export function isNamedIn(input: string, person: Doc<'people'>) {
+  const sent = wordsIn(textsIn(readInput(input)).join(' '));
   const parts = new Set(partsOf(sent));
   const name = partsOf(wordsIn(person.name));
   return sent.includes(fold(person.email)) || (name.length > 0 && name.every((part) => parts.has(part)));
 }
+
+export const isForAsker = ({ attempt }: Doc<'requests'>, person: Doc<'people'>) =>
+  attempt?.input ? isNamedIn(attempt.input, person) : false;
 
 export async function passOf(ctx: QueryCtx, request: Doc<'requests'>) {
   if (!request.openedOnce) return null;

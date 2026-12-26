@@ -5,6 +5,7 @@ import type { Level, Subject } from './access';
 import { accessOf, covers, grantOf, levelIn, newRoster, peopleIn } from './access';
 import { countYes } from './counts';
 import { levelWords } from './describe';
+import { endingLostPasses } from './passes';
 import { subjectName } from './present';
 import { refuse } from './refuse';
 import { forgetAttemptLater } from './requestFacts';
@@ -38,16 +39,22 @@ export async function requireSelfGain(ctx: QueryCtx, actor: Doc<'people'>, who: 
   return rule;
 }
 
-export async function setGrant(
-  ctx: MutationCtx,
-  {
-    actor,
-    toolId,
-    who,
-    level: wanted,
-    requestId,
-  }: { actor: Doc<'people'>; toolId: Id<'tools'>; who: Subject; level: Level | null; requestId?: Id<'requests'> },
-) {
+type Granting = {
+  actor: Doc<'people'>;
+  toolId: Id<'tools'>;
+  who: Subject;
+  level: Level | null;
+  requestId?: Id<'requests'>;
+};
+
+export async function setGrant(ctx: MutationCtx, granting: Granting) {
+  const { toolId, who } = granting;
+  const isAffected = (pass: Doc<'passes'>) =>
+    pass.toolId === toolId && (who.type !== 'person' || who.id === pass.personId);
+  await endingLostPasses(ctx, async () => await writeGrant(ctx, granting), isAffected);
+}
+
+async function writeGrant(ctx: MutationCtx, { actor, toolId, who, level: wanted, requestId }: Granting) {
   const existing = await grantOf(ctx, toolId, who);
   if (wanted === null) {
     if (existing) await ctx.db.delete('grants', existing._id);
@@ -138,7 +145,7 @@ export async function approve(
   const untold = { seenAt: undefined, agentToldAt: undefined };
   await ctx.db.patch('requests', requestId, { status: 'approved', decidedAt, ...untold, ...how });
   await countYes(ctx, requestId, decidedAt);
-  await forgetAttemptLater(ctx, requestId);
+  await forgetAttemptLater(ctx, requestId, decidedAt);
   await requestDecided(ctx, requestId);
 }
 

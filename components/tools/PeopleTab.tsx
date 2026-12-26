@@ -28,6 +28,7 @@ import { RowsLoading, Section } from '../ui/Page';
 import { Picker } from '../ui/Picker';
 import { Empty, Row, Rows } from '../ui/Rows';
 import { CheckPerson } from './CheckPerson';
+import { onceMeta, onceWords } from './onceWords';
 import type { ToolDetails } from './WhyChain';
 
 type WhoCanUse = FunctionReturnType<typeof api.tools.whoCanUse>;
@@ -142,6 +143,21 @@ export function PeopleTab({ tool }: { tool: ToolDetails }) {
             )}
           </LongList>
           {tool.status === 'active' && <DownloadList tool={tool} />}
+        </div>
+      )}
+      {access.once.length > 0 && (
+        <div className="mt-6">
+          <Rows label="Allowed once">
+            {access.once.map(({ requestId, person, ...pass }) => (
+              <Row
+                key={requestId}
+                href={`/requests/${requestId}`}
+                mark={<PersonMark name={person.name} />}
+                title={onceWords(person.name, pass)}
+                meta={onceMeta(pass)}
+              />
+            ))}
+          </Rows>
         </div>
       )}
       {open === 'add' && <AddDialog tool={tool} onPick={propose} onClose={() => setOpen(null)} />}

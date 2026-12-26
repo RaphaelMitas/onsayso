@@ -1,5 +1,5 @@
 import type { Doc, Id } from '../_generated/dataModel';
-import type { QueryCtx } from '../_generated/server';
+import type { MutationCtx, QueryCtx } from '../_generated/server';
 import type { Agent } from './gateway';
 
 const MAX_SEEN = 200;
@@ -38,12 +38,42 @@ export async function connectedSince(ctx: QueryCtx, personId: Id<'people'>, { na
     const key = await ctx.db.get('agentKeys', keyId);
     return key?.personId === personId && !key.revoked ? key._creationTime : null;
   }
-  return (await signInsOf(ctx, personId, name)).find(isLive)?._creationTime ?? null;
+  return oldest((await signInsOf(ctx, personId, name)).filter(isLive));
+}
+
+const sinceOf = ({ since, _creationTime }: Doc<'agentsSeen'>) => since ?? _creationTime;
+
+const oldest = (rows: Doc<'agentsSeen'>[]) => (rows.length > 0 ? Math.min(...rows.map(sinceOf)) : null);
+
+export async function firstSeen(
+  ctx: QueryCtx,
+  { _id: personId, agentsStoppedAt }: Doc<'people'>,
+  { agent, verified, rows }: Pick<Doc<'agentsSeen'>, 'agent' | 'verified'> & { rows: Doc<'agentsSeen'>[] },
+) {
+  const known = oldest(rows.filter(isLive));
+  const wasStopped = agentsStoppedAt !== undefined || !rows.every(isLive);
+  if (wasStopped) return known ?? Date.now();
+  const firstCall = await ctx.db
+    .query('calls')
+    .withIndex('by_app', (q) =>
+      q.eq('agent', agent).eq('personId', personId).eq('agentVerified', verified).eq('keyId', undefined),
+    )
+    .first();
+  return Math.min(known ?? Date.now(), firstCall?._creationTime ?? Infinity);
+}
+
+export async function dropSeen(ctx: MutationCtx, row: Doc<'agentsSeen'>) {
+  await ctx.db.delete('agentsSeen', row._id);
+  if (row.keyId) return;
+  for (const other of (await signInsOf(ctx, row.personId, row.agent)).filter(isLive)) {
+    if (sinceOf(row) < sinceOf(other)) await ctx.db.patch('agentsSeen', other._id, { since: sinceOf(row) });
+  }
 }
 
 export async function connectedApps(ctx: QueryCtx, personId: Id<'people'>): Promise<ConnectedApp[]> {
   const signIns = new Map<string, ConnectedApp>();
-  for (const { agent, verified, lastUsedAt, _creationTime } of (await signInsOf(ctx, personId)).filter(isLive)) {
+  for (const row of (await signInsOf(ctx, personId)).filter(isLive)) {
+    const { agent, verified, lastUsedAt } = row;
     const known = signIns.get(agent);
     signIns.set(agent, {
       key: agent,
@@ -51,7 +81,7 @@ export async function connectedApps(ctx: QueryCtx, personId: Id<'people'>): Prom
       keyId: null,
       name: agent,
       verified,
-      madeAt: known?.madeAt ?? _creationTime,
+      madeAt: Math.min(known?.madeAt ?? Infinity, sinceOf(row)),
       lastUsedAt: Math.max(lastUsedAt, known?.lastUsedAt ?? 0),
     });
   }

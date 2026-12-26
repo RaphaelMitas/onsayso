@@ -6,6 +6,7 @@ import { grantsFor, groupsOf, includedGroups, newRoster, peopleIn } from './lib/
 import { changed } from './lib/changeWords';
 import { gainsFrom, joinGroup, keepCompany, membershipOf, noteOwnGainByIncluding } from './lib/membership';
 import { closeAnswered, waitingOn } from './lib/openAccess';
+import { endingLostPasses } from './lib/passes';
 import { findPeople } from './lib/people';
 import { nameOf, personCard } from './lib/present';
 import { refuse } from './lib/refuse';
@@ -193,7 +194,11 @@ export const removeMember = mutation({
     const { actor, group } = await requireManaged(ctx, groupId);
     const existing = await membershipOf(ctx, groupId, personId);
     if (!existing) return { stillThrough: null };
-    await ctx.db.delete('memberships', existing._id);
+    await endingLostPasses(
+      ctx,
+      async () => await ctx.db.delete('memberships', existing._id),
+      (pass) => pass.personId === personId,
+    );
     await keepCompany(ctx, actor, group);
     const name = await nameOf(ctx, personId);
     await log(ctx, { kind: 'group.left', actorId: actor._id, groupId, personId, detail: `Removed ${name}` });
@@ -216,7 +221,7 @@ export const includeGroup = mutation({
       .unique();
     if (include === (existing !== null)) return;
     if (existing) {
-      await ctx.db.delete('groupIncludes', existing._id);
+      await endingLostPasses(ctx, async () => await ctx.db.delete('groupIncludes', existing._id));
       await keepCompany(ctx, actor, group);
     } else {
       await noteOwnGainByIncluding(ctx, { actor, group, inner });
@@ -242,10 +247,12 @@ export const remove = mutation({
   args: { groupId: v.id('groups') },
   handler: async (ctx, { groupId }) => {
     const { actor, group } = await requireManaged(ctx, groupId);
-    for (const grant of await grantsFor(ctx, { type: 'group', id: groupId })) {
-      await ctx.db.delete('grants', grant._id);
-    }
-    await ctx.db.patch('groups', groupId, { status: 'archived' });
+    await endingLostPasses(ctx, async () => {
+      for (const grant of await grantsFor(ctx, { type: 'group', id: groupId })) {
+        await ctx.db.delete('grants', grant._id);
+      }
+      await ctx.db.patch('groups', groupId, { status: 'archived' });
+    });
     await log(ctx, { kind: 'group.removed', actorId: actor._id, groupId, detail: `Removed the group ${group.name}` });
   },
 });

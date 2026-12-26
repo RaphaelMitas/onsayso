@@ -1,6 +1,6 @@
 import { v } from 'convex/values';
-import { mutation } from './_generated/server';
-import { passFrom } from './lib/passes';
+import { internalMutation, mutation } from './_generated/server';
+import { dropPass, passFrom } from './lib/passes';
 import { refuse } from './lib/refuse';
 import { canDecide, log, requirePerson, standsInFor } from './lib/viewer';
 import { answerTakenBack } from './notify';
@@ -18,7 +18,7 @@ export const takeBack = mutation({
     if (!pass) refuse('This was already taken back.');
     if (pass.usedAt !== undefined) refuse('This was already used.');
     const action = await ctx.db.get('actions', pass.actionId);
-    await ctx.db.delete('passes', pass._id);
+    await dropPass(ctx, pass);
     const owner = await standsInFor(ctx, actor, { request, tool });
     await log(ctx, {
       kind: 'access.closed',
@@ -28,5 +28,12 @@ export const takeBack = mutation({
       detail: `${owner ? `For ${owner.name}: ` : ''}Took back “${action?.title}” for ${person.name} before it was used`,
     });
     await answerTakenBack(ctx, requestId, actor);
+  },
+});
+
+export const forget = internalMutation({
+  args: { passId: v.id('passes') },
+  handler: async (ctx, { passId }) => {
+    if (await ctx.db.get('passes', passId)) await ctx.db.patch('passes', passId, { input: '' });
   },
 });

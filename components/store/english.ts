@@ -12,7 +12,7 @@ export const inEnglish = (facts: StoreFacts): StoreText => ({
     points: [
       'Each use of a tool, through which AI app or in the browser, and each try by an AI app that was not allowed: who, which action, when, how it ended, and when you said yes. What you do on a tool’s own website is not recorded here, only that you opened it from this app, and not even that for cloud apps.',
       'What was sent, for example a ride number, and the reason the AI app gave for a change. Things that look like passwords, keys or card numbers are hidden. The owner of a tool can switch off what was sent. For cloud apps it starts off.',
-      'Requests: the reason, what the AI app tried to do, questions and answers, who decided, and what they wrote. Also an okay for one single action, and whether it was used.',
+      'Requests: the reason, what the AI app tried to do, questions and answers, who decided, and what they wrote. Also an okay for one single action, whether it was used, and what for.',
       'Wishes for new tools: what you wrote, who else wants it, and the answer.',
       'Changes to access, groups, tools, stand-ins and settings, and who made them.',
       'Your name, work email, team, groups, the ID of your WorkOS account, whether you are an admin or paused, and who stands in for you and until when.',
@@ -50,7 +50,7 @@ export const inEnglish = (facts: StoreFacts): StoreText => ({
     title: 'How long',
     points: [
       `Your activity is deleted after ${plural(facts.retentionDays, 'day', 'days')}, and so are AI apps you signed in with but did not use for that long. A shorter time is announced 7 days before it starts.`,
-      'While an action runs or waits for your yes, its details may be held in full. If it needed your yes, the details and the answer are deleted 15 minutes after it is over.',
+      'While an action runs or waits for your yes, its details may be held in full. If it needed your yes, the details and the answer are deleted 15 minutes after it is over. The details of something allowed once are kept until 15 minutes after it was used.',
       'Requests, wishes, changes, who looked at your record, the names of your keys and the numbers without names stay. They also stay if you leave, together with your name.',
     ],
   },

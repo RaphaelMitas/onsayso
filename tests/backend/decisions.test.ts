@@ -145,7 +145,7 @@ describe('only this once', () => {
       'Selin Kaya allowed exactly this, once: Refund €14.20 to Jule Peters. Now call run_action with action "billing_create_refund" and exactly this input',
     );
     expect(await levelOf('mira', 'billing')).toBeNull();
-    expect((await claude.call('billing_find_payment', { ride: '88213' })).failed).toBe(true);
+    expect((await claude.call('billing_find_payment', { ride: '88190' })).failed).toBe(true);
     expect((await claude.call('billing_create_refund', { ...refund, amount: '1420' })).text).toContain('is locked');
 
     const reordered = { amount: refund.amount, rider: refund.rider, ride: refund.ride };
@@ -199,6 +199,7 @@ describe('only this once', () => {
     expect(asked.text).toContain('Not known yet: rider (Name of the rider), amount');
     const requestId = (await as('selin').query(api.requests.inbox, {})).yours[0].id;
     expect((await get('selin', requestId)).attempt).toEqual({
+      agent: 'Claude',
       before: null,
       label: 'Issue refunds: 88213',
       facts: [
@@ -220,11 +221,17 @@ describe('only this once', () => {
     expect((await claude.call('billing_create_refund', { ride: '88213' })).text).toContain('ask Mira Adler for it');
     expect((await claude.call('billing_create_refund', refund)).text).toContain('needs an OK from Mira Adler');
     const check = await waitingCheck('mira');
-    expect(check).toMatchObject({ confirmLabel: 'Refund €14.20 to Jule Peters', why: reason });
+    expect(check).toMatchObject({
+      confirmLabel: 'Refund €14.20 to Jule Peters',
+      why: null,
+      allowed: { by: 'Selin Kaya', label: 'Issue refunds: 88213', reason },
+    });
     await as('mira').mutation(api.checks.decide, { checkId: check.id, go: true, remember: false });
     await runScheduled();
     const status = await t.run(async (ctx) => (await ctx.db.get('checks', check.id))?.status);
     expect(status).toBe('done');
+    expect((await claude.call('billing_find_payment', { ride: '88213' })).text).toContain('88213:');
+    vi.useFakeTimers({ now: Date.now() + 16 * MINUTE, toFake: ['Date'] });
     expect((await claude.call('billing_find_payment', { ride: '88213' })).text).toContain('is locked');
   });
 
@@ -417,7 +424,8 @@ describe('undo', () => {
         const crew = { type: 'group' as const, id: await groupId('Dock help') };
         await as('selin').mutation(api.grants.set, { toolId: await toolId('billing'), subject: crew, level: 'change' });
       }
-      expect(await news()).toContain('Billing admin was opened');
+      const says = way === 'the owner' ? 'One action in Billing admin was allowed once' : 'Billing admin was opened';
+      expect(await news()).toContain(says);
       expect(await as('mira').query(api.requests.news, {})).toHaveLength(1);
     },
   );

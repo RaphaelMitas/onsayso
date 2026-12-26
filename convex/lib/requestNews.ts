@@ -4,7 +4,8 @@ import type { Progress } from '../mcpData';
 import { covers } from './access';
 import { levelWords } from './describe';
 import { gapsIn, gapWords } from './input';
-import { passFrom } from './passes';
+import type { Agent } from './gateway';
+import { isPassOf, LOOK_UP_MS, passFrom } from './passes';
 import { nameOf } from './present';
 import { awaitsAnswer, keptAttempt, passOf } from './requestFacts';
 import { agentName } from './toolNames';
@@ -34,30 +35,35 @@ export async function whoDecides(ctx: QueryCtx, asked: Asked) {
 
 const told = (ok: boolean, text: string): Progress => ({ type: 'decided', ok, text });
 
-async function onceNews(ctx: QueryCtx, { request, tool }: Asked, by: string): Promise<Progress> {
+async function onceNews(ctx: QueryCtx, { request, tool }: Asked, by: string, agent?: Agent): Promise<Progress> {
   const state = await passOf(ctx, request);
   const pass = await passFrom(ctx, request._id);
   const action = pass && (await ctx.db.get('actions', pass.actionId));
   if (state === 'gone' || !action) {
     return told(false, `${by} allowed this once, but it was taken back before it was used.`);
   }
+  if (agent && !(await isPassOf(ctx, pass, agent))) {
+    return told(false, `${by} allowed this once, but for another AI app. Ask with request_access if you need it.`);
+  }
   if (state === 'used') return told(true, `${by} allowed this once, and it was used. Nothing else is open.`);
   const gaps = gapsIn(action.inputSchema, pass.input);
   const lookUps = (await actionsOf(ctx, tool._id)).filter(
-    ({ level, enabled, inputSchema }) => level === 'look' && enabled && gapsIn(inputSchema, pass.input).length === 0,
+    ({ level, enabled, inputSchema }) =>
+      action.level === 'change' && level === 'look' && enabled && gapsIn(inputSchema, pass.input).length === 0,
   );
+  const names = lookUps.map((each) => agentName(tool, each)).join(' or ');
   const send = `call run_action with action "${agentName(tool, action)}" and exactly this input: ${pass.input}`;
   const steps =
     gaps.length === 0
-      ? `Now ${send}.`
+      ? `Now ${send}.${names ? ` You may look the same thing up too, with ${names}, until ${LOOK_UP_MS / 60_000} minutes after it was used.` : ''}`
       : [
-          `Still missing: ${gapWords(gaps)}. You may look that up with what you already sent${lookUps.length > 0 ? `, for example with ${lookUps.map((each) => agentName(tool, each)).join(' or ')}` : ''}. If you can't find it, ask the person.`,
+          `Still missing: ${gapWords(gaps)}. You may look that up with what you already sent${names ? `, for example with ${names}` : ''}. If you can't find it, ask the person.`,
           `Then ${send}, plus what was missing.`,
         ].join(' ');
   return told(true, `${by} allowed exactly this, once: ${pass.label}. ${steps} Nothing else was opened.`);
 }
 
-export async function requestNews(ctx: QueryCtx, request: Doc<'requests'>): Promise<Progress | null> {
+export async function requestNews(ctx: QueryCtx, request: Doc<'requests'>, agent?: Agent): Promise<Progress | null> {
   const tool = await ctx.db.get('tools', request.toolId);
   if (!tool) return told(false, 'This tool no longer exists.');
   const by = (await nameOf(ctx, request.decidedBy)) ?? 'Someone';
@@ -66,7 +72,8 @@ export async function requestNews(ctx: QueryCtx, request: Doc<'requests'>): Prom
     const note = request.note ? ` ${by} wrote: "${request.note}"` : '';
     return told(false, `${by} declined the request for ${tool.name}.${note}`);
   }
-  if (request.status === 'approved') return request.openedOnce ? await onceNews(ctx, { request, tool }, by) : null;
+  if (request.status === 'approved')
+    return request.openedOnce ? await onceNews(ctx, { request, tool }, by, agent) : null;
   const { question } = request;
   if (question && awaitsAnswer(request)) {
     const person = await nameOf(ctx, request.personId);

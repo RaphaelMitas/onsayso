@@ -10,7 +10,10 @@ import type { Agent } from './lib/gateway';
 import { agentOf, endCall, recordCall, ruleOn, startCall } from './lib/gateway';
 import { appLink } from './lib/links';
 import { factsOf, inputProblem, labelOf, readInput } from './lib/input';
+import { openPass } from './lib/passes';
+import { nameOf } from './lib/present';
 import { refuse } from './lib/refuse';
+import { reasonsOf } from './lib/requestFacts';
 import { requirePerson } from './lib/viewer';
 import schema from './schema';
 
@@ -26,6 +29,7 @@ type CheckCard = {
   facts: { label: string; value: string }[];
   agent: string;
   why: string | null;
+  allowed: { by: string; label: string | null; reason: string } | null;
   problem: string | null;
   canRemember: boolean;
   createdAt: number;
@@ -87,6 +91,18 @@ export async function openCheck(
   return { checkId, confirmLabel, message: await messageFor(ctx, { _id: checkId, personId }, confirmLabel) };
 }
 
+async function allowedOnce(ctx: QueryCtx, { personId, actionId, input, status }: Doc<'checks'>, call: Doc<'calls'>) {
+  const callId = status === 'waiting' ? undefined : call._id;
+  const pass = await openPass(ctx, { personId, actionId, input, callId, agent: agentOf(call) });
+  const request = pass && (await ctx.db.get('requests', pass.requestId));
+  if (!request) return null;
+  return {
+    by: (await nameOf(ctx, request.decidedBy)) ?? 'The owner',
+    label: request.attempt?.label ?? (pass.usedAt === undefined ? pass.label : null),
+    reason: reasonsOf(request)[0].reason,
+  };
+}
+
 async function checkCard(ctx: QueryCtx, check: Doc<'checks'>): Promise<CheckCard | null> {
   const call = await ctx.db.get('calls', check.callId);
   const action = await ctx.db.get('actions', check.actionId);
@@ -103,6 +119,7 @@ async function checkCard(ctx: QueryCtx, check: Doc<'checks'>): Promise<CheckCard
     facts: check.input === undefined ? [] : factsOf(action.inputSchema, readInput(check.input)),
     agent: call.agent,
     why: call.why ?? null,
+    allowed: await allowedOnce(ctx, check, call),
     problem: call.problem ?? null,
     canRemember: action.check !== 'always' && call.agent !== UNKNOWN_AGENT,
     createdAt: check._creationTime,
@@ -185,7 +202,7 @@ async function goAhead(ctx: MutationCtx, check: Doc<'checks'>): Promise<boolean>
     return false;
   }
   await ctx.db.patch('checks', _id, { status: 'running' });
-  await startCall(ctx, callId, rule.allowed ? rule.passId : undefined);
+  await startCall(ctx, callId, rule.allowed && rule.passId ? { passId: rule.passId, input } : null);
   await ctx.scheduler.runAfter(0, internal.calls.runApproved, { callId });
   return true;
 }

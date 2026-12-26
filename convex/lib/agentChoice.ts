@@ -12,6 +12,9 @@ export function choiceFor(choices: Choice[], caller?: Caller) {
   const forAll = choices.find((each) => each.agent === undefined);
   if (!caller || forAll?.choice === 'never') return forAll?.choice;
   const own = choices.find((each) => each.agent === appOf(caller.agent));
+  const choice = own?.choice ?? forAll?.choice;
+  if (choice !== 'run') return choice;
+  if (caller.agent.name === UNKNOWN_AGENT) return undefined;
   const wasThere = caller.connectedSince !== null && forAll && caller.connectedSince < forAll._creationTime;
-  return own?.choice ?? (forAll?.choice !== 'run' || wasThere ? forAll?.choice : undefined);
+  return own || wasThere ? 'run' : undefined;
 }

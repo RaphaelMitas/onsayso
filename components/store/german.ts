@@ -23,7 +23,7 @@ export const inGerman = (facts: StoreFacts): StoreText => ({
     points: [
       'Jede Nutzung eines Werkzeugs, im Browser oder über eine KI-App, und jeder Versuch einer KI-App, der nicht erlaubt war: wer, mit welcher KI-App, welche Aktion, wann, wie es ausging und wann Sie zugestimmt haben. Was Sie auf der Website eines Werkzeugs selbst tun, wird hier nicht aufgezeichnet, nur dass Sie sie von hier aus geöffnet haben. Bei Cloud-Apps nicht einmal das.',
       'Was gesendet wurde, zum Beispiel eine Fahrtnummer, und der Grund, den die KI-App für eine Änderung angegeben hat. Was wie ein Passwort, ein Schlüssel oder eine Kartennummer aussieht, wird unkenntlich gemacht. Wer ein Werkzeug verantwortet, kann abschalten, dass Gesendetes gespeichert wird. Bei Cloud-Apps ist es von Anfang an abgeschaltet.',
-      'Anfragen: der Grund, was die KI-App tun wollte, Rückfragen und Antworten, wer entschieden hat und was dazu geschrieben wurde. Außerdem die Erlaubnis für eine einzelne Aktion und ob sie genutzt wurde.',
+      'Anfragen: der Grund, was die KI-App tun wollte, Rückfragen und Antworten, wer entschieden hat und was dazu geschrieben wurde. Außerdem die Erlaubnis für eine einzelne Aktion, ob sie genutzt wurde und wofür.',
       'Wünsche nach neuen Werkzeugen: was Sie geschrieben haben, wer es auch möchte, und die Antwort.',
       'Änderungen an Zugängen, Gruppen, Werkzeugen, Vertretungen und Einstellungen, und wer sie gemacht hat.',
       'Ihr Name, Ihre dienstliche E-Mail-Adresse, Ihr Team, Ihre Gruppen, die Kennung Ihres WorkOS-Kontos, ob Sie Admin oder gesperrt sind, und wer Sie bis wann vertritt.',
@@ -61,7 +61,7 @@ export const inGerman = (facts: StoreFacts): StoreText => ({
     title: 'Wie lange',
     points: [
       `Ihre Aktivitäten werden nach ${dayWords(facts.retentionDays)} gelöscht, ebenso KI-Apps, mit denen Sie sich angemeldet, die Sie aber so lange nicht genutzt haben. Eine kürzere Frist wird 7 Tage vorher angekündigt.`,
-      'Solange eine Aktion läuft oder auf Ihr Ja wartet, können ihre Einzelheiten vollständig gespeichert sein. Brauchte sie Ihr Ja, werden die Einzelheiten und die Antwort 15 Minuten nach dem Ende gelöscht.',
+      'Solange eine Aktion läuft oder auf Ihr Ja wartet, können ihre Einzelheiten vollständig gespeichert sein. Brauchte sie Ihr Ja, werden die Einzelheiten und die Antwort 15 Minuten nach dem Ende gelöscht. Die Einzelheiten einer einmaligen Erlaubnis bleiben bis 15 Minuten nach ihrer Nutzung.',
       'Anfragen, Wünsche, Änderungen, wer Ihre Aufzeichnung angesehen hat, die Namen Ihrer Schlüssel und die Zahlen ohne Namen bleiben. Sie bleiben auch dann, wenn Sie das Unternehmen verlassen, zusammen mit Ihrem Namen.',
     ],
   },
