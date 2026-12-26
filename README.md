@@ -1,4 +1,4 @@
-# Knowledge Library
+# Onsayso
 
 Let everyone's AI agent do real work in your company's tools, with only the access that person has.
 
@@ -8,7 +8,9 @@ This is new software. It runs in a demo and in tests, but no company uses it yet
 
 ## Try it
 
-You need Node 26 and pnpm. No accounts.
+Online, without an account: https://onsayso.vercel.app. Everyone shares that demo, so don't type anything private. It goes back to its start by itself.
+
+Or on your own computer. You need Node 26 and pnpm:
 
 ```bash
 pnpm install
@@ -65,7 +67,7 @@ Convex hosts the database and the agent address. You host the web app anywhere N
 5. Run `npx convex deploy`, then `pnpm build` and `pnpm start` on your host.
 6. Sign in as the admin. The app walks you through the rest, and asks who has to agree before anyone looks at a named record. For a small pilot, leave the email domains empty, invite people one by one, and choose "Start with one group instead" at the end.
 
-Never set `DEMO_JWKS` or `DEMO_PRIVATE_JWK` on a real deployment. They let anyone sign in as anyone.
+Never set `DEMO_JWKS`, `DEMO_PRIVATE_JWK` or `PUBLIC_DEMO` on a real deployment. They let anyone sign in as anyone, and `PUBLIC_DEMO` deletes everything again and again.
 
 Good to know before real use:
 

@@ -12,11 +12,13 @@ import { Personas } from './Personas';
 import { RestartDialog } from './RestartDialog';
 import { useViewer } from './viewer';
 
+export const SHARED_DEMO = 'Everyone shares this demo, so don’t type anything private.';
+
 const link =
   'min-h-8 rounded px-1 font-medium text-ink underline decoration-edge underline-offset-3 hover:decoration-ink max-md:min-h-11';
 
 export function DemoBar() {
-  const { me } = useViewer();
+  const { me, company } = useViewer();
   const others = (useQuery(api.demo.personas) ?? []).filter((persona) => persona.name !== me.name);
   const [open, setOpen] = useState<'switch' | 'restart' | null>(null);
   const close = () => setOpen(null);
@@ -25,6 +27,7 @@ export function DemoBar() {
       <p className="mr-auto py-1">
         You are <strong className="font-semibold text-ink">{me.name}</strong>
         <span className="max-sm:hidden">. Everything here is invented.</span>
+        {company.isPublicDemo && <span> {SHARED_DEMO}</span>}
       </p>
       <BaseButton className={link} onClick={() => setOpen('switch')}>
         <span className="max-sm:hidden">Be someone else</span>

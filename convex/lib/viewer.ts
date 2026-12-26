@@ -1,5 +1,6 @@
 import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
+import { spendPublicDemo } from './publicDemo';
 import { refuse } from './refuse';
 
 export async function currentPerson(ctx: QueryCtx): Promise<Doc<'people'> | null> {
@@ -95,5 +96,6 @@ export async function needsAdmin(ctx: QueryCtx, request: Doc<'requests'>, tool: 
 export type LogEntry = Omit<Doc<'events'>, '_id' | '_creationTime'>;
 
 export async function log(ctx: MutationCtx, entry: LogEntry) {
+  await spendPublicDemo(ctx, 'demoWrites');
   await ctx.db.insert('events', entry);
 }

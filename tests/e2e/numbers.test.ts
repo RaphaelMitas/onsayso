@@ -8,6 +8,7 @@ test('an admin starts a pilot, gets the message to send, and ends it with a deci
   await expect(jonas.getByText('1 wish for a tool you don’t have yet')).toBeVisible();
   await jonas.getByRole('link', { name: 'Set up a pilot' }).click();
   await jonas.getByRole('combobox', { name: 'Find a group' }).fill('support');
+  await expect(jonas.getByRole('option')).toHaveCount(1);
   await jonas.keyboard.press('Enter');
   await jonas.getByRole('checkbox', { name: /Billing admin/ }).click();
   await jonas.getByRole('checkbox', { name: /Tickets/ }).click();

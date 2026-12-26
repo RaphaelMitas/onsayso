@@ -20,6 +20,7 @@ import {
 } from './lib/demoCompany';
 import { fillCounts } from './lib/demoNumbers';
 import { monthBefore } from './lib/months';
+import { isPublicDemo, spendPublicDemo } from './lib/publicDemo';
 import { refuse } from './lib/refuse';
 import { saveSettings } from './lib/settings';
 import { monthOf } from './lib/usage';
@@ -28,6 +29,9 @@ import { toolCalled } from './tools';
 
 const CLEAR_LIMIT = 4000;
 const DAY = 24 * 60 * 60_000;
+const SAME_MOMENT_MS = 1000;
+const QUIET_MS = 20 * 60_000;
+const OLD_MS = 6 * 60 * 60_000;
 const tables = Object.keys(schema.tables) as (keyof typeof schema.tables)[];
 
 function requireDemo() {
@@ -102,6 +106,7 @@ async function fill(ctx: MutationCtx, wiring?: Map<string, Wiring>) {
     const toolId = await ctx.db.insert('tools', {
       ...tool,
       ...wiring?.get(tool.slug),
+      kind: isPublicDemo() ? 'sample' : tool.kind,
       ownerId,
       status: 'active',
       logInputs: true,
@@ -247,13 +252,39 @@ export const wireOffice = internalMutation({
   },
 });
 
+async function refill(ctx: MutationCtx) {
+  const wiring = await currentWiring(ctx);
+  await clear(ctx);
+  await fill(ctx, wiring);
+}
+
 export const startOver = mutation({
   args: { confirm: v.literal(true) },
   handler: async (ctx) => {
     requireDemo();
     if (!(await ctx.auth.getUserIdentity())) refuse('Sign in first.');
-    const wiring = await currentWiring(ctx);
-    await clear(ctx);
-    await fill(ctx, wiring);
+    await spendPublicDemo(ctx, 'demoRestarts');
+    await refill(ctx);
+  },
+});
+
+async function lastTouched(ctx: MutationCtx) {
+  const latest = await Promise.all(
+    (['events', 'calls', 'requests', 'wishes', 'agentKeys'] as const).map(
+      async (table) => (await ctx.db.query(table).order('desc').first())?._creationTime ?? 0,
+    ),
+  );
+  return Math.max(...latest);
+}
+
+export const tidyUp = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    if (!isPublicDemo()) return;
+    const filledAt = (await ctx.db.query('settings').first())?._creationTime ?? 0;
+    const touchedAt = await lastTouched(ctx);
+    const isUntouched = touchedAt - filledAt < SAME_MOMENT_MS;
+    const isQuiet = Date.now() - touchedAt > QUIET_MS;
+    if (!isUntouched && (isQuiet || Date.now() - filledAt > OLD_MS)) await refill(ctx);
   },
 });

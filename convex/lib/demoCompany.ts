@@ -175,7 +175,7 @@ export const demoTools: DemoTool[] = [
   {
     slug: DEMO_DOCK,
     name: 'Dock console',
-    description: 'See and restart the docks. Runs inside the office network.',
+    description: 'See and restart the docks.',
     words: 'station, lock, stuck, offline, reboot, bike stand',
     examples: ['Is dock 14 online?', 'Restart dock 14.'],
     owner: 'tomasz',
@@ -248,6 +248,9 @@ export const demoTools: DemoTool[] = [
 ];
 
 export const demoRecords = [
+  { slug: 'dock', title: '3', detail: 'Main station, online, locks correctly.' },
+  { slug: 'dock', title: '7', detail: 'River bridge, online, locks correctly.' },
+  { slug: 'dock', title: '14', detail: 'Market square, offline, did not lock at the last return.' },
   { slug: 'tickets', title: 'Dock 14 offline', detail: 'Reported by Support, Hardware is on it.' },
   { slug: 'tickets', title: 'App shows the wrong station name', detail: 'Planned for next week.' },
   { slug: 'rider', title: '88213', detail: 'Jule Peters, 14 December, dock 14, 38 minutes. The dock never locked.' },

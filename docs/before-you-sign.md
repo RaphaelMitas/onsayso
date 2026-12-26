@@ -134,7 +134,7 @@ The code is yours to keep and change. Convex can also be run on your own server,
 
 ## Who helps
 
-Nobody is on call. This is open source: you can report a problem on [GitHub](https://github.com/RaphaelMitas/knowledge-library/issues), and someone may fix it or not. If your work stops when this app stops, have someone in your company or a service provider who can read TypeScript, and who has looked at the code before you start.
+Nobody is on call. This is open source: you can report a problem on [GitHub](https://github.com/RaphaelMitas/onsayso/issues), and someone may fix it or not. If your work stops when this app stops, have someone in your company or a service provider who can read TypeScript, and who has looked at the code before you start.
 
 ## A pilot of 30 days
 

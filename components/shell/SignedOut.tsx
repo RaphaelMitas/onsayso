@@ -12,7 +12,9 @@ const TITLE = 'Your AI app asks. The owner says yes. The work gets done.';
 const OUTCOME =
   'Everyone’s AI app can do real work in the company’s tools, with only the access that person has, and a name on every action.';
 
-export async function SignedOut({ companyName }: { companyName: string }) {
+type SignedOutProps = { companyName: string; isPublicDemo: boolean };
+
+export async function SignedOut({ companyName, isPublicDemo }: SignedOutProps) {
   if (isDemo) {
     return (
       <Front
@@ -21,7 +23,10 @@ export async function SignedOut({ companyName }: { companyName: string }) {
         below={
           <section>
             <h2 className="text-[15px] font-semibold">Or look around as</h2>
-            <p className="mt-0.5 mb-3 text-soft">{companyName} is an invented bike rental company, so try anything.</p>
+            <p className="mt-0.5 mb-3 text-soft">
+              {companyName} is an invented bike rental company, so try anything.
+              {isPublicDemo && ' Others may be trying it too, and it goes back to its start by itself.'}
+            </p>
             <Personas personas={await fetchQuery(api.demo.personas)} inOneRow />
           </section>
         }

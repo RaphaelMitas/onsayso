@@ -35,6 +35,7 @@ type Env = {
   readonly AUTHKIT_DOMAIN: string | undefined;
   readonly COMPOSIO_API_KEY: string | undefined;
   readonly DEMO_JWKS: string | undefined;
+  readonly PUBLIC_DEMO: string | undefined;
   readonly EMAIL_FROM: string | undefined;
   readonly RESEND_API_KEY: string | undefined;
   readonly WORKOS_API_KEY: string | undefined;

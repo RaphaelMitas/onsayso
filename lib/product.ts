@@ -1,1 +1,1 @@
-export const productName = 'Knowledge Library';
+export const productName = 'Onsayso';

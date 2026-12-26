@@ -12,6 +12,7 @@ import { appLink } from './links';
 import { keptText, maskedInput, maskedText } from './mask';
 import { hasGaps, openPass, passOnTheWay } from './passes';
 import { pausedProblem } from './pause';
+import { spendPublicDemo } from './publicDemo';
 import { nameOf } from './present';
 import type { Use } from './receipt';
 import { spendPass } from './receipt';
@@ -140,6 +141,7 @@ export async function recordCall(
     problem?: string;
   },
 ) {
+  await spendPublicDemo(ctx, 'demoWrites');
   const { tool, action, agent, input } = args;
   if (args.status === 'refused')
     await countEnding(ctx, { ...args, toolId: tool._id, actionId: action?._id }, 'refused');
