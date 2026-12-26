@@ -1,8 +1,9 @@
 import { expect, test } from './demo';
 
 const everyone = ['/', '/tools/tickets', '/groups', '/activity', '/connect', '/watch', '/tools/new', '/what-we-store'];
-const owner = ['/requests', '/tools/billing', '/usage'];
-const admin = ['/access', '/usage', '/settings', '/welcome', '/requests'];
+const owner = ['/requests', '/tools/billing', '/usage', '/report/what-can-change'];
+const numbers = ['/overview', '/overview/pilot', '/report', '/report/what-can-change', '/usage'];
+const admin = ['/access', '/settings', '/welcome', '/requests', ...numbers];
 
 const visits = [
   { name: 'Noor Haddad', paths: everyone },

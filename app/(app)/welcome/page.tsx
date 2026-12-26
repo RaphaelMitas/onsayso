@@ -86,6 +86,7 @@ export default function WelcomePage() {
             <ButtonLink href="/connect" look="primary">
               Try it yourself
             </ButtonLink>
+            <ButtonLink href="/overview/pilot">Start with one group instead</ButtonLink>
             <ButtonLink href="/">Go to tools</ButtonLink>
           </div>
         </>

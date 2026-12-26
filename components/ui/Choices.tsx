@@ -90,15 +90,21 @@ export function Choices<T extends string>({ legend, options, value, onChange }: 
   );
 }
 
-type CheckboxProps = { checked: boolean; onChange: (checked: boolean) => void; describedBy?: string };
+type CheckboxProps = {
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  describedBy?: string;
+  disabled?: boolean;
+};
 
-export function Checkbox({ checked, onChange, describedBy }: CheckboxProps) {
+export function Checkbox({ checked, onChange, describedBy, disabled }: CheckboxProps) {
   return (
     <BaseCheckbox
       checked={checked}
+      disabled={disabled}
       onCheckedChange={(next) => onChange(next === true)}
       aria-describedby={describedBy}
-      className="mt-0.5 grid size-4.5 flex-none place-items-center rounded border border-soft bg-raised text-onink data-checked:border-accent data-checked:bg-accent"
+      className="mt-0.5 grid size-4.5 flex-none place-items-center rounded border border-soft bg-raised text-onink data-checked:border-accent data-checked:bg-accent data-disabled:opacity-40"
     >
       <CheckboxIndicator className={mark}>
         <DoneIcon className="size-3.5 stroke-[2.5]" />

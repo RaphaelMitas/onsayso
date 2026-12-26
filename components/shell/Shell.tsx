@@ -15,6 +15,7 @@ import {
   AccessIcon,
   ActivityIcon,
   ConnectIcon,
+  DoneIcon,
   GroupsIcon,
   LeaveIcon,
   MoreIcon,
@@ -33,6 +34,7 @@ type Item = { href: string; label: string; icon: ComponentType<{ className?: str
 
 const usage = { href: '/usage', label: 'Usage', icon: UsageIcon };
 const manage: Item[] = [
+  { href: '/overview', label: 'This week', icon: DoneIcon },
   { href: '/access', label: 'Access', icon: AccessIcon },
   usage,
   { href: '/settings', label: 'Settings', icon: SettingsIcon },
