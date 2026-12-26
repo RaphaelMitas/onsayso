@@ -1,6 +1,7 @@
 import { v } from 'convex/values';
 import type { Doc, Id } from './_generated/dataModel';
 import type { MutationCtx, QueryCtx } from './_generated/server';
+import { internal } from './_generated/api';
 import { internalAction, internalMutation } from './_generated/server';
 import { grantsFor } from './lib/access';
 import { levelWords } from './lib/describe';
@@ -10,6 +11,7 @@ import { firstName, nameOf } from './lib/present';
 import { awaitsAnswer, isForAsker, replacedLabel, writerOf } from './lib/requestFacts';
 import type { AskOutcome } from './lib/requestNews';
 import { goOnWords } from './lib/requestNews';
+import { SCRIPTED_AGENT } from './lib/scriptedAgent';
 import { otherAdmins, tell } from './lib/tell';
 import { deciderOf } from './lib/viewer';
 import type { WhileAway } from './lib/whileAway';

@@ -107,13 +107,16 @@ describe('the scripted agent while it waits', () => {
     expect(await requests()).toHaveLength(1);
   });
 
-  test('gives up after five minutes', async () => {
-    const { say, pass, open, checks } = await waitingAgent();
+  test.each(['open', 'once'] as const)('goes on however late the yes comes: %s', async (type) => {
+    const { say, scene, pass, open, checks, decide, waitingRequest } = await waitingAgent();
     await say();
-    await pass(5 * 60_000 + 2000);
-    await open();
-    await pass(5000);
-    expect(await checks()).toHaveLength(0);
+    await pass(60 * 60_000);
+    if (type === 'open') await open();
+    else await decide('selin', await waitingRequest(), { type: 'once' });
+    expect((await scene())?.isAllowed).toBe(true);
+    await pass(1000);
+    expect(await checks()).toHaveLength(1);
+    expect((await scene())?.check).toMatchObject({ status: 'waiting' });
   });
 
   test('starting over ends it', async () => {

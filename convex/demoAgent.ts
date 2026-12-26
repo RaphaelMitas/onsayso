@@ -2,7 +2,7 @@ import { v } from 'convex/values';
 import { internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
 import type { MutationCtx, QueryCtx } from './_generated/server';
-import { action, env, internalAction, internalMutation, internalQuery, query } from './_generated/server';
+import { action, env, internalAction, internalMutation, query } from './_generated/server';
 import type { Started } from './calls';
 import { carryOut, startAction } from './calls';
 import { covers, levelOn } from './lib/access';
@@ -14,9 +14,6 @@ import { openPass } from './lib/passes';
 import { SCRIPTED_AGENT } from './lib/scriptedAgent';
 import { findAction } from './lib/toolNames';
 import { requirePerson } from './lib/viewer';
-import { waitForAnswer } from './lib/waitForAnswer';
-import type { Progress } from './mcpData';
-import { requestProgress } from './mcpData';
 import { openRequest } from './requests';
 import { recordsOf, refundsOf } from './samples';
 import { latestRequest, toolCalled } from './tools';
@@ -24,7 +21,6 @@ import { latestRequest, toolCalled } from './tools';
 const agent = { name: SCRIPTED_AGENT, verified: false };
 const REFUND_ACTION = 'billing_create_refund';
 const RECENT_CALLS = 50;
-const WAIT_MS = 5 * 60_000;
 const refund = { ride: '88213', rider: 'Jule Peters', amount: '14.20' };
 const why = 'The dock never locked on this ride.';
 const input = JSON.stringify(refund);
@@ -37,10 +33,6 @@ async function latestScripted(ctx: QueryCtx, personId: Id<'people'>) {
     .order('desc')
     .take(RECENT_CALLS);
   return calls.find((call) => call.agent === SCRIPTED_AGENT) ?? null;
-}
-
-async function isLatest(ctx: QueryCtx, personId: Id<'people'>, callId: Id<'calls'>) {
-  return (await latestScripted(ctx, personId))?._id === callId;
 }
 
 async function askedFor(ctx: QueryCtx, person: Doc<'people'>, tool: Doc<'tools'>) {
@@ -72,6 +64,7 @@ export const scene = query({
       owner: { name: owner?.name ?? '', key: owner?.subject ?? '' },
       hasStarted: call !== null,
       isOpen: covers(await levelOn(ctx, person, tool), 'change'),
+      isAllowed: await mayRefund(ctx, person, tool),
       request: await askedFor(ctx, person, tool),
       check: check && { id: check._id, status: check.status },
     };
@@ -114,42 +107,28 @@ export const begin = internalMutation({
     const { level } = started.locked;
     const tried = await findAction(ctx, { person, agent }, REFUND_ACTION);
     const attempt = tried && { action: tried.action, input };
-    const requestId = await openRequest(ctx, { person, tool, level, reason: wish, agent: SCRIPTED_AGENT, attempt });
-    const refused = await latestScripted(ctx, person._id);
-    if (refused) {
-      const waiting = { personId: person._id, requestId, refusedId: refused._id };
-      await ctx.scheduler.runAfter(0, internal.demoAgent.waitAndGoOn, waiting);
-    }
+    await openRequest(ctx, { person, tool, level, reason: wish, agent: SCRIPTED_AGENT, attempt });
     return started;
   },
 });
 
-export const answer = internalQuery({
-  args: { personId: v.id('people'), requestId: v.id('requests'), refusedId: v.id('calls') },
-  handler: async (ctx, { personId, requestId, refusedId }): Promise<Progress> => {
+export const tryAgain = internalMutation({
+  args: { requestId: v.id('requests') },
+  handler: async (ctx, { requestId }): Promise<Started | null> => {
     const request = await ctx.db.get('requests', requestId);
-    if (!request || !(await isLatest(ctx, personId, refusedId))) return { type: 'missing' };
-    return await requestProgress(ctx, request);
-  },
-});
-
-export const goOn = internalMutation({
-  args: { personId: v.id('people'), refusedId: v.id('calls') },
-  handler: async (ctx, { personId, refusedId }): Promise<Started | null> => {
-    const person = await ctx.db.get('people', personId);
+    const person = request && (await ctx.db.get('people', request.personId));
     const tool = await toolCalled(ctx, 'billing');
-    if (!person || !tool || !(await mayRefund(ctx, person, tool))) return null;
-    return (await isLatest(ctx, personId, refusedId)) ? await tryRefund(ctx, person, tool) : null;
+    if (!person || request.toolId !== tool?._id || !(await mayRefund(ctx, person, tool))) return null;
+    const isStillRefused = (await latestScripted(ctx, person._id))?.status === 'refused';
+    return isStillRefused ? await tryRefund(ctx, person, tool) : null;
   },
 });
 
-export const waitAndGoOn = internalAction({
-  args: { personId: v.id('people'), requestId: v.id('requests'), refusedId: v.id('calls') },
-  handler: async (ctx, waiting): Promise<void> => {
-    const progress = await waitForAnswer(() => ctx.runQuery(internal.demoAgent.answer, waiting), WAIT_MS);
-    if (progress.type !== 'decided' || !progress.ok) return;
-    const { personId, refusedId } = waiting;
-    const started = await ctx.runMutation(internal.demoAgent.goOn, { personId, refusedId });
+export const carryOn = internalAction({
+  args: { requestId: v.id('requests') },
+  handler: async (ctx, { requestId }): Promise<void> => {
+    if (!env.DEMO_JWKS) return;
+    const started = await ctx.runMutation(internal.demoAgent.tryAgain, { requestId });
     if (started?.type === 'run') await carryOut(ctx, started.run);
   },
 });

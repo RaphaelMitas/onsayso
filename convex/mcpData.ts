@@ -247,7 +247,7 @@ async function openedText(ctx: QueryCtx, request: Doc<'requests'>, tool: Doc<'to
     .join('\n');
 }
 
-export async function requestProgress(ctx: QueryCtx, request: Doc<'requests'>): Promise<Progress> {
+async function requestProgress(ctx: QueryCtx, request: Doc<'requests'>): Promise<Progress> {
   const news = await requestNews(ctx, request);
   if (news) return news;
   const tool = await ctx.db.get('tools', request.toolId);
