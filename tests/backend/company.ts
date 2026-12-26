@@ -24,9 +24,9 @@ async function giveRequestToMira(t: TestConvex<typeof schema>) {
   });
 }
 
-export async function newCompany() {
+export async function newCompany({ transactionLimits = false } = {}) {
   vi.stubEnv('DEMO_JWKS', '{"keys":[]}');
-  const t = convexTest(schema, modules);
+  const t = convexTest({ schema, modules, transactionLimits });
   rateLimiter.register(t);
   await t.mutation(internal.demo.seed, {});
   await giveRequestToMira(t);

@@ -8,14 +8,17 @@ import type { Agent } from './lib/gateway';
 import { recordCall } from './lib/gateway';
 import { limits } from './lib/limits';
 import { appLink } from './lib/links';
+import { nameOf } from './lib/present';
 import { refuse } from './lib/refuse';
+import { tell } from './lib/tell';
 import { findAction } from './lib/toolNames';
-import { log, requirePerson } from './lib/viewer';
+import { activeAdmins, log, requireAdmin, requirePerson } from './lib/viewer';
 import { agent as calledBy } from './schema';
 
 const PAUSE_MINUTES = 10;
 const PAUSE_MS = PAUSE_MINUTES * 60_000;
 const MAX_APPS = 50;
+const RECENT_MS = 3 * 24 * 60 * 60_000;
 const SLOWED = 'Too many calls in a short time. More were turned away, and this line stands for all of them.';
 
 type Caller = { personId: Id<'people'>; agent: Agent };
@@ -54,6 +57,36 @@ export const slowed = internalMutation({
     await ctx.scheduler.runAt(until, internal.loops.end, { pauseId });
     const detail = `${agent.name} made far too many calls in a short time and was paused for ${PAUSE_MINUTES} minutes`;
     await log(ctx, { kind: 'agent.looped', personId, detail });
+    if (!(await limits.limit(ctx, 'loopMails', { key: callerKey(caller) })).ok) return;
+    const person = await nameOf(ctx, personId);
+    await tell(ctx, await activeAdmins(ctx), {
+      subject: `${agent.name} of ${person} looked stuck and was paused`,
+      lines: [
+        `${detail}. It works for ${person}, who can let it go on earlier.`,
+        `If it happens again, talk to ${person}, or disconnect it.`,
+      ],
+      button: { label: 'See their AI apps', path: `/access?who=${personId}` },
+    });
+  },
+});
+
+export const recent = query({
+  args: {},
+  handler: async (ctx) => {
+    await requireAdmin(ctx);
+    const events = await ctx.db
+      .query('events')
+      .withIndex('by_kind', (q) => q.eq('kind', 'agent.looped').gt('_creationTime', Date.now() - RECENT_MS))
+      .order('desc')
+      .take(MAX_APPS);
+    return await Promise.all(
+      events.map(async ({ _id, _creationTime, personId, detail }) => ({
+        id: _id,
+        at: _creationTime,
+        person: personId ? { id: personId, name: (await nameOf(ctx, personId)) ?? 'Someone who left' } : null,
+        detail,
+      })),
+    );
   },
 });
 
