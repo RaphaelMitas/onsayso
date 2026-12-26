@@ -1,67 +1,40 @@
 'use client';
 
 import { useMutation, useQuery } from 'convex/react';
-import type { FunctionReturnType } from 'convex/server';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useId, useState } from 'react';
+import type { Check } from '@/components/checks/answers';
+import { answerTo } from '@/components/checks/answers';
+import { CheckDetails } from '@/components/checks/CheckDetails';
+import { PageTitle, useWaitingCount } from '@/components/checks/Waiting';
+import { useViewer } from '@/components/shell/viewer';
 import { Button, ButtonLink } from '@/components/ui/Button';
+import type { ChainState } from '@/components/ui/Chain';
+import { Chain } from '@/components/ui/Chain';
 import { Checkbox } from '@/components/ui/Choices';
-import { Facts } from '@/components/ui/Facts';
-import { ToolMark } from '@/components/ui/marks';
 import { Problem } from '@/components/ui/Message';
-import { Missing, Page, PageLoading } from '@/components/ui/Page';
+import { Missing, PageLoading } from '@/components/ui/Page';
 import { Status } from '@/components/ui/Status';
 import { api } from '@/convex/_generated/api';
+import { plural } from '@/convex/lib/describe';
 import { SCRIPTED_AGENT } from '@/convex/lib/scriptedAgent';
-import { callSentence } from '@/lib/callSentence';
+import { focusOnMount } from '@/lib/focusOnMount';
 import { useRun } from '@/lib/useRun';
-import { clock } from '@/lib/words';
+import { clock, lowerFirst } from '@/lib/words';
 
-type Check = NonNullable<FunctionReturnType<typeof api.checks.get>>;
-
-const answers = {
-  waiting: () => ({ tone: 'wait' as const, word: 'Waiting for you', text: '' }),
-  running: ({ tool }: Check) => ({
-    tone: 'wait' as const,
-    word: 'Working on it',
-    text: `${tool.name} is doing it now.`,
-  }),
-  done: ({ agent }: Check) => ({ tone: 'ok' as const, word: 'Done', text: `It worked. ${agent} has the result.` }),
-  failed: ({ problem }: Check) => ({
-    tone: 'no' as const,
-    word: 'Did not work',
-    text: problem ?? 'The tool reported a problem.',
-  }),
-  unknown: ({ problem, tool }: Check) => ({
-    tone: 'wait' as const,
-    word: 'Not clear if it worked',
-    text: problem ?? `Look in ${tool.name} before you try again.`,
-  }),
-  stopped: ({ agent }: Check) => ({
-    tone: 'off' as const,
-    word: 'Stopped',
-    text: `Nothing happened. ${agent} knows that you said no.`,
-  }),
-  expired: ({ agent }: Check) => ({
-    tone: 'off' as const,
-    word: 'Ran out',
-    text: `This check ran out. Nothing happened. Ask ${agent} to try again.`,
-  }),
+const chainStates: Partial<Record<Check['status'], ChainState>> = {
+  waiting: 'waiting',
+  running: 'open',
+  done: 'done',
 };
-
-function withCurrency({ facts, confirmLabel }: Check) {
-  const price = /[€$£]\d[\d.,]*/.exec(confirmLabel)?.[0];
-  const matches = facts.filter(({ value }) => value === price?.slice(1));
-  return facts.map((fact) => (price && matches.length === 1 && matches[0] === fact ? { ...fact, value: price } : fact));
-}
 
 export default function CheckPage() {
   const { id } = useParams<{ id: string }>();
   const check = useQuery(api.checks.get, { checkId: id });
   const [decidedHere, setDecidedHere] = useState(false);
 
-  if (check === undefined) return <PageLoading title="Check" />;
+  if (check === undefined) return <PageLoading title="For your OK" />;
   if (check === null) {
     return (
       <Missing title="This check isn’t here">
@@ -69,35 +42,68 @@ export default function CheckPage() {
       </Missing>
     );
   }
-  const answer = answers[check.status](check);
   const isWaiting = check.status === 'waiting';
   return (
-    <Page
-      back={{ href: '/', label: 'Tools' }}
-      mark={<ToolMark slug={check.tool.slug} name={check.tool.name} size="large" />}
-      title={callSentence({ ...check, door: 'agent', tool: check.tool.name, action: check.title }, 'You')}
-      focusTitle={decidedHere && !isWaiting}
-      intro={
-        <span role="status">
-          <Status tone={answer.tone}>{answer.word}</Status>
-        </span>
-      }
-    >
-      {answer.text && <p className="-mt-3 max-w-prose text-base">{answer.text}</p>}
-      <Facts facts={withCurrency(check)} />
-      {isWaiting ? (
-        <DecideCheck check={check} onDecided={() => setDecidedHere(true)} />
-      ) : (
-        <div className="flex flex-wrap gap-2">
-          {check.agent === SCRIPTED_AGENT && (
-            <ButtonLink href="/watch" look="primary">
-              Back to the agent
-            </ButtonLink>
-          )}
-          <ButtonLink href="/activity">See your activity</ButtonLink>
+    <div className="mx-auto max-w-lg px-4 pt-4 pb-16 md:pt-12">
+      <PageTitle title={check.confirmLabel} />
+      <section className="grid gap-4 rounded-2xl border border-edge bg-raised px-4 py-4 sm:gap-6 sm:px-8 sm:py-8">
+        <CheckChain check={check} />
+        <div className="text-center">
+          <h1
+            key={isWaiting ? 'asked' : 'answered'}
+            tabIndex={-1}
+            ref={decidedHere && !isWaiting ? focusOnMount : undefined}
+            className="text-[22px] leading-7 font-semibold sm:text-2xl sm:leading-8 tracking-tight wrap-anywhere"
+          >
+            {check.confirmLabel}
+          </h1>
+          <Answered check={check} />
         </div>
+        <CheckDetails check={check} />
+        {isWaiting ? <DecideCheck check={check} onDecided={() => setDecidedHere(true)} /> : <Next check={check} />}
+      </section>
+    </div>
+  );
+}
+
+function CheckChain({ check }: { check: Check }) {
+  const { me } = useViewer();
+  const state = chainStates[check.status];
+  if (!state) return null;
+  return (
+    <Chain person={me.name} viewer={me.name} owner={me.name} agent={check.agent} tool={check.tool} state={state} />
+  );
+}
+
+function Answered({ check }: { check: Check }) {
+  const { tone, word, text } = answerTo(check);
+  if (check.status === 'waiting') {
+    return <p className="mt-1 text-soft">{check.agent} wants to do this. It has not happened yet.</p>;
+  }
+  return (
+    <div role="status" className="mt-2 grid gap-1 text-base">
+      <Status tone={tone}>{word}</Status>
+      <p>{text}</p>
+    </div>
+  );
+}
+
+function Next({ check }: { check: Check }) {
+  const waiting = useWaitingCount();
+  return (
+    <div className="flex flex-wrap justify-center gap-2 max-sm:grid">
+      {waiting > 0 && (
+        <ButtonLink href="/checks" look="primary">
+          {plural(waiting, 'more needs', 'more need')} your OK
+        </ButtonLink>
       )}
-    </Page>
+      {check.agent === SCRIPTED_AGENT && (
+        <ButtonLink href="/watch" look={waiting > 0 ? 'secondary' : 'primary'}>
+          Back to the agent
+        </ButtonLink>
+      )}
+      <ButtonLink href="/activity">See your activity</ButtonLink>
+    </div>
   );
 }
 
@@ -117,28 +123,28 @@ function DecideCheck({ check, onDecided }: { check: Check; onDecided: () => void
         <div>
           <label className="flex min-h-7 items-start gap-2.5 font-medium max-md:min-h-11">
             <Checkbox checked={remember} onChange={setRemember} describedBy={hintId} />
-            From now on, let my agents do this without asking: {check.title}
+            From now on, {check.agent} may do this without asking
           </label>
           <p id={hintId} className="pl-7 text-soft">
-            You can undo this on the{' '}
+            Only “{lowerFirst(check.title)}”. Undo it any time in{' '}
             <Link href={`/tools/${check.tool.slug}`} className="underline underline-offset-3 hover:text-ink">
               {check.tool.name}
-            </Link>{' '}
-            page.
+            </Link>
+            .
           </p>
         </div>
       )}
       <Problem>{problem}</Problem>
-      <div className="flex flex-wrap gap-2 max-sm:grid">
-        <Button look="primary" pending={pending} onClick={() => answer(true)}>
-          {check.confirmLabel}
+      <div className="grid gap-2">
+        <Button look="primary" className="min-h-12 text-base" pending={pending} onClick={() => answer(true)}>
+          Yes, {lowerFirst(check.yesLabel)}
         </Button>
         <Button pending={pending} onClick={() => answer(false)}>
           Don’t
         </Button>
       </div>
-      <p className="max-w-prose text-soft">
-        {!remember && 'This is for exactly what you see here, once. '}The check runs out at {clock(check.expiresAt)}.
+      <p className="text-center text-soft">
+        {!remember && 'Your yes is for exactly this, once. '}It runs out at {clock(check.expiresAt)}.
       </p>
     </div>
   );

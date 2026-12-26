@@ -9,12 +9,15 @@ import { useState } from 'react';
 import { leave } from '@/app/actions';
 import { api } from '@/convex/_generated/api';
 import { plural } from '@/convex/lib/describe';
+import { PausedApps } from '../checks/PausedApps';
+import { useWaitingCount, WaitingProvider } from '../checks/Waiting';
 import { IconButton } from '../ui/Button';
 import { Dialog } from '../ui/Dialog';
 import {
   AccessIcon,
   ActivityIcon,
   ConnectIcon,
+  DoneIcon,
   GroupsIcon,
   LeaveIcon,
   MoreIcon,
@@ -43,8 +46,10 @@ function useItems() {
   const decides = me.isAdmin || me.ownsTools;
   const counts = useQuery(api.requests.counts, decides ? {} : 'skip');
   const canSeeUsage = useQuery(api.usage.canSee, me.isAdmin ? 'skip' : {});
+  const waiting = useWaitingCount();
   const main: Item[] = [
     { href: '/', label: 'Tools', icon: ToolsIcon },
+    { href: '/checks', label: 'For your OK', icon: DoneIcon, count: waiting },
     ...(decides ? [{ href: '/requests', label: 'Requests', icon: RequestsIcon, count: counts?.yours }] : []),
     { href: '/groups', label: 'Groups', icon: GroupsIcon },
     { href: '/activity', label: 'My activity', icon: ActivityIcon },
@@ -56,7 +61,8 @@ function useItems() {
 }
 
 const alsoUnder: Record<string, string[]> = {
-  '/': ['/tools/', '/checks/'],
+  '/': ['/tools/'],
+  '/checks': ['/checks/'],
   '/requests': ['/requests/'],
   '/groups': ['/groups/'],
   '/access': ['/activity/'],
@@ -199,7 +205,7 @@ function BottomBar() {
 export function Shell({ children }: { children: ReactNode }) {
   const { company } = useViewer();
   return (
-    <>
+    <WaitingProvider>
       <a
         href="#content"
         className="sr-only z-40 rounded-lg bg-ink px-3 py-2 text-onink focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
@@ -210,11 +216,12 @@ export function Shell({ children }: { children: ReactNode }) {
         <Sidebar />
         <div className="min-w-0 flex-1 max-md:pb-[calc(3.5rem+env(safe-area-inset-bottom))]">
           {company.isDemo && <DemoBar />}
+          <PausedApps />
           <main id="content">{children}</main>
         </div>
       </div>
       <BottomBar />
       <Notices />
-    </>
+    </WaitingProvider>
   );
 }
