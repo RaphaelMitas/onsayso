@@ -1,13 +1,14 @@
 'use client';
 
 import { useAction, usePaginatedQuery, useQuery } from 'convex/react';
+import type { ComponentProps } from 'react';
 import { useState } from 'react';
 import type { Call } from '@/components/activity/Timeline';
 import { callStates } from '@/components/activity/Timeline';
+import { pictures } from '@/components/checks/answers';
 import { RestartDialog } from '@/components/shell/RestartDialog';
 import { useViewer } from '@/components/shell/viewer';
 import { Button, ButtonLink } from '@/components/ui/Button';
-import type { ChainState } from '@/components/ui/Chain';
 import { Chain } from '@/components/ui/Chain';
 import { Facts } from '@/components/ui/Facts';
 import { Problem } from '@/components/ui/Message';
@@ -20,6 +21,7 @@ import { OtherSide, useOtherSide } from '@/components/watch/WatchOffer';
 import { api } from '@/convex/_generated/api';
 import { SCRIPTED_AGENT } from '@/convex/lib/scriptedAgent';
 import { useRun } from '@/lib/useRun';
+import { whoSeesMe } from '@/lib/whoSees';
 import { clock, durationWords, firstName } from '@/lib/words';
 
 const RECENT_CALLS = 10;
@@ -70,21 +72,18 @@ function NothingToAsk({ scene }: { scene: Scene }) {
   );
 }
 
-function pictureOf({ check, isOpen, request }: Scene, name: string): { state: ChainState; note?: string } {
-  const notes = {
-    waiting: `Waiting for ${name}’s OK`,
-    running: 'Working on it',
-    failed: 'Nothing was refunded',
-    stopped: 'Nothing was refunded',
-    expired: 'Nothing was refunded',
-    unknown: 'Not clear if it worked',
-  };
-  if (check) return check.status === 'done' ? { state: 'done' } : { state: 'open', note: notes[check.status] };
+function pictureOf({ check, isOpen, request }: Scene): Pick<ComponentProps<typeof Chain>, 'state' | 'note'> {
+  if (check) {
+    const state = pictures[check.status];
+    const notes = { stopped: 'Nothing was refunded', open: 'Working on it' };
+    return { state, note: state === 'stopped' || state === 'open' ? notes[state] : undefined };
+  }
   if (isOpen) return { state: 'open' };
-  return { state: request?.status === 'waiting' ? 'waiting' : 'locked' };
+  const states = { waiting: 'waiting', declined: 'stopped', approved: 'locked', withdrawn: 'locked' } as const;
+  return { state: request ? states[request.status] : 'locked' };
 }
 
-function Picture({ scene }: { scene: Scene }) {
+function Picture({ scene, took }: { scene: Scene; took?: number }) {
   const { me } = useViewer();
   return (
     <div className="sticky top-2 z-10 rounded-xl border border-line bg-raised px-4 py-3.5 shadow-[0_6px_20px_-14px_rgb(0_0_0/0.35)] sm:px-8">
@@ -94,8 +93,13 @@ function Picture({ scene }: { scene: Scene }) {
         tool={scene.tool}
         owner={scene.owner.name}
         result={RESULT}
-        {...pictureOf(scene, firstName(me.name))}
+        {...pictureOf(scene)}
       />
+      {took !== undefined && (
+        <p role="status" className="mt-3 text-center text-xl leading-7 font-semibold tracking-tight sm:text-2xl">
+          From asking to done: {durationWords(took)}
+        </p>
+      )}
     </div>
   );
 }
@@ -125,10 +129,13 @@ function Conversation({ scene }: { scene: Scene }) {
   const call = check && own[0];
   const isFinished = check && check.status !== 'waiting' && check.status !== 'running';
   const isAllowed = request?.status === 'approved' && (isOpen || check !== null);
+  const isDone = isFinished && call?.status === 'done';
+  const askedAt = own[1]?.status === 'refused' ? own[1].at : call?.at;
+  const took = isDone && askedAt ? (call.confirmedAt ?? call.at) - askedAt : undefined;
   const stage = [hasStarted, isOpen, request?.status, check?.status, call?.id].join();
   return (
     <div className="grid gap-8">
-      <Picture scene={scene} />
+      <Picture scene={scene} took={took} />
       <ol className="grid gap-6" aria-live="polite">
         <Said by={me.name}>
           <p>{wish}</p>
@@ -163,7 +170,7 @@ function Conversation({ scene }: { scene: Scene }) {
           </Coming>
         ))}
       </ol>
-      {isFinished && call && <Recorded call={call} before={own[1]} scene={scene} />}
+      {isFinished && call && <Recorded call={call} scene={scene} />}
     </div>
   );
 }
@@ -266,30 +273,22 @@ function Checked({ check, call, toolName }: { check: Check; call: Call | null | 
   );
 }
 
-type RecordedProps = { call: Call; before: Call | undefined; scene: Scene };
-
-function Recorded({ call, before, scene }: RecordedProps) {
+function Recorded({ call, scene }: { call: Call; scene: Scene }) {
   const { me } = useViewer();
   const [restarting, setRestarting] = useState(false);
   const { slug } = scene.tool;
   const opening = useQuery(api.activity.opened)?.find((each) => each.slug === slug && each.kind === 'opened');
   const { tone, word } = callStates[call.status];
-  const askedAt = before?.status === 'refused' ? before.at : call.at;
   const isDone = call.status === 'done';
   return (
     <>
       {isDone && (
-        <div className="rounded-xl border border-line bg-side px-5 py-4">
-          <p className="text-base font-semibold">
-            From asking to done: {durationWords((call.confirmedAt ?? call.at) - askedAt)}.
-          </p>
-          <p className="mt-0.5 max-w-prose text-soft">
-            How would this go in your company today? Who would have to be asked, and where could you see afterwards who
-            did it?
-          </p>
-        </div>
+        <p className="rounded-xl border border-line bg-side px-5 py-4">
+          How would this go in your company today? Who would have to be asked, and where could you see afterwards who
+          did it?
+        </p>
       )}
-      <Section title="What was recorded" note="Only you see this, unless an admin opens it with a reason.">
+      <Section title="What was recorded" note={whoSeesMe}>
         <Facts
           facts={[
             { label: 'Person', value: me.name },

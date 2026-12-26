@@ -8,10 +8,10 @@ export type Rules = Pick<Doc<'actions'>, 'level' | 'check'>;
 type Check = Infer<typeof actionCheck>;
 
 export const checkWords = {
-  run: 'agents go ahead',
+  run: 'AI apps go ahead',
   ask: 'ask the person first',
   always: 'always ask',
-  people: 'people only, not agents',
+  people: 'people only, not AI apps',
 } satisfies Record<Check, string>;
 
 const effectWords = { look: 'looks things up', change: 'changes things' } satisfies Record<Level, string>;
@@ -59,7 +59,7 @@ export function toolChanges(before: Doc<'tools'>, change: ToolPart) {
     ...changed('Name', quoted(before.name), quoted(after.name)),
     ...changed('Description', quoted(before.description), quoted(after.description)),
     ...changed('Open to groups and everyone', onOff(before.allowGroups), onOff(after.allowGroups)),
-    ...changed('Record what agents send', onOff(before.logInputs), onOff(after.logInputs)),
+    ...changed('Record what AI apps send', onOff(before.logInputs), onOff(after.logInputs)),
   ];
 }
 

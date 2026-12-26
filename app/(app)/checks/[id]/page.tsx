@@ -5,12 +5,11 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useId, useState } from 'react';
 import type { Check } from '@/components/checks/answers';
-import { answerTo } from '@/components/checks/answers';
+import { answerTo, pictures } from '@/components/checks/answers';
 import { CheckDetails } from '@/components/checks/CheckDetails';
 import { PageTitle, useWaitingCount } from '@/components/checks/Waiting';
 import { useViewer } from '@/components/shell/viewer';
 import { Button, ButtonLink } from '@/components/ui/Button';
-import type { ChainState } from '@/components/ui/Chain';
 import { Chain } from '@/components/ui/Chain';
 import { Checkbox } from '@/components/ui/Choices';
 import { Problem } from '@/components/ui/Message';
@@ -22,12 +21,6 @@ import { SCRIPTED_AGENT } from '@/convex/lib/scriptedAgent';
 import { focusOnMount } from '@/lib/focusOnMount';
 import { useRun } from '@/lib/useRun';
 import { clock, lowerFirst } from '@/lib/words';
-
-const chainStates: Partial<Record<Check['status'], ChainState>> = {
-  waiting: 'waiting',
-  running: 'open',
-  done: 'done',
-};
 
 export default function CheckPage() {
   const { id } = useParams<{ id: string }>();
@@ -68,10 +61,16 @@ export default function CheckPage() {
 
 function CheckChain({ check }: { check: Check }) {
   const { me } = useViewer();
-  const state = chainStates[check.status];
-  if (!state) return null;
+  const isWaiting = check.status === 'waiting';
   return (
-    <Chain person={me.name} viewer={me.name} owner={me.name} agent={check.agent} tool={check.tool} state={state} />
+    <Chain
+      person={me.name}
+      viewer={me.name}
+      agent={check.agent}
+      tool={check.tool}
+      state={pictures[check.status]}
+      note={isWaiting ? undefined : answerTo(check).word}
+    />
   );
 }
 
@@ -99,7 +98,7 @@ function Next({ check }: { check: Check }) {
       )}
       {check.agent === SCRIPTED_AGENT && (
         <ButtonLink href="/watch" look={waiting > 0 ? 'secondary' : 'primary'}>
-          Back to the agent
+          Back to the story
         </ButtonLink>
       )}
       <ButtonLink href="/activity">See your activity</ButtonLink>

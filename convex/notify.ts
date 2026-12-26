@@ -49,7 +49,7 @@ function wantedOnce({ request, tool }: Loaded) {
   if (!request.attempt || !tool.logInputs) return [];
   const before = replacedLabel(request);
   return [
-    `${request.agent ?? 'The agent'} wanted to: ${request.attempt.label}`,
+    `${request.agent ?? 'The AI app'} wanted to: ${request.attempt.label}`,
     ...(before ? [`Before that it was: ${before}`] : []),
   ];
 }
@@ -151,7 +151,7 @@ export async function requestDecided(ctx: MutationCtx, requestId: Id<'requests'>
   }
   const subject = request.openedOnce ? `${decider} said yes, once` : `${decider} opened ${tool.name}`;
   const allowed = request.openedOnce
-    ? `Exactly this is allowed, one time: ${(tool.logInputs && request.attempt?.label) || `what ${request.agent ?? 'your agent'} tried in ${tool.name}`}. Nothing else was opened.`
+    ? `Exactly this is allowed, one time: ${(tool.logInputs && request.attempt?.label) || `what ${request.agent ?? 'your AI app'} tried in ${tool.name}`}. Nothing else was opened.`
     : `You can now ${levelWords[request.openedLevel ?? request.level]}.`;
   const lines = [
     `${subject}.`,

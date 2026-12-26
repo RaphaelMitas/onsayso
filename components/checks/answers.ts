@@ -1,8 +1,19 @@
 import type { FunctionReturnType } from 'convex/server';
 import type { api } from '@/convex/_generated/api';
+import type { ChainState } from '../ui/Chain';
 import type { Tone } from '../ui/Status';
 
 export type Check = NonNullable<FunctionReturnType<typeof api.checks.get>>;
+
+export const pictures = {
+  waiting: 'confirm',
+  running: 'open',
+  done: 'done',
+  failed: 'stopped',
+  unknown: 'unsure',
+  stopped: 'stopped',
+  expired: 'stopped',
+} satisfies Record<Check['status'], ChainState>;
 
 type Answer = { tone: Tone; word: string; text: string };
 

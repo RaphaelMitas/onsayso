@@ -1,26 +1,29 @@
 'use client';
 
 import { Button } from '@ui-sdk/react/button';
-import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandGroupLabel,
-  CommandInput,
-  CommandList,
-} from '@ui-sdk/react/command';
+import { Command, CommandGroup, CommandGroupLabel, CommandInput, CommandList } from '@ui-sdk/react/command';
 import { useShortcut, useShortcutHint } from '@ui-sdk/react/shortcuts';
 import { useQuery } from 'convex/react';
-import { useRouter } from 'next/navigation';
 import type { ComponentType, ReactNode } from 'react';
 import { useState } from 'react';
 import { api } from '@/convex/_generated/api';
-import { scoreOf, termsOf } from '@/convex/lib/ownWords';
+import { scoreOf, termsOf, wordsOf } from '@/convex/lib/ownWords';
 import { useLatest } from '@/lib/useLatest';
 import { firstName, levelLabel } from '@/lib/words';
 import { Dialog } from '../ui/Dialog';
 import { searchClass, SearchMark } from '../ui/Fields';
-import { AccessIcon, GroupsIcon, NextIcon, PauseIcon, PersonIcon, PlusIcon, SearchIcon } from '../ui/icons';
+import {
+  AccessIcon,
+  ChangesIcon,
+  GroupsIcon,
+  LockIcon,
+  NextIcon,
+  PauseIcon,
+  PersonIcon,
+  PlusIcon,
+  SearchIcon,
+  UsageIcon,
+} from '../ui/icons';
 import { GroupMark, PersonMark, ToolMark } from '../ui/marks';
 import type { PickerOption } from '../ui/Picker';
 import { countFound, PickerItem } from '../ui/Picker';
@@ -35,29 +38,67 @@ type Place = Page & { words?: string; meta?: string };
 
 const forAdmins: Place[] = [
   {
-    href: '/access?who=everyone',
+    href: '/access?do=open',
     label: 'Open a tool for a group',
     icon: AccessIcon,
     words: 'give access allow permission team person everyone',
   },
-  { href: '/access', label: 'Invite people', icon: PersonIcon, words: 'add new colleague employee join' },
+  { href: '/access?do=invite', label: 'Invite people', icon: PersonIcon, words: 'add new colleague employee join' },
   {
-    href: '/settings#ai-apps',
+    href: '/settings?do=pause',
     label: 'Pause all AI apps',
     icon: PauseIcon,
     words: 'stop agents switch off emergency kill block',
   },
 ];
 
-const forEveryone: Place[] = [
-  { href: '/groups', label: 'Make a group', icon: GroupsIcon, words: 'new create team' },
+const makeGroup: Place = {
+  href: '/groups?do=new',
+  label: 'Make a group',
+  icon: GroupsIcon,
+  words: 'new create team',
+};
+
+const adminPages: Place[] = [
+  { href: '/usage', label: 'Usage', icon: UsageIcon, words: 'numbers statistics how often' },
+  { href: '/changes', label: 'Changes', icon: ChangesIcon, words: 'log audit history who changed' },
+  { href: '/wishes', label: 'Wishes', icon: PlusIcon, words: 'missing tools suggestions' },
   {
-    href: '/tools/new',
-    label: 'I need a tool we don’t have',
-    icon: PlusIcon,
-    words: 'suggest add missing new app wish',
+    href: '/report',
+    label: 'The last three months',
+    icon: UsageIcon,
+    words: 'report numbers print management board',
   },
 ];
+
+const storePage: Place = {
+  href: '/what-we-store',
+  label: 'What we store, and who sees it',
+  icon: LockIcon,
+  words: 'privacy data protection gdpr boss manager watch spy record works council delete',
+};
+
+const pageWords: Record<string, string> = {
+  '/checks': 'confirm approve allow waiting changes',
+  '/requests': 'ask approve decide access waiting',
+  '/activity': 'history log record boss manager who sees me privacy',
+  '/connect': 'chatgpt claude cursor copilot gemini agent assistant key set up',
+  '/usage': 'numbers statistics how often',
+  '/watch': 'demo story example',
+  '/overview': 'dashboard needs attention',
+  '/access': 'people permissions rights who can use',
+  '/settings': 'company domain email directory guardian retention',
+};
+
+function wishFor(text: string, isAdmin: boolean): Place {
+  const wish = text.trim();
+  return {
+    href: `/tools/new${wish ? `?${new URLSearchParams({ wish })}` : ''}`,
+    label: isAdmin ? 'Add a tool' : 'Ask for a tool we don’t have',
+    icon: PlusIcon,
+    words: 'suggest add missing new app wish need',
+  };
+}
 
 const requestWords = {
   waiting: 'Waiting',
@@ -111,9 +152,19 @@ function IconTile({ icon: Icon }: { icon: Icon }) {
 
 type Section = { title: string; options: PickerOption[] };
 
+function bestFirst(sections: Section[], text: string): Section[] {
+  const typed = wordsOf(text).join(' ');
+  const nameOf = (option: PickerOption) => wordsOf(option.name).join(' ');
+  const isBest = (option: PickerOption) => typed !== '' && nameOf(option).startsWith(typed);
+  const best = sections
+    .flatMap(({ options }) => options.filter(isBest))
+    .sort((a, b) => Number(nameOf(b) === typed) - Number(nameOf(a) === typed));
+  const others = sections.map(({ title, options }) => ({ title, options: options.filter((each) => !isBest(each)) }));
+  return [{ title: 'Best match', options: best }, ...others].filter(({ options }) => options.length > 0);
+}
+
 function useSections(pages: Page[], text: string, onGo: () => void) {
   const { me } = useViewer();
-  const router = useRouter();
   const latest = useQuery(api.find.everything, { text });
   const found = useLatest(latest);
 
@@ -122,10 +173,8 @@ function useSections(pages: Page[], text: string, onGo: () => void) {
     name,
     mark,
     meta,
-    onPick: () => {
-      onGo();
-      router.push(href);
-    },
+    href,
+    onPick: onGo,
   });
   const terms = termsOf(text);
   const placeOptions = (places: Place[]) =>
@@ -176,7 +225,7 @@ function useSections(pages: Page[], text: string, onGo: () => void) {
             `In ${tool.name}`,
           ),
         ),
-        ...placeOptions([...(me.isAdmin ? forAdmins : []), ...forEveryone]),
+        ...placeOptions([...(me.isAdmin ? forAdmins : []), makeGroup, wishFor('', me.isAdmin)]),
       ],
     },
     {
@@ -201,21 +250,42 @@ function useSections(pages: Page[], text: string, onGo: () => void) {
       title: 'Groups',
       options: groups.map(({ id, name }) => option(`group ${id}`, `/groups/${id}`, name, <GroupMark size="small" />)),
     },
-    { title: 'Pages', options: placeOptions(pages) },
+    {
+      title: 'Pages',
+      options: placeOptions([
+        ...pages.map((page) => ({ ...page, words: pageWords[page.href] })),
+        ...(me.isAdmin ? adminPages : []),
+        storePage,
+      ]),
+    },
   ];
-  return { sections: sections.filter(({ options }) => options.length > 0), isLoading: latest === undefined };
+  const isLoading = latest === undefined;
+  const shown = bestFirst(sections, text);
+  if (terms.length > 0 && !isLoading && shown.length === 0) {
+    const { href, label, icon } = wishFor(text, me.isAdmin);
+    const wish = option('wish', href, label, <IconTile icon={icon} />, `“${text.trim()}”`);
+    return { isLoading, sections: [{ title: 'Nothing found here', options: [wish] }] };
+  }
+  return { isLoading, sections: shown };
 }
 
 function Finder({ pages, onClose }: { pages: Page[]; onClose: () => void }) {
   const [text, setText] = useState('');
+  const [moved, setMoved] = useState<{ list: string; value: string | null } | null>(null);
   const { sections, isLoading } = useSections(pages, text, onClose);
+  const list = `${isLoading} ${text}`;
+  const first = text === '' ? null : (sections[0]?.options[0]?.key ?? null);
   return (
     <Dialog title="Search" opensKeyboard onClose={onClose}>
       <Command
         query={text}
         onQueryChange={(next) => setText(next)}
         filter={false}
-        autoHighlight={text !== ''}
+        autoHighlight={false}
+        value={moved?.list === list ? moved.value : first}
+        onValueChange={(value, { reason }) => {
+          if (reason === 'list-navigation' || reason === 'item-hover') setMoved({ list, value });
+        }}
         status={isLoading ? 'loading' : 'idle'}
         announcement={countFound}
         className="grid gap-2"
@@ -225,11 +295,6 @@ function Finder({ pages, onClose }: { pages: Page[]; onClose: () => void }) {
           <CommandInput aria-label={LABEL} placeholder={LABEL} className={searchClass} />
         </div>
         <div className="-mx-2 h-[min(24rem,52dvh)] overflow-y-auto">
-          {!isLoading && (
-            <CommandEmpty className="text-soft not-empty:p-3">
-              Nothing found. Try another word, for example what you want to do.
-            </CommandEmpty>
-          )}
           <CommandList aria-label="Results">
             {sections.map(({ title, options }) => (
               <CommandGroup key={title} className="pb-2 [&_[role=option]]:rounded-lg">

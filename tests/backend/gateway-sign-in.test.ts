@@ -44,7 +44,7 @@ describe('agents that sign in through WorkOS', () => {
     const { token, agentWith, lastCalls } = await newSignIn();
     const { call } = await agentWith(await token({ claims: { client_id: 'client_01ABC' } }));
     await call('rider_find_ride', { ride: '88213' });
-    expect((await lastCalls())[0]).toMatchObject({ agent: 'Unknown agent', agentVerified: false });
+    expect((await lastCalls())[0]).toMatchObject({ agent: 'Unknown AI app', agentVerified: false });
   });
 
   test('tokens for something else, from someone else, too old or without a person are refused', async () => {

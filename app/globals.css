@@ -56,6 +56,12 @@
     -webkit-text-size-adjust: 100%;
   }
 
+  @media (width < 48rem) {
+    html:has([data-news]) {
+      scroll-padding-top: 8rem;
+    }
+  }
+
   body {
     background: var(--color-page);
     color: var(--color-ink);
@@ -90,7 +96,8 @@
     outline-offset: 2px;
   }
 
-  h1:focus-visible {
+  h1:focus-visible,
+  h2:focus-visible {
     outline: none;
   }
 

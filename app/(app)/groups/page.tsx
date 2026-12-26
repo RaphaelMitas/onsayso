@@ -17,6 +17,7 @@ import { Empty, Row, Rows, Tag } from '@/components/ui/Rows';
 import { api } from '@/convex/_generated/api';
 import { peopleWords } from '@/convex/lib/describe';
 import { matches } from '@/convex/lib/matching';
+import { useInAddress } from '@/lib/useInAddress';
 import { useRun } from '@/lib/useRun';
 import { firstName, joinWords } from '@/lib/words';
 
@@ -24,7 +25,7 @@ type Group = FunctionReturnType<typeof api.groups.list>[number] & { found: strin
 
 export default function GroupsPage() {
   const [text, setText] = useState('');
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useInAddress('do', 'new');
   const all = useQuery(api.groups.list);
   const holding = useQuery(api.groups.holding, text.trim() ? { text } : 'skip') ?? [];
   if (!all) return <PageLoading title="Groups" />;

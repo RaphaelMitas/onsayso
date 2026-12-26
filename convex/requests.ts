@@ -47,6 +47,7 @@ import { level, subject } from './schema';
 import { actionsOf, latestRequest } from './tools';
 
 const MAX_REASON = 500;
+const MAX_USES = 100;
 const MAX_WAITING = 500;
 const MAX_CHANGES = 10;
 const MAX_TOGETHER = 50;
@@ -396,6 +397,17 @@ export const mine = query({
   },
 });
 
+async function isUsed(ctx: QueryCtx, request: Doc<'requests'>) {
+  const { status, personId, toolId, decidedAt = 0, openedOnce } = request;
+  if (status !== 'approved') return false;
+  if (openedOnce) return (await passOf(ctx, request)) === 'used';
+  const calls = await ctx.db
+    .query('calls')
+    .withIndex('by_person', (q) => q.eq('personId', personId).gt('_creationTime', decidedAt))
+    .take(MAX_USES);
+  return calls.some((call) => call.toolId === toolId && call.status !== 'refused');
+}
+
 export const news = query({
   args: {},
   handler: async (ctx) => {
@@ -418,7 +430,7 @@ export const news = query({
     const rows = await Promise.all(
       unseen.map(async (request) => {
         const tool = await ctx.db.get('tools', request.toolId);
-        if (!tool) return null;
+        if (!tool || (await isUsed(ctx, request))) return null;
         return { ...(await outcomeCard(ctx, request, tool)), askedBy: await nameOf(ctx, request.question?.by) };
       }),
     );

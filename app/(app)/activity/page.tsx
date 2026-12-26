@@ -10,6 +10,7 @@ import { Page, Section } from '@/components/ui/Page';
 import { Empty, Row, Rows } from '@/components/ui/Rows';
 import { api } from '@/convex/_generated/api';
 import { useNow } from '@/lib/useNow';
+import { whoSeesMe } from '@/lib/whoSees';
 import { dayRange, momentWords } from '@/lib/words';
 
 const PAGE = 30;
@@ -23,7 +24,7 @@ export default function ActivityPage() {
   return (
     <Page
       title="My activity"
-      intro="What you and your agents did, and how your requests were answered. Only you see what you did, unless an admin or the owner of a tool looks with a reason. You find that further down."
+      intro={`${whoSeesMe} It shows what you and your AI apps did, and how your requests were answered.`}
       actions={<ButtonLink href="/what-we-store">What we store</ButtonLink>}
     >
       <RetentionNote />
@@ -33,7 +34,7 @@ export default function ActivityPage() {
         who="You"
         status={status}
         onMore={() => loadMore(PAGE)}
-        empty="Nothing yet. Once you open a tool or your agent uses one, it shows up here."
+        empty="Nothing yet. Once you open a tool or your AI app uses one, it shows up here."
       />
       <Section title="Who opened your record">
         {views && views.length > 0 ? (

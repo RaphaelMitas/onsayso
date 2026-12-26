@@ -152,9 +152,11 @@ describe('only this once', () => {
     const paused = await claude.call('run_action', { action: 'billing_create_refund', input: reordered });
     expect(paused.text).toContain('needs an OK from Mira Adler');
     expect((await get('selin', requestId)).once).toBe('ready');
+    expect(await as('mira').query(api.requests.news, {})).toMatchObject([{ id: requestId, once: 'ready' }]);
     const { id: checkId } = await waitingCheck('mira');
     await as('mira').mutation(api.checks.decide, { checkId, go: true, remember: false });
     await runScheduled();
+    expect(await as('mira').query(api.requests.news, {})).toEqual([]);
     expect((await claude.call('wait_for', { id: checkId })).text).toContain('Refunded 14.20 euros');
     expect((await get('selin', requestId)).once).toBe('used');
     expect((await claude.call('billing_create_refund', refund)).text).toContain('is locked');
@@ -197,6 +199,7 @@ describe('only this once', () => {
     expect(asked.text).toContain('Not known yet: rider (Name of the rider), amount');
     const requestId = (await as('selin').query(api.requests.inbox, {})).yours[0].id;
     expect((await get('selin', requestId)).attempt).toEqual({
+      before: null,
       label: 'Issue refunds: 88213',
       facts: [
         { label: 'Ride', value: '88213' },
@@ -579,6 +582,17 @@ test('the person who asked is told once, on any page', async () => {
   expect(await as('mira').query(api.requests.news, {})).toHaveLength(1);
   await as('mira').mutation(api.requests.seen, { requestId });
   expect(await as('mira').query(api.requests.news, {})).toEqual([]);
+});
+
+test('news about an opened tool is over once the tool is used', async () => {
+  const { as, ask, decide, personId, toolId } = await company();
+  const news = async () => await as('mira').query(api.requests.news, {});
+  const subject = { type: 'person' as const, id: await personId('mira') };
+  await decide('selin', await ask('mira', 'change', 'Refund'), { type: 'open', subject, level: 'change' });
+  await as('mira').action(api.tickets.open, { toolId: await toolId('rider') });
+  expect(await news()).toHaveLength(1);
+  await as('mira').action(api.tickets.open, { toolId: await toolId('billing') });
+  expect(await news()).toEqual([]);
 });
 
 describe('a stand-in', () => {

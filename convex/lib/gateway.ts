@@ -44,7 +44,7 @@ export const notConnected = (app: string) => `${app} is not connected any more, 
 function usageLabel(call: Doc<'calls'>) {
   if (call.door === 'browser') return browser.name;
   const known = KNOWN_AGENTS.find((name) => call.agent.toLowerCase().includes(name.toLowerCase()));
-  return known ?? 'Other agents';
+  return known ?? 'Other AI apps';
 }
 
 export async function ruleOn(

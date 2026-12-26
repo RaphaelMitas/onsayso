@@ -12,7 +12,8 @@ import { Problem } from '../ui/Message';
 
 export type App = FunctionReturnType<typeof api.connection.get>['apps'][number];
 
-type MakeKeyProps = { name: string | null; onMade: (made: { key: string; name: string }) => void };
+export type MadeKey = FunctionReturnType<typeof api.agentKeys.create> & { name: string };
+type MakeKeyProps = { name: string | null; onMade: (made: MadeKey) => void };
 
 export function MakeKey({ name, onMade }: MakeKeyProps) {
   const create = useAction(api.agentKeys.create);

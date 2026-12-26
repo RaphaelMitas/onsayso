@@ -117,7 +117,7 @@ function ConnectorRow({ connector }: { connector: Connector }) {
           onClose={() => setRemoving(false)}
           {...state}
         >
-          <p>Its key stops working right away, and agents can no longer reach the tools behind it.</p>
+          <p>Its key stops working right away, and AI apps can no longer reach the tools behind it.</p>
         </ConfirmDialog>
       )}
     </Row>

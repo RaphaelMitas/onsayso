@@ -26,10 +26,10 @@ export function Services({ settings }: { settings: Settings }) {
         needs={['RESEND_API_KEY', 'EMAIL_FROM']}
       />
       <Service
-        title="Agents sign in through the browser"
+        title="AI apps sign in through the browser"
         on={connected.agentSignIn}
         works="People connect Claude, ChatGPT or Cursor with their work account."
-        missing="Agents need a personal key, and ChatGPT can’t connect at all."
+        missing="AI apps need a personal key, and ChatGPT can’t connect at all."
         needs={['AUTHKIT_DOMAIN']}
       />
       <Service
@@ -89,7 +89,7 @@ function Directory({ settings }: { settings: Settings }) {
     none: {
       tone: 'off',
       word: 'Not connected',
-      text: 'No company directory is connected. Pause people who leave by hand, or their agent keys keep working.',
+      text: 'No company directory is connected. Pause people who leave by hand, or the keys of their AI apps keep working.',
     },
     sample: {
       tone: 'off',

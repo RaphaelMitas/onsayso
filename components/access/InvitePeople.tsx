@@ -4,6 +4,7 @@ import { useMutation, useQuery } from 'convex/react';
 import { useState } from 'react';
 import { api } from '@/convex/_generated/api';
 import { peopleWords, plural } from '@/convex/lib/describe';
+import { useInAddress } from '@/lib/useInAddress';
 import { useRun } from '@/lib/useRun';
 import { joinWords } from '@/lib/words';
 import type { PickedGroup } from '../groups/GroupPicker';
@@ -22,7 +23,7 @@ const MOST = 100;
 type Invited = { count: number; groups: string[] };
 
 export function InvitePeople() {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useInAddress('do', 'invite');
   const [invited, setInvited] = useState<Invited | null>(null);
   const close = () => setOpen(false);
   return (

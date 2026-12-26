@@ -8,7 +8,7 @@ import { anyStory, refundStory, Story } from '../watch/Story';
 import { Front } from './Front';
 import { Personas } from './Personas';
 
-const TITLE = 'Your agent asks. The owner says yes. The work gets done.';
+const TITLE = 'Your AI app asks. The owner says yes. The work gets done.';
 const OUTCOME =
   'Everyone’s AI app can do real work in the company’s tools, with only the access that person has, and a name on every action.';
 

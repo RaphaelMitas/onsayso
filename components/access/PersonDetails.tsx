@@ -110,8 +110,8 @@ export function ManagePerson({ person }: { person: Person }) {
           title="Record"
           meta={
             person.id === me.id
-              ? 'What you and your agents did.'
-              : `What ${name} and their agents did. ${guardian ? `${guardian} has to agree first. ` : ''}${name} sees that you opened it, and why.`
+              ? 'What you and your AI apps did.'
+              : `What ${name} and their AI apps did. ${guardian ? `${guardian} has to agree first. ` : ''}${name} sees that you opened it, and why.`
           }
           aside={
             person.id === me.id ? (
@@ -134,8 +134,8 @@ export function ManagePerson({ person }: { person: Person }) {
           title={isPaused ? 'Paused' : 'Active'}
           meta={
             isPaused
-              ? `${name} can’t sign in, and their agents can’t do anything.`
-              : `Pausing stops everything here at once, in the browser and for agents. ${outsideNote ?? ''}`
+              ? `${name} can’t sign in, and their AI apps can’t do anything.`
+              : `Pausing stops everything here at once, in the browser and for AI apps. ${outsideNote ?? ''}`
           }
           aside={
             isPaused ? (

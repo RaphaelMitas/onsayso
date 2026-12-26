@@ -14,12 +14,12 @@ import { ConfirmDialog } from '../ui/Dialog';
 import { AgentMark } from '../ui/marks';
 import { notify } from '../ui/Notice';
 import { RowsLoading, Section } from '../ui/Page';
-import { Empty, Row, Rows } from '../ui/Rows';
+import { Empty, Row, Rows, Tag } from '../ui/Rows';
 
 type App = FunctionReturnType<typeof api.agentKeys.connected>[number];
 
 export function AgentAccess({ personId }: { personId: Id<'people'> }) {
-  const { me } = useViewer();
+  const { me, company } = useViewer();
   const apps = useQuery(api.agentKeys.connected, { personId });
   const now = useNow();
   const [open, setOpen] = useState<App | 'all' | null>(null);
@@ -43,6 +43,7 @@ export function AgentAccess({ personId }: { personId: Id<'people'> }) {
               key={app.key}
               mark={<AgentMark />}
               title={app.name}
+              tag={company.isDemo && app.app.type !== 'key' && <Tag>Example</Tag>}
               meta={[
                 app.app.type === 'key' ? 'Uses a personal key' : 'Signed in through the browser',
                 app.lastUsedAt ? `last used ${momentWords(app.lastUsedAt, now)}` : 'never used',

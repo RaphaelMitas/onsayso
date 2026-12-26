@@ -196,11 +196,12 @@ describe('while a request is open', () => {
 
   test('a changed amount is mailed like a bigger wish, and money for the person who asks is said first', async () => {
     const { sent } = stubResend();
-    const { t, settle, personId } = await company();
+    const { t, as, settle, personId } = await company();
+    const { keyId } = await as('noor').action(api.agentKeys.create, { name: 'Claude' });
     const refund = async (rider: string, amount: string) =>
       await t.mutation(internal.mcpData.ask, {
         personId: await personId('noor'),
-        agent: { name: 'Claude', verified: false },
+        agent: { name: 'Claude', verified: false, keyId },
         slug: 'billing',
         level: 'change',
         reason: 'Refund ride 88213',

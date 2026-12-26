@@ -119,7 +119,7 @@ function AppForm({ app, actions, onBack }: { app: App; actions: AppAction[]; onB
           <TextField label="Name" value={name} onValueChange={setName} required />
           <TextArea
             label="What is it for in your company?"
-            hint="Agents read this too, to find the right tool."
+            hint="AI apps read this too, to find the right tool."
             rows={2}
             value={description}
             onValueChange={setDescription}
@@ -128,14 +128,14 @@ function AppForm({ app, actions, onBack }: { app: App; actions: AppAction[]; onB
       </Section>
 
       <Section
-        title="What may agents do?"
+        title="What may AI apps do?"
         note="Pick what people need now. You can add more, change or turn off actions later."
       >
         <ActionPicker actions={actions} chosen={chosen} onChange={setChosen} />
       </Section>
 
       <Choices<'personal' | 'shared'>
-        legend={`Whose ${app.name} account do agents use?`}
+        legend={`Whose ${app.name} account do AI apps use?`}
         value={account}
         onChange={setAccount}
         options={[

@@ -9,9 +9,9 @@ import { useState } from 'react';
 import { leave } from '@/app/actions';
 import { api } from '@/convex/_generated/api';
 import { plural } from '@/convex/lib/describe';
+import { useIsWide } from '@/lib/useIsWide';
 import { PausedApps } from '../checks/PausedApps';
 import { useWaitingCount, WaitingProvider } from '../checks/Waiting';
-import { Answers } from '../requests/Answers';
 import { Banners } from '../settings/Banners';
 import { PauseLink } from '../settings/StopSwitch';
 import { IconButton } from '../ui/Button';
@@ -19,13 +19,12 @@ import { Dialog } from '../ui/Dialog';
 import {
   AccessIcon,
   ActivityIcon,
-  ChangesIcon,
+  CalendarIcon,
   ConnectIcon,
   DoneIcon,
   GroupsIcon,
   LeaveIcon,
   MoreIcon,
-  PlusIcon,
   RequestsIcon,
   SettingsIcon,
   ToolsIcon,
@@ -36,17 +35,21 @@ import { PersonMark } from '../ui/marks';
 import { Notices } from '../ui/Notice';
 import { DemoBar } from './DemoBar';
 import { FindButton, FindTab } from './Find';
+import { News } from './News';
 import { useViewer } from './viewer';
 
-type Item = { href: string; label: string; icon: ComponentType<{ className?: string }>; count?: number };
+type Item = {
+  href: string;
+  label: string;
+  icon: ComponentType<{ className?: string }>;
+  count?: number;
+  counted?: string;
+};
 
-const usage = { href: '/usage', label: 'Usage', icon: UsageIcon };
+const usage: Item = { href: '/usage', label: 'Usage', icon: UsageIcon };
 const manage: Item[] = [
-  { href: '/overview', label: 'This week', icon: DoneIcon },
+  { href: '/overview', label: 'This week', icon: CalendarIcon },
   { href: '/access', label: 'Access', icon: AccessIcon },
-  { href: '/wishes', label: 'Wishes', icon: PlusIcon },
-  usage,
-  { href: '/changes', label: 'Changes', icon: ChangesIcon },
   { href: '/settings', label: 'Settings', icon: SettingsIcon },
 ];
 
@@ -55,10 +58,23 @@ function useItems() {
   const counts = useQuery(api.requests.counts);
   const canSeeUsage = useQuery(api.usage.canSee, me.isAdmin ? 'skip' : {});
   const waiting = useWaitingCount();
+  const requests = counts?.yours ?? 0;
   const main: Item[] = [
     { href: '/', label: 'Tools', icon: ToolsIcon },
-    { href: '/checks', label: 'For your OK', icon: DoneIcon, count: waiting },
-    { href: '/requests', label: 'Requests', icon: RequestsIcon, count: counts?.yours },
+    {
+      href: '/checks',
+      label: 'For your OK',
+      icon: DoneIcon,
+      count: waiting,
+      counted: plural(waiting, 'waits for your OK', 'wait for your OK'),
+    },
+    {
+      href: '/requests',
+      label: 'Requests',
+      icon: RequestsIcon,
+      count: requests,
+      counted: plural(requests, 'request', 'requests'),
+    },
     { href: '/groups', label: 'Groups', icon: GroupsIcon },
     { href: '/activity', label: 'My activity', icon: ActivityIcon },
     { href: '/connect', label: 'Connect your AI app', icon: ConnectIcon },
@@ -74,6 +90,7 @@ const alsoUnder: Record<string, string[]> = {
   '/requests': ['/requests/'],
   '/groups': ['/groups/'],
   '/access': ['/activity/'],
+  '/overview': ['/overview/', '/wishes', '/usage', '/changes', '/report'],
 };
 
 function useIsActive() {
@@ -81,12 +98,12 @@ function useIsActive() {
   return ({ href }: Item) => path === href || (alsoUnder[href] ?? []).some((prefix) => path.startsWith(prefix));
 }
 
-function Count({ count }: { count?: number }) {
+function Count({ count, counted }: Pick<Item, 'count' | 'counted'>) {
   if (!count) return null;
   return (
     <span className="grid h-5 min-w-5 place-items-center rounded-full bg-ink px-1.5 text-xs font-semibold text-onink">
       <span aria-hidden="true">{count}</span>
-      <span className="sr-only">{plural(count, 'request waits', 'requests wait')} for you</span>
+      <span className="sr-only">{counted}</span>
     </span>
   );
 }
@@ -105,7 +122,7 @@ function SideLinks({ items, onNavigate }: { items: Item[]; onNavigate?: () => vo
           >
             <item.icon />
             <span className="flex-1">{item.label}</span>
-            <Count count={item.count} />
+            <Count {...item} />
           </Link>
         </li>
       ))}
@@ -142,7 +159,7 @@ function Account() {
   );
 }
 
-function Sidebar() {
+function Sidebar({ isWide }: { isWide: boolean }) {
   const { company } = useViewer();
   const items = useItems();
   return (
@@ -154,13 +171,17 @@ function Sidebar() {
       <FindButton pages={[...items.main, ...items.manage]} />
       <SideLinks items={items.main} />
       <ManageLinks items={items.manage} />
-      <div className="mt-auto border-t border-line pt-3">
-        <Account />
+      <div className="sticky -bottom-4 mt-auto -mb-4 grid gap-3 bg-side pb-4">
+        {isWide && <News />}
+        <div className="border-t border-line pt-3">
+          <Account />
+        </div>
       </div>
     </nav>
   );
 }
 
+const TABS = 3;
 const tab =
   'relative flex min-h-14 w-full flex-col items-center justify-center gap-0.5 text-[11px] font-medium text-soft aria-[current=page]:text-ink';
 
@@ -169,20 +190,20 @@ function BottomBar() {
   const isActive = useIsActive();
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
-  const rest = main.slice(2);
+  const rest = main.slice(TABS);
   return (
     <nav
       aria-label="Main"
       className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-side pb-[env(safe-area-inset-bottom)] in-[body:has([data-decision-bar])]:hidden md:hidden print:hidden"
     >
-      <ul className="grid grid-cols-4">
-        {main.slice(0, 2).map((item) => (
+      <ul className="grid grid-cols-5">
+        {main.slice(0, TABS).map((item) => (
           <li key={item.href}>
             <Link href={item.href} aria-current={isActive(item) ? 'page' : undefined} className={tab}>
               <item.icon className="size-5.5" />
               {item.label}
               <span className="absolute top-1 left-1/2 ml-1.5">
-                <Count count={item.count} />
+                <Count {...item} />
               </span>
             </Link>
           </li>
@@ -217,6 +238,7 @@ function BottomBar() {
 
 export function Shell({ children }: { children: ReactNode }) {
   const { company } = useViewer();
+  const isWide = useIsWide();
   return (
     <WaitingProvider>
       <a
@@ -226,16 +248,16 @@ export function Shell({ children }: { children: ReactNode }) {
         Skip to content
       </a>
       <div className="flex">
-        <Sidebar />
+        <Sidebar isWide={isWide} />
         <div className="min-w-0 flex-1 max-md:pb-[calc(3.5rem+env(safe-area-inset-bottom))]">
           {company.isDemo && <DemoBar />}
+          {!isWide && <News />}
           <Banners />
           <PausedApps />
           <main id="content">{children}</main>
         </div>
       </div>
       <BottomBar />
-      <Answers />
       <Notices />
     </WaitingProvider>
   );

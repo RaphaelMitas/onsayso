@@ -63,7 +63,7 @@ function resultOf(request: RequestDetails, decider: string) {
       tone: 'ok' as const,
       word: 'Open',
       title: `${tool.name} is open for ${who}`,
-      text: `${isMine ? 'You' : isGroup ? `${peopleWords(openedFor.size)}` : name} can now ${doing} ${tool.browser === 'linked' ? 'in the browser and through' : 'through'} ${isMine ? 'your' : 'their'} agents.${tool.browser === 'own' ? ` ${ownSignIn(tool.name)}` : ''}${isStillThere ? ' This answer was closed again, but it is still open another way, for example through a group.' : ''}`,
+      text: `${isMine ? 'You' : isGroup ? `${peopleWords(openedFor.size)}` : name} can now ${doing} ${tool.browser === 'linked' ? 'in the browser and through' : 'through'} ${isMine ? 'your' : 'their'} AI apps.${tool.browser === 'own' ? ` ${ownSignIn(tool.name)}` : ''}${isStillThere ? ' This answer was closed again, but it is still open another way, for example through a group.' : ''}`,
     },
     declined: {
       tone: 'no' as const,

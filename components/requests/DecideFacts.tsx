@@ -46,8 +46,8 @@ export function protectionWords(checks: RequestDetails['checks'], level: Level, 
   return [
     always.length > 0 && `${quoted(always)} always needs ${whose} OK first.`,
     ask.length > 0 && `${quoted(ask)} needs ${whose} OK first, unless turned off.`,
-    run.length > 0 && `Agents do ${quoted(run)} without asking.`,
-    people.length > 0 && `${quoted(people)} is for people only, not for agents.`,
+    run.length > 0 && `AI apps do ${quoted(run)} without asking.`,
+    people.length > 0 && `${quoted(people)} is for people only, not for AI apps.`,
   ]
     .filter(Boolean)
     .join(' ');

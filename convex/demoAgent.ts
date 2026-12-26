@@ -157,7 +157,7 @@ export const waitAndGoOn = internalAction({
 export const say = action({
   args: {},
   handler: async (ctx): Promise<void> => {
-    if (!env.DEMO_JWKS) refuse('The scripted agent only exists in the demo.');
+    if (!env.DEMO_JWKS) refuse('The demo assistant only exists in the demo.');
     const started = await ctx.runMutation(internal.demoAgent.begin, {});
     if (started.type === 'run') await carryOut(ctx, started.run);
     if (started.type === 'refused' && !started.locked) refuse(started.problem);

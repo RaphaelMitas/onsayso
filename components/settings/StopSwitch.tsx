@@ -4,6 +4,7 @@ import { Button as BaseButton } from '@ui-sdk/react/button';
 import { useMutation, useQuery } from 'convex/react';
 import { useState } from 'react';
 import { api } from '@/convex/_generated/api';
+import { useInAddress } from '@/lib/useInAddress';
 import { useNow } from '@/lib/useNow';
 import { useRun } from '@/lib/useRun';
 import { momentWords } from '@/lib/words';
@@ -18,7 +19,8 @@ import { Section } from '../ui/Page';
 export function StopSwitch() {
   const paused = useQuery(api.settings.notices)?.paused;
   const now = useNow();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useInAddress('do', 'pause');
+  const close = () => setOpen(false);
   if (paused === undefined) return null;
   return (
     <Section
@@ -38,7 +40,7 @@ export function StopSwitch() {
         )
       }
     >
-      {open && <PauseDialog onClose={() => setOpen(false)} />}
+      {open && <PauseDialog onPaused={close} onClose={close} />}
     </Section>
   );
 }

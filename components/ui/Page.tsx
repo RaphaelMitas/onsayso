@@ -1,3 +1,5 @@
+'use client';
+
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { focusNewPage, focusOnMount } from '@/lib/focusOnMount';
@@ -7,6 +9,7 @@ import { BackIcon } from './icons';
 
 type PageProps = {
   title: string;
+  tabTitle?: string;
   mark?: ReactNode;
   intro?: ReactNode;
   actions?: ReactNode;
@@ -16,10 +19,20 @@ type PageProps = {
   children: ReactNode;
 };
 
-export function Page({ title, mark, intro, actions, back, wide = false, focusTitle = false, children }: PageProps) {
+export function Page({
+  title,
+  tabTitle = title,
+  mark,
+  intro,
+  actions,
+  back,
+  wide = false,
+  focusTitle = false,
+  children,
+}: PageProps) {
   return (
     <div className={`mx-auto px-4 pt-6 pb-16 md:px-8 md:pt-9 print:py-0 ${wide ? 'max-w-6xl' : 'max-w-3xl'}`}>
-      <PageTitle title={title} />
+      <PageTitle title={tabTitle} />
       {back && <BackLink {...back} />}
       <header className="mb-7 flex print:mb-4 flex-wrap items-start gap-x-4 gap-y-4">
         {mark}

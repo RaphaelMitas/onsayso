@@ -11,15 +11,18 @@ import { WithoutOwner } from '@/components/access/HandOver';
 import { InvitePeople } from '@/components/access/InvitePeople';
 import { useViewer } from '@/components/shell/viewer';
 import { Button } from '@/components/ui/Button';
+import { Dialog } from '@/components/ui/Dialog';
 import { SearchField } from '@/components/ui/Fields';
 import { GroupMark, PersonMark, ToolMark } from '@/components/ui/marks';
 import { BackLink, Missing, Page, PageLoading, RowsLoading } from '@/components/ui/Page';
+import { Picker } from '@/components/ui/Picker';
 import { Empty, Tag } from '@/components/ui/Rows';
 import { api } from '@/convex/_generated/api';
 import type { Subject } from '@/convex/lib/access';
 import { peopleWords } from '@/convex/lib/describe';
 import { matches } from '@/convex/lib/matching';
 import { DEMO_STAR } from '@/lib/demoStar';
+import { useInAddress } from '@/lib/useInAddress';
 import { useIsWide } from '@/lib/useIsWide';
 import { joinWords } from '@/lib/words';
 
@@ -62,10 +65,12 @@ function Access() {
   return (
     <Page
       title="Access"
+      tabTitle={wanted && picked ? `${picked.name}, Access` : undefined}
       intro="Who can use what, and why. Pick someone, then open or close tools for them."
       actions={<InvitePeople />}
       wide
     >
+      <PickGroup groups={groups} />
       <div>
         {withoutOwner && (
           <div className={who === wanted && who ? 'max-md:hidden' : ''}>
@@ -81,7 +86,13 @@ function Access() {
               <div className="md:hidden">
                 <BackLink href="/access" label="Find someone else" />
               </div>
-              <AccessSheet key={who} subject={picked.subject} name={picked.name} person={person ?? undefined} />
+              <AccessSheet
+                key={who}
+                subject={picked.subject}
+                name={picked.name}
+                person={person ?? undefined}
+                isPicked={who === wanted}
+              />
             </div>
           )}
           {who &&
@@ -90,6 +101,32 @@ function Access() {
         </div>
       </div>
     </Page>
+  );
+}
+
+function PickGroup({ groups }: Pick<FinderProps, 'groups'>) {
+  const [open, setOpen] = useInAddress('do', 'open');
+  const [text, setText] = useState('');
+  if (!open) return null;
+  const everyone = { id: EVERYONE, name: 'Everyone', size: null };
+  return (
+    <Dialog title="Which group gets a tool?" onClose={() => setOpen(false)}>
+      <Picker
+        label="Find a group"
+        text={text}
+        onText={setText}
+        empty={`Nothing matches “${text.trim()}”.`}
+        options={[everyone, ...groups]
+          .filter(({ name }) => matches(text, name))
+          .map(({ id, name, size }) => ({
+            key: id,
+            mark: <GroupMark />,
+            name,
+            meta: size === null ? 'The whole company' : peopleWords(size),
+            href: `/access?who=${id}`,
+          }))}
+      />
+    </Dialog>
   );
 }
 
