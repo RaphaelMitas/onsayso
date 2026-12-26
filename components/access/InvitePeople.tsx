@@ -4,6 +4,7 @@ import { useMutation, useQuery } from 'convex/react';
 import { useState } from 'react';
 import { api } from '@/convex/_generated/api';
 import { peopleWords, plural } from '@/convex/lib/describe';
+import { focusOnMount } from '@/lib/focusOnMount';
 import { useInAddress } from '@/lib/useInAddress';
 import { useRun } from '@/lib/useRun';
 import { joinWords } from '@/lib/words';
@@ -105,12 +106,12 @@ function InviteDialog({ onInvited, onClose }: { onInvited: (invited: Invited) =>
           That is {people.length} people. Invite at most {MOST} at once.
         </p>
       )}
-      {people.length > 0 && (
-        <div className="grid gap-1.5">
-          <p role="status" className="font-medium">
-            {peopleWords(people.length)} understood
-            {unclear.length > 0 && `, ${plural(unclear.length, 'line', 'lines')} without an email`}
-          </p>
+      <div className="grid gap-1.5 not-has-[li]:-mb-4">
+        <p role="status" className="font-medium">
+          {people.length > 0 && `${peopleWords(people.length)} understood`}
+          {people.length > 0 && unclear.length > 0 && `, ${plural(unclear.length, 'line', 'lines')} without an email`}
+        </p>
+        {people.length > 0 && (
           <ul
             tabIndex={0}
             aria-label="Understood"
@@ -131,8 +132,8 @@ function InviteDialog({ onInvited, onClose }: { onInvited: (invited: Invited) =>
               );
             })}
           </ul>
-        </div>
-      )}
+        )}
+      </div>
       {unclear.length > 0 && (
         <div>
           <p className="font-medium text-no">Not understood, left out:</p>
@@ -170,7 +171,11 @@ function InviteDialog({ onInvited, onClose }: { onInvited: (invited: Invited) =>
             }}
           />
         ) : (
-          <Button className="justify-self-start" onClick={() => setPicking(true)}>
+          <Button
+            ref={groups.length > 0 ? focusOnMount : undefined}
+            className="justify-self-start"
+            onClick={() => setPicking(true)}
+          >
             <PlusIcon className="size-4" />
             {groups.length > 0 ? 'Pick another group' : 'Pick groups'}
           </Button>

@@ -13,7 +13,7 @@ import { limits } from './lib/limits';
 import { maskedInput } from './lib/mask';
 import { approve, setGrant, waitingOf, waitingOn } from './lib/openAccess';
 import { exactInput, openPass, passFrom, unusedPasses } from './lib/passes';
-import { nameOf, personCard, subjectCard, subjectName } from './lib/present';
+import { firstName, nameOf, personCard, subjectCard, subjectName } from './lib/present';
 import { refuse } from './lib/refuse';
 import type { Asked } from './lib/requestFacts';
 import {
@@ -52,6 +52,7 @@ const MAX_WAITING = 500;
 const MAX_CHANGES = 10;
 const MAX_TOGETHER = 50;
 const KEPT_IN_LIST_MS = 30 * 24 * 60 * 60_000;
+const nameList = new Intl.ListFormat('en-GB');
 const NEWS_MS = 3 * 24 * 60 * 60_000;
 
 type Attempt = { action: Doc<'actions'>; input: string };
@@ -229,10 +230,12 @@ async function waitingFor(ctx: QueryCtx, person: Doc<'people'>) {
   const rows = await Promise.all(
     requests.map(async (request) => {
       const tool = await ctx.db.get('tools', request.toolId);
-      if (!tool || !(await canDecide(ctx, person, { request, tool }))) return null;
+      const asker = await ctx.db.get('people', request.personId);
+      if (!tool || asker?.status !== 'active' || !(await canDecide(ctx, person, { request, tool }))) return null;
       return {
         request,
         tool,
+        asker,
         standsInFor: await standsInFor(ctx, person, { request, tool }),
         escalated: await needsAdmin(ctx, request, tool),
       };
@@ -271,13 +274,12 @@ export const inbox = query({
   handler: async (ctx) => {
     const viewer = await requirePerson(ctx);
     const { yours, others, asked } = await waitingFor(ctx, viewer);
-    const card = async ({ request, tool, escalated, standsInFor: owner }: (typeof yours)[number]) => {
-      const person = await ctx.db.get('people', request.personId);
+    const card = async ({ request, tool, asker, escalated, standsInFor: owner }: (typeof yours)[number]) => {
       return {
         id: request._id,
-        person: person?.name ?? 'Someone who left',
+        person: asker.name,
         isMine: request.personId === viewer._id,
-        isForAsker: person !== null && isForAsker(request, person),
+        isForAsker: isForAsker(request, asker),
         canOnce: (await attemptOf(ctx, request))?.canOnce === true,
         tool: { slug: tool.slug, name: tool.name },
         owner: await nameOf(ctx, tool.ownerId),
@@ -302,6 +304,10 @@ export const inbox = query({
   },
 });
 
+async function takenBackOf(ctx: QueryCtx, { takenBack }: Doc<'requests'>) {
+  return takenBack ? { by: (await nameOf(ctx, takenBack.by)) ?? '', at: takenBack.at } : null;
+}
+
 async function outcomeCard(ctx: QueryCtx, request: Doc<'requests'>, tool: Doc<'tools'>) {
   return {
     id: request._id,
@@ -313,6 +319,7 @@ async function outcomeCard(ctx: QueryCtx, request: Doc<'requests'>, tool: Doc<'t
     agent: request.agent ?? null,
     note: request.note ?? null,
     once: await passOf(ctx, request),
+    takenBack: await takenBackOf(ctx, request),
     question: awaitsAnswer(request) ? (request.question?.text ?? null) : null,
     decidedBy: await nameOf(ctx, request.decidedBy),
     decidedFor: await nameOf(ctx, request.decidedFor),
@@ -352,10 +359,12 @@ export const decided = query({
     const rows = await Promise.all(
       [...known.values()].filter(isAnswered).map(async (request) => {
         const tool = await ctx.db.get('tools', request.toolId);
+        const asker = await ctx.db.get('people', request.personId);
         if (!tool || !(await canDecide(ctx, person, { request, tool }))) return null;
         return {
           ...(await outcomeCard(ctx, request, tool)),
-          person: (await nameOf(ctx, request.personId)) ?? '',
+          person: asker?.name ?? 'Someone who left',
+          isForAsker: asker !== null && isForAsker(request, asker),
           isMine: request.personId === person._id,
           openedForGroup: request.openedFor?.type === 'group' ? await subjectName(ctx, request.openedFor) : null,
         };
@@ -397,7 +406,7 @@ export const mine = query({
   },
 });
 
-async function isUsed(ctx: QueryCtx, request: Doc<'requests'>) {
+export async function isUsed(ctx: QueryCtx, request: Doc<'requests'>) {
   const { status, personId, toolId, decidedAt = 0, openedOnce } = request;
   if (status !== 'approved') return false;
   if (openedOnce) return (await passOf(ctx, request)) === 'used';
@@ -504,13 +513,9 @@ export const get = query({
       decidedFor: await nameOf(ctx, request.decidedFor),
       decidedAt: request.decidedAt ?? null,
       once,
+      takenBack: await takenBackOf(ctx, request),
       undoUntil:
-        request.decidedAt !== undefined &&
-        request.decidedBy === viewer._id &&
-        decides &&
-        once !== 'used' &&
-        once !== 'gone' &&
-        opened?.level === request.openedLevel
+        request.decidedAt !== undefined && decides && (await undoProblem(ctx, viewer, asked)) === null
           ? request.decidedAt + UNDO_MS
           : null,
       goOn:
@@ -522,6 +527,7 @@ export const get = query({
       openNow: openedFor?.type === 'group' && !isMine ? (opened?.level ?? null) : held,
       isGrantOpen: Boolean(opened),
       person: personCard(person),
+      isPaused: person.status !== 'active',
       tool: {
         id: tool._id,
         slug: tool.slug,
@@ -585,6 +591,7 @@ async function settle(ctx: MutationCtx, { actor, requestId, seen: shown, decisio
     note: trimmed(made.note),
     seenAt: undefined,
     agentToldAt: undefined,
+    forAsker: isForAsker(request, person),
   };
   const entry = { actorId: actor._id, personId: person._id, toolId: tool._id };
   const forOwner = owner ? `For ${owner.name}: ` : '';
@@ -618,9 +625,15 @@ async function settle(ctx: MutationCtx, { actor, requestId, seen: shown, decisio
       const isTheirs = groups.some(({ group }) => sameSubject({ type: 'group', id: group._id }, who));
       if (!isTheirs) refuse(`Choose ${person.name} or one of their groups.`);
     }
-    const held = (await grantOf(ctx, tool._id, who))?.level ?? null;
-    const opened = held === 'change' ? 'change' : made.level;
-    await ctx.db.patch('requests', requestId, { ...answer, heldBefore: held });
+    const before = await grantOf(ctx, tool._id, who);
+    const opened = before?.level === 'change' ? 'change' : made.level;
+    await ctx.db.patch('requests', requestId, {
+      ...answer,
+      heldBefore: before?.level ?? null,
+      grantBefore: before
+        ? { openedBy: before.openedBy, selfApproved: before.selfApproved, requestId: before.requestId }
+        : undefined,
+    });
     await approve(ctx, requestId, { decidedBy: actor._id, openedFor: who, openedLevel: opened });
     await setGrant(ctx, { actor, toolId: tool._id, who, level: opened, requestId });
     await log(ctx, {
@@ -720,6 +733,8 @@ async function reopen(ctx: MutationCtx, request: Doc<'requests'>, actor: Doc<'pe
     openedFor: undefined,
     openedOnce: undefined,
     heldBefore: undefined,
+    grantBefore: undefined,
+    forAsker: undefined,
     seenAt: undefined,
     agentToldAt: undefined,
   });
@@ -753,24 +768,35 @@ async function reopenAnsweredWith(
   }
 }
 
-async function undoOne(ctx: MutationCtx, actor: Doc<'people'>, requestId: Id<'requests'>) {
-  const { request, tool, person, owner } = await toDecide(ctx, actor, requestId);
-  const { decidedAt = 0, openedFor } = request;
-  if (!isAnswered(request) || request.decidedBy !== actor._id) refuse('Only the person who decided can undo it.');
-  if (Date.now() > decidedAt + UNDO_MS) refuse('This was more than 10 minutes ago. Change it on the page of the tool.');
-  if ((await latestRequest(ctx, person._id, tool._id))?._id !== requestId) {
-    refuse(`${person.name} already asked again. Decide the new request.`);
+async function undoProblem(ctx: QueryCtx, actor: Doc<'people'>, { request, tool, person }: Asked) {
+  const { decidedAt = 0, openedFor, heldBefore, openedLevel } = request;
+  if (!isAnswered(request) || request.decidedBy !== actor._id) return 'Only the person who decided can undo it.';
+  if (Date.now() > decidedAt + UNDO_MS) {
+    return 'This was more than 10 minutes ago. Change it on the page of the tool.';
   }
-  const changed = `This has changed since then. Look at who can use ${tool.name}.`;
-  if (request.openedOnce) {
-    const pass = await passFrom(ctx, requestId);
-    if (!pass || pass.usedAt !== undefined) refuse('This was already used, so it can’t be undone.');
-    await ctx.db.delete('passes', pass._id);
-  } else if (openedFor) {
-    if (request.heldBefore === undefined) refuse(changed);
+  if ((await latestRequest(ctx, person._id, tool._id))?._id !== request._id) {
+    return `${person.name} already asked again. Decide the new request.`;
+  }
+  const once = await passOf(ctx, request);
+  if (once === 'used') return 'This was already used, so it can’t be undone.';
+  if (once === 'gone') return 'This was already taken back.';
+  if (!openedFor) return null;
+  const isAsOpened = heldBefore !== undefined && (await grantOf(ctx, tool._id, openedFor))?.level === openedLevel;
+  return isAsOpened ? null : `This has changed since then. Look at who can use ${tool.name}.`;
+}
+
+async function undoOne(ctx: MutationCtx, actor: Doc<'people'>, asked: Awaited<ReturnType<typeof toDecide>>) {
+  const { request, tool, person, owner } = asked;
+  const { decidedAt = 0, openedFor, heldBefore = null, grantBefore } = request;
+  const pass = await passFrom(ctx, request._id);
+  if (pass) await ctx.db.delete('passes', pass._id);
+  if (openedFor) {
+    await setGrant(ctx, { actor, toolId: tool._id, who: openedFor, level: heldBefore });
     const grant = await grantOf(ctx, tool._id, openedFor);
-    if (grant?.level !== request.openedLevel) refuse(changed);
-    await setGrant(ctx, { actor, toolId: tool._id, who: openedFor, level: request.heldBefore });
+    if (grant && grantBefore) {
+      const { openedBy, selfApproved, requestId } = grantBefore;
+      await ctx.db.patch('grants', grant._id, { openedBy, selfApproved, requestId });
+    }
     if (openedFor.type !== 'person') await reopenAnsweredWith(ctx, actor, { ...request, decidedAt, openedFor });
   }
   await reopen(ctx, request, actor);
@@ -788,6 +814,21 @@ export const undo = mutation({
   handler: async (ctx, { requestIds }) => {
     const actor = await requirePerson(ctx);
     if (requestIds.length > MAX_TOGETHER) refuse(`Choose at most ${MAX_TOGETHER} requests at once.`);
-    for (const requestId of requestIds) await undoOne(ctx, actor, requestId);
+    const kept: { person: string; problem: string }[] = [];
+    for (const requestId of requestIds) {
+      const asked = await toDecide(ctx, actor, requestId);
+      const problem = await undoProblem(ctx, actor, asked);
+      if (problem) kept.push({ person: asked.person.name, problem });
+      else await undoOne(ctx, actor, asked);
+    }
+    const problem = requestIds.length === 1 ? kept[0]?.problem : keptWords(kept);
+    if (problem && kept.length === requestIds.length) refuse(problem);
+    return { undone: requestIds.length - kept.length, problem: problem || null };
   },
 });
+
+function keptWords(kept: { person: string; problem: string }[]) {
+  const problems = [...new Set(kept.map(({ problem }) => problem))];
+  const namesWith = (problem: string) => kept.filter((each) => each.problem === problem).map(({ person }) => person);
+  return problems.map((problem) => `${nameList.format(namesWith(problem).map(firstName))}: ${problem}`).join(' ');
+}

@@ -4,14 +4,15 @@ import { useMutation } from 'convex/react';
 import type { FunctionArgs } from 'convex/server';
 import { useState } from 'react';
 import { api } from '@/convex/_generated/api';
-import { peopleWords } from '@/convex/lib/describe';
+import { peopleWords, plural } from '@/convex/lib/describe';
 import { focusTitle } from '@/lib/focusOnMount';
 import { problemOf, useRun } from '@/lib/useRun';
 import { doingWords, firstName, joinWords } from '@/lib/words';
 import { Button } from '../ui/Button';
 import { Problem } from '../ui/Message';
-import { notify } from '../ui/Notice';
+import { notify, notifyProblem } from '../ui/Notice';
 import { Rows } from '../ui/Rows';
+import { Status } from '../ui/Status';
 import { DecisionBar, DecisionButtons } from './DecisionBar';
 import { NoteDialog } from './NoteDialog';
 import type { InboxRequest } from './RequestRow';
@@ -44,10 +45,12 @@ export function WaitingList({ requests, me }: { requests: InboxRequest[]; me: st
   };
   const takeBack = async (requestIds: InboxRequest['id'][]) => {
     try {
-      await undo({ requestIds });
-      notify(`${requestIds.length} requests wait again`);
+      const { undone, problem: left } = await undo({ requestIds });
+      const again = plural(undone, 'request waits again', 'requests wait again');
+      if (left) notifyProblem(`${again}. ${left}`);
+      else notify(again);
     } catch (error) {
-      notify(problemOf(error));
+      notifyProblem(problemOf(error));
     }
   };
   const send = async (decision: Decision) => {
@@ -59,12 +62,13 @@ export function WaitingList({ requests, me }: { requests: InboxRequest[]; me: st
     setRead([]);
     notify(`${doneWords[decision.type]} ${peopleWords(chosen.length)}`, {
       label: 'Undo',
-      onAction: async () => await takeBack(requestIds),
+      onAction: () => takeBack(requestIds),
     });
     focusTitle();
   };
 
   const [first] = chosen;
+  const personal = chosen.filter(({ isForAsker }) => isForAsker).map(({ person }) => firstName(person));
   const canOnce = chosen.every((request) => request.canOnce);
   return (
     <div className="grid gap-4">
@@ -81,24 +85,35 @@ export function WaitingList({ requests, me }: { requests: InboxRequest[]; me: st
       </Rows>
       {first && (
         <DecisionBar>
-          <p>
-            {joinWords(chosen.map(({ person }) => person))} can {doingWords(first.titles, first.level)} in{' '}
-            {first.tool.name}, from now on until{' '}
-            {first.standsInFor ? `${firstName(first.standsInFor)} closes` : 'you close'} it.
-          </p>
-          {canOnce && (
-            <p className="text-soft">Or only this once: {chosen.map(({ wantedTo }) => wantedTo).join('. ')}.</p>
-          )}
+          <div className="grid gap-2 max-md:max-h-[35dvh] max-md:overflow-y-auto">
+            {personal.length > 0 && (
+              <p>
+                <Status tone="no">This is for {joinWords(personal)} personally.</Status>
+              </p>
+            )}
+            {canOnce && (
+              <p className="wrap-anywhere">Only this once: {chosen.map(({ wantedTo }) => wantedTo).join('. ')}.</p>
+            )}
+            <p className={canOnce ? 'text-soft' : ''}>
+              {canOnce && 'Or from now on: '}
+              {joinWords(chosen.map(({ person }) => person))} can {doingWords(first.titles, first.level)} in{' '}
+              {first.tool.name} until {first.standsInFor ? `${firstName(first.standsInFor)} closes` : 'you close'} it.
+            </p>
+          </div>
           <Problem>{problem}</Problem>
           <DecisionButtons>
-            <Button look="primary" pending={pending} onClick={() => void run(() => send({ type: 'open' }))}>
-              Open for {peopleWords(chosen.length)}
-            </Button>
             {canOnce && (
-              <Button pending={pending} onClick={() => void run(() => send({ type: 'once' }))}>
+              <Button look="primary" pending={pending} onClick={() => void run(() => send({ type: 'once' }))}>
                 Only this once
               </Button>
             )}
+            <Button
+              look={canOnce ? 'secondary' : 'primary'}
+              pending={pending}
+              onClick={() => void run(() => send({ type: 'open' }))}
+            >
+              Open for {peopleWords(chosen.length)}
+            </Button>
             <Button onClick={() => setIsDeclining(true)}>Decline all</Button>
             <Button onClick={() => setRead([])}>Cancel</Button>
           </DecisionButtons>

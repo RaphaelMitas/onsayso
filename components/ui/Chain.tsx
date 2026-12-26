@@ -3,7 +3,7 @@ import { firstName, isRole, lowerFirst, upperFirst } from '@/lib/words';
 import { CloseIcon, DoneIcon, LockIcon } from './icons';
 import { AgentMark, PersonMark, ToolMark } from './marks';
 
-export type ChainState = 'locked' | 'waiting' | 'open' | 'confirm' | 'done' | 'unsure' | 'stopped';
+export type ChainState = 'locked' | 'waiting' | 'asked' | 'open' | 'confirm' | 'done' | 'unsure' | 'stopped';
 
 type ChainProps = {
   person: string;
@@ -25,6 +25,7 @@ const whole = '[--drawn:100%]';
 const looks: Record<ChainState, Look> = {
   locked: { line: `bg-ink ${toBadge}`, rest: 'stub', stub: 'bg-edge', note: 'text-ink' },
   waiting: { line: `bg-wait ${half}`, rest: 'dots', note: 'text-ink' },
+  asked: { line: `bg-wait ${half}`, rest: 'dots', note: 'text-ink' },
   confirm: { line: `bg-wait ${half}`, rest: 'dots', note: 'text-ink' },
   unsure: { line: `bg-wait ${half}`, rest: 'dots', note: 'text-ink' },
   open: { line: `bg-ok ${whole}`, rest: null, note: 'text-ink' },
@@ -63,7 +64,8 @@ function wordsOf({ person, agent, tool, owner = 'The owner', state, result, view
   const both = app ? `${who} and ${app}` : who;
   const decider = named(owner);
   const decides = `${decider} ${decider === 'you' ? 'decide' : 'decides'}`;
-  const ok = `${who === 'you' ? 'your' : `${who}’s`} OK`;
+  const whose = who === 'you' ? 'your' : `${who}’s`;
+  const ok = `${whose} OK`;
   const said = {
     locked: {
       note: upperFirst(decides),
@@ -72,6 +74,10 @@ function wordsOf({ person, agent, tool, owner = 'The owner', state, result, view
     waiting: {
       note: `Waiting for ${decider}`,
       sentence: `${actor} asked for ${tool.name}${forWho} and ${actor === 'You' ? 'are' : 'is'} waiting for ${decider}.`,
+    },
+    asked: {
+      note: `Waiting for ${whose} answer`,
+      sentence: `${actor} asked for ${tool.name}${forWho}, and ${decider} is waiting for ${whose} answer.`,
     },
     open: { note: '', sentence: `${upperFirst(who)} can use ${tool.name}${app ? `, also through ${app}` : ''}.` },
     confirm: {
@@ -111,6 +117,7 @@ function Badge({ state, person, owner = 'The owner' }: Pick<ChainProps, 'state' 
       </Disc>
     ),
     waiting: <WaitsFor name={owner} />,
+    asked: <WaitsFor name={person} />,
     confirm: <WaitsFor name={person} />,
     unsure: <Disc look="border-2 border-wait bg-raised text-base font-semibold text-wait">?</Disc>,
     open: null,

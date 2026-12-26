@@ -17,10 +17,21 @@ export function deciderWords({ decidedBy, decidedFor }: Pick<Outcome, 'decidedBy
   return decidedFor ? `${by} for ${firstName(decidedFor)}` : by;
 }
 
-export function stateOf({ status, once }: Pick<Outcome, 'status' | 'once'>): { tone: Tone; word: string } {
+type Ended = Pick<Outcome, 'decidedBy' | 'decidedFor' | 'takenBack'>;
+
+export function endOf({ takenBack, ...decided }: Ended, decidedAt: number, me?: string) {
+  return takenBack
+    ? { by: deciderWords({ decidedBy: takenBack.by, decidedFor: null }, me), at: takenBack.at }
+    : { by: deciderWords(decided, me), at: decidedAt };
+}
+
+export function stateOf({ status, once, takenBack }: Pick<Outcome, 'status' | 'once' | 'takenBack'>): {
+  tone: Tone;
+  word: string;
+} {
   if (once === 'ready') return { tone: 'ok', word: 'Allowed once, not used yet' };
   if (once === 'used') return { tone: 'ok', word: 'Allowed once, used' };
-  if (once === 'gone') return { tone: 'off', word: 'Taken back' };
+  if (once === 'gone') return { tone: 'off', word: takenBack ? 'Taken back' : 'Allowed once, ended unused' };
   return {
     approved: { tone: 'ok' as const, word: 'Opened' },
     declined: { tone: 'no' as const, word: 'Declined' },

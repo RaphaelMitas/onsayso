@@ -18,7 +18,8 @@ import { CopyBlock } from '../ui/Copy';
 import { Problem } from '../ui/Message';
 import { Page } from '../ui/Page';
 import { Status } from '../ui/Status';
-import { deciderWords } from './outcomeWords';
+import { ForAsker } from './ForAsker';
+import { deciderWords, endOf } from './outcomeWords';
 import { RequestChain } from './RequestChain';
 import type { RequestDetails } from './RequestReason';
 import { RequestReason } from './RequestReason';
@@ -33,13 +34,14 @@ type ResultProps = {
 const onceStates = {
   ready: { tone: 'ok', word: 'Allowed once', text: 'It has not been used yet. Nothing else was opened.' },
   used: { tone: 'ok', word: 'Allowed once', text: 'It was used. Nothing else was opened.' },
-  gone: { tone: 'off', word: 'Taken back', text: 'It was taken back before it was used.' },
+  gone: { tone: 'off', word: 'Allowed once', text: 'It ended before it was used. Nothing else was opened.' },
 } as const;
 
 const isClosed = ({ status, once, openNow }: RequestDetails) => status === 'approved' && !once && !openNow;
 
-function resultOf(request: RequestDetails, decider: string) {
-  const { tool, person, isMine, openedFor, once } = request;
+function resultOf(request: RequestDetails, me: string) {
+  const decider = deciderWords(request, me);
+  const { tool, person, isMine, isPaused, openedFor, once, takenBack } = request;
   const name = firstName(person.name);
   const level = request.openNow ?? request.openedLevel ?? request.level;
   const who = openedFor && openedFor.subject.type !== 'person' ? openedFor.name : isMine ? 'you' : name;
@@ -47,8 +49,25 @@ function resultOf(request: RequestDetails, decider: string) {
   const isGroup = openedFor?.subject.type === 'group';
   const nothing = 'Nothing was opened.';
   const isStillThere = openedFor?.subject.type === 'person' && !request.isGrantOpen;
+  if (takenBack) {
+    const { by } = endOf(request, takenBack.at, me);
+    return {
+      tone: 'off' as const,
+      word: 'Taken back',
+      title: `${by} took back what was allowed once${isMine ? '' : ` for ${name}`}`,
+      text: `${decider} allowed it once. It was not used, and nothing else was opened.`,
+    };
+  }
   if (once) {
     return { ...onceStates[once], title: `${decider} allowed this once${isMine ? '' : ` for ${name}`}` };
+  }
+  if (isPaused && isClosed(request) && request.isGrantOpen) {
+    return {
+      tone: 'off' as const,
+      word: 'Paused',
+      title: `${tool.name} was opened for ${who}`,
+      text: `${name} is paused and can’t use anything now. When ${name} is back, this is open again.`,
+    };
   }
   if (isClosed(request)) {
     return {
@@ -85,8 +104,8 @@ export function RequestResult({ request, mark, back, focus }: ResultProps) {
   const { me } = useViewer();
   const now = useNow();
   const { tool, isMine } = request;
-  const decider = deciderWords(request, me.name);
-  const result = resultOf(request, decider);
+  const result = resultOf(request, me.name);
+  const ended = endOf(request, request.decidedAt ?? 0, me.name);
   const isLess = request.openedLevel === 'look' && request.level === 'change';
   return (
     <Page
@@ -99,8 +118,8 @@ export function RequestResult({ request, mark, back, focus }: ResultProps) {
           {!isClosed(request) && <Status tone={result.tone}>{result.word}</Status>}
           {request.decidedAt && request.status !== 'withdrawn' && (
             <>
-              {isClosed(request) ? 'Opened' : ''} by {decider === 'You' ? 'you' : decider}{' '}
-              {momentWords(request.decidedAt, now)}
+              {isClosed(request) ? 'Opened' : ''} by {ended.by === 'You' ? 'you' : ended.by}{' '}
+              {momentWords(ended.at, now)}
             </>
           )}
           {isClosed(request) && (
@@ -113,6 +132,7 @@ export function RequestResult({ request, mark, back, focus }: ResultProps) {
     >
       <RequestChain request={request} />
       <div className="grid gap-3">
+        {!isMine && request.facts?.isForAsker && <ForAsker person={request.person.name} />}
         <p className="max-w-prose text-base">
           {result.text}
           {isLess && isMine && ' That is less than you asked for.'}
@@ -120,7 +140,7 @@ export function RequestResult({ request, mark, back, focus }: ResultProps) {
         {request.note && (
           <p className="max-w-prose text-base">
             {request.decidedBy === me.name ? 'You' : firstName(request.decidedBy ?? 'Someone')} wrote:{' '}
-            <span className="font-medium">“{request.note}”</span>
+            <span className="font-medium wrap-anywhere">“{request.note}”</span>
           </p>
         )}
         {request.status === 'approved' && tool.account === 'personal' && (

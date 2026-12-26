@@ -14,7 +14,7 @@ import { notify } from '../ui/Notice';
 import { Section } from '../ui/Page';
 import { Status } from '../ui/Status';
 import type { RequestDetails } from './RequestReason';
-import { deciderName, waitWords } from './waitWords';
+import { deciderName, HAS_QUESTION, waitWords } from './waitWords';
 
 export function MyRequest({ request }: { request: RequestDetails }) {
   const withdraw = useMutation(api.requests.withdraw);
@@ -32,7 +32,7 @@ export function MyRequest({ request }: { request: RequestDetails }) {
         <Answer request={request} question={question} />
       ) : (
         <Section title="What happens next">
-          <p className="mb-2 text-base" role="status">
+          <p className="mb-2 text-base">
             <Status tone="wait">Waiting for {deciderName(request)}</Status>
           </p>
           <ul className="grid max-w-prose list-disc gap-1 pl-4.5 marker:text-soft">
@@ -71,7 +71,8 @@ function Answer({ request, question }: AnswerProps) {
   return (
     <form onSubmit={send} className="grid gap-3">
       <p className="text-base">
-        <Status tone="wait">{by} asks</Status>: <span className="font-medium wrap-anywhere">“{question.text}”</span>
+        <Status tone="wait">{HAS_QUESTION}</Status>. {by} asks:{' '}
+        <span className="font-medium wrap-anywhere">“{question.text}”</span>
       </p>
       <TextArea
         label="Your answer"

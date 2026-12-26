@@ -2,6 +2,10 @@ export function focusOnMount(node: HTMLElement | null) {
   node?.focus();
 }
 
+export function focusChosen(node: HTMLElement | null) {
+  focusOnMount(node?.querySelector<HTMLElement>('[role=radio][aria-checked=true]') ?? null);
+}
+
 export function focusTitle() {
   focusOnMount(document.querySelector('h1'));
 }

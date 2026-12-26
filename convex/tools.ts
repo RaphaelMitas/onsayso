@@ -9,6 +9,7 @@ import { closeAnswered, passSelfGain, waitingOn } from './lib/openAccess';
 import { nameOf, reason, subjectCard } from './lib/present';
 import { askAgainAsChange, forgetGoAheads } from './lib/becomeChange';
 import { refuse } from './lib/refuse';
+import { awaitsAnswer } from './lib/requestFacts';
 import { handOver } from './lib/successors';
 import {
   activeAdmins,
@@ -64,6 +65,7 @@ async function requestCard(ctx: QueryCtx, tool: Doc<'tools'>, personId: Id<'peop
     level: request.level,
     agent: request.agent ?? null,
     note: request.note ?? null,
+    hasQuestion: awaitsAnswer(request),
     escalated: await needsAdmin(ctx, request, tool),
     decidedBy: await nameOf(ctx, request.decidedBy),
     askedAt: request._creationTime,

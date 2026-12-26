@@ -19,7 +19,7 @@ import { Picker } from '@/components/ui/Picker';
 import { Empty, Tag } from '@/components/ui/Rows';
 import { api } from '@/convex/_generated/api';
 import type { Subject } from '@/convex/lib/access';
-import { peopleWords } from '@/convex/lib/describe';
+import { peopleWords, plural } from '@/convex/lib/describe';
 import { matches } from '@/convex/lib/matching';
 import { DEMO_STAR } from '@/lib/demoStar';
 import { useInAddress } from '@/lib/useInAddress';
@@ -41,7 +41,9 @@ export default function AccessPage() {
 }
 
 function Access() {
-  const wanted = useSearchParams().get('who');
+  const params = useSearchParams();
+  const wanted = params.get('who');
+  const startsOnAll = params.get('tools') === 'all';
   const isWide = useIsWide();
   const personas = useQuery(api.demo.personas);
   const groups = useQuery(api.groups.list);
@@ -87,11 +89,12 @@ function Access() {
                 <BackLink href="/access" label="Find someone else" />
               </div>
               <AccessSheet
-                key={who}
+                key={`${who} ${startsOnAll}`}
                 subject={picked.subject}
                 name={picked.name}
                 person={person ?? undefined}
                 isPicked={who === wanted}
+                startsOnAll={startsOnAll}
               />
             </div>
           )}
@@ -123,7 +126,7 @@ function PickGroup({ groups }: Pick<FinderProps, 'groups'>) {
             mark: <GroupMark />,
             name,
             meta: size === null ? 'The whole company' : peopleWords(size),
-            href: `/access?who=${id}`,
+            href: `/access?who=${id}&tools=all`,
           }))}
       />
     </Dialog>
@@ -151,7 +154,16 @@ function Finder({ who, groups }: FinderProps) {
   const isCut = !isEveryGroup && namedGroups.length > FEW_GROUPS + 1;
   const shownGroups = isCut ? namedGroups.slice(0, FEW_GROUPS) : namedGroups;
   const everyone = matches(words, 'Everyone');
+  const isLoading = people.status === 'LoadingFirstPage';
   const isEmpty = !everyone && foundGroups.length + people.results.length + tools.length === 0;
+  const more = people.status === 'Exhausted' ? '' : 'More than ';
+  const foundWords = isEmpty
+    ? `Nothing matches “${words}”.`
+    : [
+        more + peopleWords(people.results.length),
+        plural(foundGroups.length + Number(everyone), 'group', 'groups'),
+        plural(tools.length, 'tool', 'tools'),
+      ].join(', ');
 
   return (
     <div className="sticky top-4 grid max-h-[calc(100dvh-5rem)] grid-rows-[auto_minmax(0,1fr)] gap-3 max-md:static max-md:max-h-none">
@@ -226,12 +238,11 @@ function Finder({ who, groups }: FinderProps) {
             ))}
           </FinderList>
         )}
-        {isEmpty && people.status !== 'LoadingFirstPage' && (
-          <p role="status" className="px-2 text-soft">
-            Nothing matches “{words}”.
-          </p>
-        )}
+        {isEmpty && !isLoading && <p className="px-2 text-soft">{foundWords}</p>}
       </nav>
+      <p role="status" className="sr-only">
+        {words && !isLoading && foundWords}
+      </p>
     </div>
   );
 }

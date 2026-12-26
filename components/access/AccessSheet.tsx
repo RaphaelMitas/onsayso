@@ -8,7 +8,7 @@ import { api } from '@/convex/_generated/api';
 import type { Level, Subject } from '@/convex/lib/access';
 import { peopleWords, plural } from '@/convex/lib/describe';
 import { matches } from '@/convex/lib/matching';
-import { focusOnMount } from '@/lib/focusOnMount';
+import { focusChosen, focusOnMount } from '@/lib/focusOnMount';
 import { firstName, levelLabel, lowerFirst } from '@/lib/words';
 import { Button, ButtonLink } from '../ui/Button';
 import { Segmented } from '../ui/Choices';
@@ -28,14 +28,14 @@ type Sheet = FunctionReturnType<typeof api.access.sheet>;
 type SheetTool = Sheet['tools'][number];
 type Setting = Level | 'closed';
 
-type AccessSheetProps = { subject: Subject; name: string; person?: Person; isPicked: boolean };
+type AccessSheetProps = { subject: Subject; name: string; person?: Person; isPicked: boolean; startsOnAll: boolean };
 
 const sourceWords = {
   directory: 'from the company directory',
   local: 'made here',
 };
 
-export function AccessSheet({ subject, name, person, isPicked }: AccessSheetProps) {
+export function AccessSheet({ subject, name, person, isPicked, startsOnAll }: AccessSheetProps) {
   const sheet = useQuery(api.access.sheet, { subject });
   return (
     <div className="grid min-w-0 content-start gap-8">
@@ -60,7 +60,11 @@ export function AccessSheet({ subject, name, person, isPicked }: AccessSheetProp
         {subject.type === 'group' && <ButtonLink href={`/groups/${subject.id}`}>See who is in it</ButtonLink>}
       </div>
       {person && <WhyPerson person={person} />}
-      {sheet ? <SheetTools sheet={sheet} name={name} isPaused={person?.status === 'suspended'} /> : <RowsLoading />}
+      {sheet ? (
+        <SheetTools sheet={sheet} name={name} isPaused={person?.status === 'suspended'} startsOnAll={startsOnAll} />
+      ) : (
+        <RowsLoading />
+      )}
       {person && <ManagePerson person={person} />}
       {person && <AgentAccess personId={person.id} />}
     </div>
@@ -109,23 +113,22 @@ function Held({ tool, isPerson, onlyPeople }: HeldProps) {
   );
 }
 
-function focusChosen(node: HTMLElement | null) {
-  node?.querySelector<HTMLElement>('[role=radio][aria-checked=true]')?.focus();
-}
+type SheetToolsProps = { sheet: Sheet; name: string; isPaused: boolean; startsOnAll: boolean };
 
-function SheetTools({ sheet, name, isPaused }: { sheet: Sheet; name: string; isPaused: boolean }) {
+function SheetTools({ sheet, name, isPaused, startsOnAll }: SheetToolsProps) {
   const { subject } = sheet;
   const [edits, setEdits] = useState<Record<string, Setting>>({});
   const [revealed, setRevealed] = useState<string[]>([]);
   const [text, setText] = useState('');
   const openCount = sheet.tools.filter((tool) => heldLevel(tool) !== 'closed').length;
-  const [view, setView] = useState<'open' | 'all'>(openCount > 0 ? 'open' : 'all');
+  const [view, setView] = useState<'open' | 'all'>(openCount > 0 && !startsOnAll ? 'open' : 'all');
   const [reviewing, setReviewing] = useState(false);
   const [leavingTo, setLeavingTo] = useState<string | null>(null);
   const router = useRouter();
   const isPerson = subject.type === 'person';
 
   const changed = sheet.tools.filter((tool) => (edits[tool.toolId] ?? settingOf(tool)) !== settingOf(tool));
+  const unsaved = changed.length > 0 && `${plural(changed.length, 'change', 'changes')} not saved yet`;
   const discard = () => {
     setEdits({});
     setRevealed([]);
@@ -224,13 +227,15 @@ function SheetTools({ sheet, name, isPaused }: { sheet: Sheet; name: string; isP
           )}
         </div>
       )}
-      {changed.length > 0 && (
+      <p role="status" className="sr-only">
+        {unsaved}
+      </p>
+      {unsaved && (
         <div
           ref={holdLinks}
-          role="status"
           className="sticky bottom-3 z-10 mt-4 flex flex-wrap items-center gap-2 rounded-lg border border-edge bg-raised py-2 pr-2 pl-4 shadow-lg max-md:bottom-19"
         >
-          <span className="flex-1 font-medium">{plural(changed.length, 'change', 'changes')} not saved yet</span>
+          <span className="flex-1 font-medium">{unsaved}</span>
           <Button onClick={discard}>Discard</Button>
           <Button look="primary" onClick={() => setReviewing(true)}>
             Review

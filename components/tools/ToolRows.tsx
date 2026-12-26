@@ -8,8 +8,8 @@ import { api } from '@/convex/_generated/api';
 import { asSentence, firstName, levelLabel, momentWords, yourReasons } from '@/lib/words';
 import { useNow } from '@/lib/useNow';
 import { useRun } from '@/lib/useRun';
-import { deciderName, decidesWords, waitWords } from '../requests/waitWords';
-import { Button } from '../ui/Button';
+import { deciderName, decidesWords, HAS_QUESTION, laterWords } from '../requests/waitWords';
+import { Button, ButtonLink } from '../ui/Button';
 import { ToolMark } from '../ui/marks';
 import { Problem } from '../ui/Message';
 import { notify } from '../ui/Notice';
@@ -64,7 +64,8 @@ export function LockedToolRow({ tool }: ToolProps) {
               <Status tone="no">{firstName(tool.request.decidedBy ?? 'The owner')} declined</Status>
               {tool.request.note && (
                 <>
-                  <span aria-hidden="true"> · </span>“{tool.request.note}”
+                  <span aria-hidden="true"> · </span>
+                  <span className="wrap-anywhere">“{tool.request.note}”</span>
                 </>
               )}
             </>
@@ -88,13 +89,11 @@ export function LockedToolRow({ tool }: ToolProps) {
 }
 
 export function WaitingToolRow({ tool }: ToolProps) {
-  const { company } = useViewer();
   const withdraw = useMutation(api.requests.withdraw);
   const { run, pending, problem } = useRun();
   const now = useNow();
   const { request } = tool;
   if (!request) return null;
-  const [, ...next] = waitWords({ ...tool.deciders, escalated: request.escalated }, company.sendsMail);
   return (
     <Row
       href={`/requests/${request.id}`}
@@ -102,24 +101,32 @@ export function WaitingToolRow({ tool }: ToolProps) {
       title={tool.name}
       meta={
         <>
-          <Status tone="wait">Waiting for {deciderName(tool.deciders)}</Status>
+          <Status tone="wait">
+            {request.hasQuestion ? HAS_QUESTION : `Waiting for ${deciderName(tool.deciders)}`}
+          </Status>
           <span aria-hidden="true"> · </span>Asked {momentWords(request.askedAt, now)}
-          <p>{next.join(' ')}</p>
+          {request.escalated && !request.hasQuestion && <p>{laterWords({ ...tool.deciders, escalated: true })}</p>}
         </>
       }
       aside={
-        <Button
-          pending={pending}
-          aria-label={`Withdraw the request for ${tool.name}`}
-          onClick={() =>
-            void run(async () => {
-              await withdraw({ requestId: request.id });
-              notify('Request withdrawn');
-            })
-          }
-        >
-          Withdraw
-        </Button>
+        request.hasQuestion ? (
+          <ButtonLink href={`/requests/${request.id}`} aria-label={`Answer the question about ${tool.name}`}>
+            Answer
+          </ButtonLink>
+        ) : (
+          <Button
+            pending={pending}
+            aria-label={`Withdraw the request for ${tool.name}`}
+            onClick={() =>
+              void run(async () => {
+                await withdraw({ requestId: request.id });
+                notify('Request withdrawn');
+              })
+            }
+          >
+            Withdraw
+          </Button>
+        )
       }
     >
       <Problem>{problem}</Problem>

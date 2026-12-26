@@ -140,6 +140,9 @@ export async function answerTakenBack(ctx: MutationCtx, requestId: Id<'requests'
 
 export async function requestDecided(ctx: MutationCtx, requestId: Id<'requests'>) {
   const found = await loadRequest(ctx, requestId);
+  if (found?.request.agent === SCRIPTED_AGENT) {
+    await ctx.scheduler.runAfter(0, internal.demoAgent.carryOn, { requestId });
+  }
   if (!found || found.request.decidedBy === found.person._id) return;
   const { request, tool } = found;
   const by = firstName((await nameOf(ctx, request.decidedBy)) ?? 'Someone');
@@ -197,7 +200,14 @@ export async function ownerIsBack(ctx: MutationCtx, owner: Doc<'people'>, { did,
   await tell(ctx, [owner], {
     subject: summary,
     lines: [`${summary}.`, 'You can change every answer on the page of the tool.'],
-    quote: { label: 'This was decided for you:', text: rows.map(({ words }) => words).join('\n') },
+    quote: {
+      label: 'This was decided for you:',
+      text: rows
+        .map(({ words, forAsker: name }) =>
+          name ? `Look closely, this is for ${firstName(name)} personally: ${words}` : words,
+        )
+        .join('\n'),
+    },
     button: { label: 'See each answer', path: '/' },
   });
 }

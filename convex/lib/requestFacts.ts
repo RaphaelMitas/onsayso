@@ -70,7 +70,8 @@ function textsIn(value: unknown): string[] {
 
 const partsOf = (words: string[]) => words.flatMap((word) => word.split(/[@._-]+/)).filter(Boolean);
 
-export function isForAsker({ attempt }: Doc<'requests'>, person: Doc<'people'>) {
+export function isForAsker({ attempt, forAsker }: Doc<'requests'>, person: Doc<'people'>) {
+  if (forAsker !== undefined) return forAsker;
   if (!attempt?.input) return false;
   const sent = wordsIn(textsIn(readInput(attempt.input)).join(' '));
   const parts = new Set(partsOf(sent));
@@ -110,7 +111,7 @@ async function answersBefore(ctx: QueryCtx, { request, tool, person }: Asked) {
   return requests.filter(({ _id, status }) => _id !== request._id && (status === 'approved' || status === 'declined'));
 }
 
-async function answerCard(ctx: QueryCtx, last: Doc<'requests'> | undefined, held: Level | null) {
+async function answerCard(ctx: QueryCtx, last: Doc<'requests'> | undefined, person: Doc<'people'>, held: Level | null) {
   if (!last) return null;
   return {
     status: last.status,
@@ -119,7 +120,7 @@ async function answerCard(ctx: QueryCtx, last: Doc<'requests'> | undefined, held
     note: last.note ?? null,
     once: last.openedOnce === true,
     level: last.openedLevel ?? last.level,
-    isClosed: !covers(held, last.openedLevel ?? last.level),
+    isClosed: person.status === 'active' && !covers(held, last.openedLevel ?? last.level),
   };
 }
 
@@ -140,7 +141,7 @@ export async function factsFor(ctx: QueryCtx, asked: Asked, here: PeopleHere) {
   return {
     isForAsker: isForAsker(request, person),
     startsOnce: wantsChange && !hadIt,
-    before: await answerCard(ctx, answers[0], levels.get(person._id) ?? null),
+    before: await answerCard(ctx, answers[0], person, levels.get(person._id) ?? null),
     team: person.team && mates.length > 0 ? { name: person.team, others: mates.length, have: having(mates) } : null,
     have: having(others),
   };

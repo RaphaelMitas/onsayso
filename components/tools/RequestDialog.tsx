@@ -9,8 +9,7 @@ import { youGetWords } from '@/lib/doors';
 import { doingWords, levelLabel, upperFirst } from '@/lib/words';
 import { useRun } from '@/lib/useRun';
 import type { Deciders } from '../requests/waitWords';
-import { deciderName, decidesWords, waitWords } from '../requests/waitWords';
-import { useViewer } from '../shell/viewer';
+import { deciderName, decidesWords } from '../requests/waitWords';
 import { Choices } from '../ui/Choices';
 import { ConfirmDialog } from '../ui/Dialog';
 import { TextArea } from '../ui/Fields';
@@ -27,7 +26,6 @@ type Tool = {
 };
 
 export function RequestDialog({ tool, onClose }: { tool: Tool; onClose: () => void }) {
-  const { company } = useViewer();
   const actions = useQuery(api.tools.get, { slug: tool.slug })?.actions ?? [];
   const make = useMutation(api.requests.make);
   const { run, ...state } = useRun();
@@ -46,11 +44,9 @@ export function RequestDialog({ tool, onClose }: { tool: Tool; onClose: () => vo
     run(async () => {
       if (!level) return;
       const requestId = await make({ toolId: tool.id, level, reason });
-      const [, ...next] = waitWords({ ...tool.deciders, escalated: false }, company.sendsMail);
-      const href = `/requests/${requestId}`;
-      notify(`${upperFirst(deciderName(tool.deciders))} has your request. ${next.join(' ')}`, {
+      notify(`${upperFirst(deciderName(tool.deciders))} has your request`, {
         label: 'See it',
-        href,
+        href: `/requests/${requestId}`,
       });
       onClose();
     });
@@ -60,7 +56,6 @@ export function RequestDialog({ tool, onClose }: { tool: Tool; onClose: () => vo
       title={tool.level ? `Ask to change things in ${tool.name}` : `Ask for ${tool.name}`}
       mark={<ToolMark slug={tool.slug} name={tool.name} />}
       confirm="Send request"
-      disabled={!reason.trim() || !level}
       onConfirm={send}
       onClose={onClose}
       {...state}
@@ -76,6 +71,7 @@ export function RequestDialog({ tool, onClose }: { tool: Tool; onClose: () => vo
       {!isSettled && (
         <Choices<Level>
           legend="What do you want to do?"
+          ifMissing="Choose what you want to do."
           value={chosen}
           onChange={setChosen}
           options={[

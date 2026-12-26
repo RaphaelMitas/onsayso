@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useParams, useSearchParams } from 'next/navigation';
 import type { ComponentType } from 'react';
 import { useViewer } from '@/components/shell/viewer';
-import { deciderName, decidesWords, waitWords } from '@/components/requests/waitWords';
+import { deciderName, decidesWords, HAS_QUESTION, waitWords } from '@/components/requests/waitWords';
 import { ActionsTab } from '@/components/tools/ActionsTab';
 import { AgentChoices } from '@/components/tools/AgentChoices';
 import { HistoryTab } from '@/components/tools/HistoryTab';
@@ -141,6 +141,7 @@ function Locked({ tool }: { tool: ToolDetails }) {
   const all = [...titles('look'), ...titles('change')];
   if (tool.status !== 'active') return null;
   const isWaiting = tool.request?.status === 'waiting';
+  const hasQuestion = tool.request?.hasQuestion;
   const isDeclined = tool.request?.status === 'declined';
   return (
     <Section title="Not open to you">
@@ -152,7 +153,7 @@ function Locked({ tool }: { tool: ToolDetails }) {
             agent={tool.request ? tool.request.agent : YOUR_APP}
             tool={tool}
             owner={isDeclined ? (tool.request?.decidedBy ?? 'An admin') : (tool.deciders.decider?.name ?? 'An admin')}
-            state={isWaiting ? 'waiting' : isDeclined ? 'stopped' : 'locked'}
+            state={hasQuestion ? 'asked' : isWaiting ? 'waiting' : isDeclined ? 'stopped' : 'locked'}
           />
         </div>
         {isDeclined && tool.request && (
@@ -160,18 +161,31 @@ function Locked({ tool }: { tool: ToolDetails }) {
             <Status tone="no">{firstName(tool.request.decidedBy ?? 'The owner')} declined</Status>
             {tool.request.note && (
               <>
-                <span aria-hidden="true"> · </span>“{tool.request.note}”
+                <span aria-hidden="true"> · </span>
+                <span className="wrap-anywhere">“{tool.request.note}”</span>
               </>
             )}
           </p>
         )}
+        {hasQuestion && (
+          <p>
+            <Status tone="wait">{HAS_QUESTION}</Status>
+          </p>
+        )}
         {all.length > 0 && <p className="max-w-prose">People use it to {doingWords(all, 'change')}.</p>}
         <p className="max-w-prose text-soft">
-          {tool.request && isWaiting
-            ? `You asked for it. ${waitWords({ ...tool.deciders, escalated: tool.request.escalated }, company.sendsMail).join(' ')}`
-            : tool.owner.id === me.id
-              ? `You run this tool, but you can’t open it for yourself. ${me.isAdmin ? 'Another' : 'An'} admin has to open it for you.`
-              : `Say what you need it for. ${decidesWords(tool.deciders)}`}{' '}
+          {tool.request && hasQuestion
+            ? `${deciderName(tool.deciders)} decides after reading your answer.`
+            : tool.request && isWaiting
+              ? `You asked for it. ${waitWords(
+                  { ...tool.deciders, escalated: tool.request.escalated },
+                  company.sendsMail,
+                )
+                  .filter(Boolean)
+                  .join(' ')}`
+              : tool.owner.id === me.id
+                ? `You run this tool, but you can’t open it for yourself. ${me.isAdmin ? 'Another' : 'An'} admin has to open it for you.`
+                : `Say what you need it for. ${decidesWords(tool.deciders)}`}{' '}
           {youGetWords(tool)}
         </p>
         <AskButton tool={tool} label={isDeclined ? 'Ask again' : 'Request access'} />
@@ -183,11 +197,16 @@ function Locked({ tool }: { tool: ToolDetails }) {
 function AskButton({ tool, label }: { tool: ToolDetails; label: string }) {
   const [asking, setAsking] = useInAddress('ask', 'yes');
   if (tool.request?.status === 'waiting') {
+    const { hasQuestion } = tool.request;
     return (
       <div className="flex flex-wrap items-center gap-3">
         {asking && <span hidden ref={() => setAsking(false)} />}
-        {tool.level && <Status tone="wait">Waiting for {deciderName(tool.deciders)}</Status>}
-        <ButtonLink href={`/requests/${tool.request.id}`}>See your request</ButtonLink>
+        {tool.level && (
+          <Status tone="wait">{hasQuestion ? HAS_QUESTION : `Waiting for ${deciderName(tool.deciders)}`}</Status>
+        )}
+        <ButtonLink href={`/requests/${tool.request.id}`} look={hasQuestion ? 'primary' : 'secondary'}>
+          {hasQuestion ? 'Answer it' : 'See your request'}
+        </ButtonLink>
       </div>
     );
   }

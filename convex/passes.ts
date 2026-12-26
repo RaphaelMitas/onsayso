@@ -19,6 +19,7 @@ export const takeBack = mutation({
     if (pass.usedAt !== undefined) refuse('This was already used.');
     const action = await ctx.db.get('actions', pass.actionId);
     await ctx.db.delete('passes', pass._id);
+    await ctx.db.patch('requests', requestId, { takenBack: { by: actor._id, at: Date.now() } });
     const owner = await standsInFor(ctx, actor, { request, tool });
     await log(ctx, {
       kind: 'access.closed',
