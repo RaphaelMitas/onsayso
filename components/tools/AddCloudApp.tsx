@@ -6,25 +6,20 @@ import { useRouter } from 'next/navigation';
 import type { FormEvent } from 'react';
 import { useState } from 'react';
 import { api } from '@/convex/_generated/api';
-import { plural } from '@/convex/lib/describe';
 import { useRun } from '@/lib/useRun';
 import { useViewer } from '../shell/viewer';
 import { Button } from '../ui/Button';
 import { Choices } from '../ui/Choices';
-import { SearchField, Select, TextArea, TextField } from '../ui/Fields';
+import { SearchField, TextArea, TextField } from '../ui/Fields';
 import { NextIcon } from '../ui/icons';
 import { ToolMark } from '../ui/marks';
 import { Hint, Problem } from '../ui/Message';
 import { RowsLoading, Section } from '../ui/Page';
 import { Empty, Row, Rows } from '../ui/Rows';
-import type { Check } from './ActionsTab';
-import { checkOptions, levelOptions } from './ActionsTab';
+import type { AppAction, Chosen } from './ActionPicker';
+import { ActionPicker, choicesOf } from './ActionPicker';
 
 type App = FunctionReturnType<typeof api.cloud.searchApps>[number];
-type AppAction = FunctionReturnType<typeof api.cloud.appActions>[number];
-type Chosen = Record<string, { level: AppAction['level']; check: Check }>;
-
-const SHOWN_ACTIONS = 40;
 
 export function AddCloudApp() {
   const searchApps = useAction(api.cloud.searchApps);
@@ -98,16 +93,8 @@ function AppForm({ app, actions, onBack }: { app: App; actions: AppAction[]; onB
   const [description, setDescription] = useState(app.description);
   const [account, setAccount] = useState<'personal' | 'shared'>('personal');
   const [chosen, setChosen] = useState<Chosen>({});
-  const [text, setText] = useState('');
 
-  const words = text.trim().toLowerCase();
-  const found = actions.filter((action) => `${action.title} ${action.description}`.toLowerCase().includes(words));
   const count = Object.keys(chosen).length;
-
-  const toggle = ({ remoteName, level }: AppAction) => {
-    const { [remoteName]: existing, ...rest } = chosen;
-    setChosen(existing ? rest : { ...chosen, [remoteName]: { level, check: level === 'look' ? 'run' : 'ask' } });
-  };
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -117,7 +104,7 @@ function AppForm({ app, actions, onBack }: { app: App; actions: AppAction[]; onB
         name,
         description,
         account,
-        actions: Object.entries(chosen).map(([remoteName, settings]) => ({ remoteName, ...settings })),
+        actions: choicesOf(chosen),
       });
       router.push(`/tools/${slug}`);
     });
@@ -147,57 +134,9 @@ function AppForm({ app, actions, onBack }: { app: App; actions: AppAction[]; onB
 
       <Section
         title="What may agents do?"
-        note="Pick what people need now. You can change or turn these off later, but not add more."
-        aside={<span className="text-soft">{plural(count, 'action', 'actions')} picked</span>}
+        note="Pick what people need now. You can add more, change or turn off actions later."
       >
-        <div className="grid gap-3">
-          {actions.length > 8 && (
-            <SearchField label="Search actions" value={text} onChange={(event) => setText(event.target.value)} />
-          )}
-          <ul className="divide-y divide-line border-y border-line">
-            {found.slice(0, SHOWN_ACTIONS).map((action) => {
-              const settings = chosen[action.remoteName];
-              const set = (change: Partial<Chosen[string]>) =>
-                setChosen({ ...chosen, [action.remoteName]: { ...settings, ...change } });
-              return (
-                <li key={action.remoteName} className="py-3">
-                  <label className="flex items-start gap-3">
-                    <input
-                      type="checkbox"
-                      className="mt-0.5 size-4.5 flex-none accent-accent"
-                      checked={settings !== undefined}
-                      onChange={() => toggle(action)}
-                    />
-                    <span className="min-w-0">
-                      <span className="block font-medium">{action.title}</span>
-                      <span className="line-clamp-2 text-soft">{action.description}</span>
-                    </span>
-                  </label>
-                  {settings && (
-                    <div className="mt-2 flex flex-wrap gap-2 pl-7.5">
-                      <Select
-                        label={`What “${action.title}” does`}
-                        value={settings.level}
-                        options={levelOptions}
-                        onChange={(level) => set({ level })}
-                      />
-                      <Select
-                        label={`When agents use “${action.title}”`}
-                        value={settings.check}
-                        options={checkOptions}
-                        onChange={(check) => set({ check })}
-                      />
-                    </div>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-          {found.length > SHOWN_ACTIONS && (
-            <p className="text-soft">{found.length - SHOWN_ACTIONS} more. Search to find them.</p>
-          )}
-          {found.length === 0 && <p className="text-soft">No action matches.</p>}
-        </div>
+        <ActionPicker actions={actions} chosen={chosen} onChange={setChosen} />
       </Section>
 
       <Choices<'personal' | 'shared'>

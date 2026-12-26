@@ -2,19 +2,18 @@ import { v } from 'convex/values';
 import { mutation, query } from './_generated/server';
 import type { QueryCtx } from './_generated/server';
 import type { Doc, Id } from './_generated/dataModel';
-import { accessOf, covers, grantsOn, levelIn, levelsWith, newRoster } from './lib/access';
+import { accessOf, grantsOn, levelIn, levelsWith, newRoster } from './lib/access';
 import { cloudAccountOf } from './lib/cloudAccount';
 import { levelWords } from './lib/describe';
-import { allowSelfGain, closeAnswered, waitingOn } from './lib/openAccess';
+import { closeAnswered, passSelfGain, waitingOn } from './lib/openAccess';
 import { nameOf, reason, subjectCard } from './lib/present';
 import { askAgainAsChange } from './lib/becomeChange';
 import { refuse } from './lib/refuse';
 import { log, needsAdmin, requireAdmin, requirePerson, requireToolRunner, runsTool } from './lib/viewer';
-import { selfGain } from './notify';
 import { actionCheck, level } from './schema';
 
 const MAX_TOOLS = 500;
-const MAX_ACTIONS = 200;
+export const MAX_ACTIONS = 200;
 
 export async function visibleTools(ctx: QueryCtx) {
   return await ctx.db
@@ -235,9 +234,8 @@ export const updateAction = mutation({
     const detail = `Moved "${action.title}" from "${levelWords[action.level]}" to "${levelWords[change.level]}"`;
     await log(ctx, { kind: 'tool.changed', actorId: person._id, toolId, detail });
     if (change.level === 'change' && change.check === undefined) await askAgainAsChange(ctx, action);
-    if (change.level === 'look' && !covers(levelIn((await accessOf(ctx, person)).get(toolId)), 'change')) {
-      await allowSelfGain(ctx, person);
-      await selfGain(ctx, { actor: person, toolId, detail: `${person.name}: ${detail}` });
+    if (change.level === 'look') {
+      await passSelfGain(ctx, { actor: person, toolId, detail: `${person.name}: ${detail}` });
     }
   },
 });

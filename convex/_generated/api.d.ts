@@ -29,6 +29,7 @@ import type * as groups from "../groups.js";
 import type * as http from "../http.js";
 import type * as jobs from "../jobs.js";
 import type * as lib_access from "../lib/access.js";
+import type * as lib_actionAdvice from "../lib/actionAdvice.js";
 import type * as lib_batches from "../lib/batches.js";
 import type * as lib_becomeChange from "../lib/becomeChange.js";
 import type * as lib_cloudAccount from "../lib/cloudAccount.js";
@@ -97,6 +98,7 @@ declare const fullApi: ApiFromModules<{
   http: typeof http;
   jobs: typeof jobs;
   "lib/access": typeof lib_access;
+  "lib/actionAdvice": typeof lib_actionAdvice;
   "lib/batches": typeof lib_batches;
   "lib/becomeChange": typeof lib_becomeChange;
   "lib/cloudAccount": typeof lib_cloudAccount;

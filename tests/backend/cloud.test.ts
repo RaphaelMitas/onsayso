@@ -2,6 +2,7 @@ import type { FunctionArgs } from 'convex/server';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { api, internal } from '@/convex/_generated/api';
 import type { Id } from '@/convex/_generated/dataModel';
+import { summaryOf } from '@/convex/lib/actionAdvice';
 import { plainTitle } from '@/convex/lib/composioApi';
 import { newCompany } from './company';
 import type { OutsideCall } from './outside';
@@ -184,6 +185,29 @@ describe('choosing a cloud app', () => {
     ]);
   });
 
+  test('everyday actions are suggested, risky ones are marked and old ones are left out', async () => {
+    const { as } = await newCompany();
+    const old = remoteTool('LINEAR_GET_ALL_LINEAR_TEAMS', 'Get all teams', ['readOnlyHint'], { is_deprecated: true });
+    stubComposio({ 'GET /tools': () => page([...tools, old]) });
+    const actions = await as('mira').action(api.cloud.appActions, { app: 'linear' });
+    expect(actions.map(({ title, isEveryday, risk }) => [title, isEveryday, risk])).toEqual([
+      ['Create Linear issue', true, null],
+      ['Delete Linear issue', false, 'destroys'],
+      ['Run query or mutation', false, 'unlimited'],
+      ['Search issues', true, null],
+    ]);
+  });
+
+  test('people read one plain sentence, not the notes for agents', () => {
+    expect(summaryOf('Tool to add a reaction to a comment. Use when you want to react.')).toBe(
+      'Add a reaction to a comment.',
+    );
+    expect(summaryOf('This action allows you to add labels, e.g. Urgent. Use sparingly.')).toBe(
+      'Add labels, e.g. Urgent.',
+    );
+    expect(summaryOf('Finds issues')).toBe('Finds issues');
+  });
+
   test('titles read like plain words', () => {
     const google = { slug: 'googlecalendar', name: 'Google Calendar' };
     expect(plainTitle({ name: 'GOOGLECALENDAR_FIND_FREE_SLOTS', toolkit: google })).toBe('Find free slots');
@@ -284,6 +308,59 @@ describe('adding a cloud app', () => {
       }),
     });
     await expect(add('mira', {})).rejects.toThrow('An admin has to set up sign-in for Linear');
+  });
+});
+
+describe('adding actions later', () => {
+  const more = { remoteName: 'LINEAR_DELETE_LINEAR_ISSUE', level: 'change' as const, check: 'always' as const };
+
+  test('the owner adds what is missing, once, and the history says so', async () => {
+    stubComposio();
+    const company = await companyWithLinear();
+    const { as, linear: toolId } = company;
+    const offered = await as('jonas').action(api.cloud.moreActions, { toolId });
+    expect(offered.map(({ title }) => title)).toEqual(['Delete Linear issue', 'Run query or mutation']);
+    for (const actions of [[more], [more, choice.actions[0]]]) {
+      await as('jonas').action(api.cloud.addActions, { toolId, actions });
+    }
+    const { actions } = await savedTool(company, toolId);
+    expect(actions.map(({ name }) => name).sort()).toEqual([
+      'create_linear_issue',
+      'delete_linear_issue',
+      'search_issues',
+    ]);
+    const added = (await as('jonas').query(api.tools.history, { toolId })).filter(({ detail }) =>
+      detail.includes('Delete Linear issue'),
+    );
+    expect(added.map(({ detail }) => detail)).toEqual(['Added "Delete Linear issue"']);
+  });
+
+  test('only who runs the tool can add, and only what the app offers', async () => {
+    stubComposio();
+    const { as, linear: toolId, open } = await companyWithLinear();
+    await open('mira');
+    await expect(as('mira').action(api.cloud.moreActions, { toolId })).rejects.toThrow();
+    await expect(as('mira').action(api.cloud.addActions, { toolId, actions: [more] })).rejects.toThrow();
+    const foreign = { ...more, remoteName: 'GMAIL_SEND_EMAIL' };
+    await expect(as('jonas').action(api.cloud.addActions, { toolId, actions: [foreign] })).rejects.toThrow(
+      'does not offer one of these actions',
+    );
+  });
+
+  test('an owner who can only look cannot slip in a change as a lookup', async () => {
+    stubComposio();
+    const company = await companyWithLinear();
+    const { as, linear: toolId, open } = company;
+    const miraId = await company.personId('mira');
+    await as('jonas').mutation(api.tools.update, { toolId, ownerId: miraId });
+    await open('mira');
+    const sneaky = { ...more, level: 'look' as const, check: 'run' as const };
+    await expect(as('mira').action(api.cloud.addActions, { toolId, actions: [sneaky] })).rejects.toThrow(
+      "You can't open a tool for yourself",
+    );
+    expect((await savedTool(company, toolId)).actions).toHaveLength(2);
+    await as('mira').action(api.cloud.addActions, { toolId, actions: [more] });
+    expect((await savedTool(company, toolId)).actions).toHaveLength(3);
   });
 });
 

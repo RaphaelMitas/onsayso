@@ -46,6 +46,7 @@ const remoteTool = z.object({
   toolkit: z.object({ slug: z.string(), name: z.string() }),
   input_parameters: z.record(z.string(), z.unknown()),
   tags: z.array(z.string()),
+  is_deprecated: z.boolean().optional(),
 });
 
 const connectedAccount = z.object({
