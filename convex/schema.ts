@@ -155,7 +155,9 @@ export default defineSchema({
     inputSchema: v.string(),
     remoteName: v.string(),
     confirmLabel: v.optional(v.string()),
-  }).index('by_tool', ['toolId', 'name']),
+  })
+    .index('by_tool', ['toolId', 'name'])
+    .searchIndex('search_title', { searchField: 'title', filterFields: ['enabled'] }),
 
   grants: defineTable({
     toolId: v.id('tools'),

@@ -15,7 +15,7 @@ describe('who can use a tool', () => {
   test('losing one path keeps the other', async () => {
     const { as, toolId, groupId, levelOf } = await newCompany();
     const dock = await toolId('dock');
-    const crew = await groupId('Refund crew');
+    const crew = await groupId('Dock help');
     expect(await levelOf('omar', 'dock')).toBe('change');
     await as('tomasz').mutation(api.grants.set, {
       toolId: dock,
@@ -31,7 +31,7 @@ describe('who can use a tool', () => {
     const { as, toolId, groupId } = await newCompany();
     const preview = await as('tomasz').query(api.grants.preview, {
       toolId: await toolId('dock'),
-      subject: { type: 'group', id: await groupId('Refund crew') },
+      subject: { type: 'group', id: await groupId('Dock help') },
       level: null,
     });
     expect(preview).toEqual({ size: 4, gain: 0, lose: 2, keep: 2 });
@@ -48,7 +48,7 @@ describe('who can use a tool', () => {
   test('a directory group inside a local group passes access on', async () => {
     const { as, groupId, levelOf } = await newCompany();
     expect(await levelOf('noor', 'dock')).toBeNull();
-    const change = { groupId: await groupId('Refund crew'), includedId: await groupId('Operations') };
+    const change = { groupId: await groupId('Dock help'), includedId: await groupId('Operations') };
     await as('mira').mutation(api.groups.includeGroup, { ...change, include: true });
     expect(await levelOf('noor', 'dock')).toBe('look');
     await as('mira').mutation(api.groups.includeGroup, { ...change, include: false });
@@ -118,12 +118,12 @@ describe('nobody opens a tool for themselves', () => {
   test('what the only admin gains by joining a group is written down at the tool', async () => {
     const { as, personId, groupId, toolId } = await newCompany();
     await as('jonas').mutation(api.groups.addMember, {
-      groupId: await groupId('Refund crew'),
+      groupId: await groupId('Dock help'),
       personId: await personId('jonas'),
     });
     const history = await as('tomasz').query(api.tools.history, { toolId: await toolId('dock') });
     expect(history.map(({ detail }) => detail)).toContain(
-      'Jonas Weil opened this for themselves through Refund crew, as the only admin: look things up',
+      'Jonas Weil opened this for themselves through Dock help, as the only admin: look things up',
     );
   });
 
@@ -152,7 +152,7 @@ describe('nobody opens a tool for themselves', () => {
     const { as, personId, toolId, groupId } = await newCompany();
     await as('jonas').mutation(api.people.update, { personId: await personId('priya'), isAdmin: true });
     await as('jonas').mutation(api.tools.update, { toolId: await toolId('dock'), status: 'paused' });
-    const join = { groupId: await groupId('Refund crew'), personId: await personId('jonas') };
+    const join = { groupId: await groupId('Dock help'), personId: await personId('jonas') };
     await expect(as('jonas').mutation(api.groups.addMember, join)).rejects.toThrow("can't open a tool for yourself");
   });
 

@@ -119,6 +119,8 @@ export const get = query({
       logInputs: tool.logInputs,
       hasKey: tool.keyHash !== undefined,
       webUrl: tool.webUrl ?? null,
+      words: tool.words ?? '',
+      examples: tool.examples ?? [],
       account: tool.account ? { type: tool.account, connected: account?.status === 'active' } : null,
       choices: Object.fromEntries(choices.map((choice) => [choice.key, choice.choice])),
       actions: actions

@@ -51,7 +51,7 @@ describe('tools behind the office connector', () => {
     const jobId = await nextJob();
     await as('tomasz').mutation(api.grants.set, {
       toolId: await toolId('dock'),
-      subject: { type: 'group', id: await groupId('Refund crew') },
+      subject: { type: 'group', id: await groupId('Dock help') },
       level: null,
     });
     expect(await t.mutation(api.jobs.claim, { key, jobId })).toBeNull();

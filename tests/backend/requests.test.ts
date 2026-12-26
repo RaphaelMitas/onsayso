@@ -15,7 +15,7 @@ describe('requests', () => {
 
   test('opening for a group reaches people who join later', async () => {
     const { as, personId, groupId, levelOf, waitingRequest } = await newCompany();
-    const crew = await groupId('Refund crew');
+    const crew = await groupId('Dock help');
     await as('selin').mutation(api.requests.decide, {
       requestId: await waitingRequest(),
       decision: { type: 'open', subject: { type: 'group', id: crew }, level: 'change' },
@@ -56,7 +56,7 @@ describe('requests', () => {
     'access opened %s answers the waiting request',
     async (way) => {
       const { as, personId, toolId, groupId } = await newCompany();
-      const [dock, crew, noor] = [await toolId('dock'), await groupId('Refund crew'), await personId('noor')];
+      const [dock, crew, noor] = [await toolId('dock'), await groupId('Dock help'), await personId('noor')];
       const requestId = await as('noor').mutation(api.requests.make, {
         toolId: dock,
         level: 'look',
@@ -153,7 +153,7 @@ describe('groups', () => {
   test('only the person who runs a group or an admin changes it', async () => {
     const { as, personId, groupId } = await newCompany();
     const noor = await personId('noor');
-    const crew = await groupId('Refund crew');
+    const crew = await groupId('Dock help');
     await expect(as('lena').mutation(api.groups.addMember, { groupId: crew, personId: noor })).rejects.toThrow(
       'Only the person who runs this group',
     );
@@ -164,7 +164,7 @@ describe('groups', () => {
 
   test('removing a group closes what it opened', async () => {
     const { as, groupId, levelOf } = await newCompany();
-    await as('mira').mutation(api.groups.remove, { groupId: await groupId('Refund crew') });
+    await as('mira').mutation(api.groups.remove, { groupId: await groupId('Dock help') });
     expect(await levelOf('mira', 'dock')).toBeNull();
     expect(await levelOf('omar', 'dock')).toBe('change');
   });

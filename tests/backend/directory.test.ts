@@ -356,8 +356,8 @@ describe('groups from the company directory', () => {
     expect(await levelOf('mira', 'rider')).toBe('change');
     expect(await membersOf('Finance')).toEqual(['Greta Lind']);
     expect(await levelOf('greta', 'billing')).toBeNull();
-    expect(await groupId('Refund crew')).toBeTruthy();
-    expect(await membersOf('Refund crew')).toHaveLength(4);
+    expect(await groupId('Dock help')).toBeTruthy();
+    expect(await membersOf('Dock help')).toHaveLength(4);
   });
 });
 

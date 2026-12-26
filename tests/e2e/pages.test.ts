@@ -29,5 +29,5 @@ test('people without the role see nothing of the admin pages', async ({ demo }) 
   const mira = await demo.as('Mira Adler');
   await expect(mira.getByRole('link', { name: 'Settings' })).toHaveCount(0);
   await mira.goto('/access');
-  await expect(mira.getByRole('main').getByRole('link', { name: /Refund crew/ })).toHaveCount(0);
+  await expect(mira.getByRole('main').getByRole('link', { name: /Dock help/ })).toHaveCount(0);
 });
