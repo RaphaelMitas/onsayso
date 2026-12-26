@@ -6,7 +6,11 @@ export const levelLabel = {
   change: 'Look up and change',
 } satisfies Record<Level, string>;
 
-export const firstName = (name: string) => name.split(' ')[0];
+const roles = ['You', 'The owner', 'An admin'];
+
+export const isRole = (name: string) => roles.includes(name);
+
+export const firstName = (name: string) => (isRole(name) ? name : name.split(' ')[0]);
 
 export const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 
@@ -69,6 +73,12 @@ export function dayWords(time: number, now: number) {
 
 export function momentWords(time: number, now: number) {
   return dayWords(time, now) === 'Today' ? `at ${clock(time)}` : `on ${dayMonth(time)} at ${clock(time)}`;
+}
+
+const JUST_NOW = 2 * 60_000;
+
+export function sinceWords(time: number, now: number) {
+  return now - time < JUST_NOW ? 'just now' : momentWords(time, now);
 }
 
 export const monthWords = (month: string) => monthYear(Date.parse(`${month}-01`));

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { firstName } from '@/lib/words';
+import { firstName, isRole, lowerFirst, upperFirst } from '@/lib/words';
 import { DoneIcon, LockIcon } from './icons';
 import { AgentMark, PersonMark, ToolMark } from './marks';
 
@@ -61,27 +61,29 @@ const places = {
 const drawing = 'transition-[clip-path,background-color,opacity] duration-700 ease-out motion-reduce:transition-none';
 
 function wordsOf({ person, agent, tool, owner, state, result, viewer }: ChainProps) {
-  const isYours = person === viewer;
-  const who = isYours ? 'you' : firstName(person);
-  const decider = owner === viewer ? 'you' : firstName(owner);
+  const named = (name: string) => {
+    if (name === viewer) return 'you';
+    return isRole(name) ? lowerFirst(name) : firstName(name);
+  };
+  const who = named(person);
+  const decider = named(owner);
   const decides = `${decider} ${decider === 'you' ? 'decide' : 'decides'}`;
-  const upper = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
   const said = {
     locked: {
-      note: upper(decides),
+      note: upperFirst(decides),
       sentence: `${tool.name} is locked for ${who} and ${agent}, and ${decides} who can use it.`,
     },
     waiting: {
       note: `Waiting for ${decider}`,
       sentence: `${agent} asked for ${tool.name} for ${who} and is waiting for ${decider}.`,
     },
-    open: { note: '', sentence: `${upper(who)} can use ${tool.name}, also through ${agent}.` },
+    open: { note: '', sentence: `${upperFirst(who)} can use ${tool.name}, also through ${agent}.` },
     done: {
       note: result ?? 'Done',
       sentence: `${agent} finished the job in ${tool.name} for ${who}: ${result ?? 'done'}.`,
     },
   };
-  return { ...said[state], name: isYours ? 'You' : firstName(person) };
+  return { ...said[state], name: upperFirst(who) };
 }
 
 function Badge({ state, owner }: { state: ChainState; owner: string }) {

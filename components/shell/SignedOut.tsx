@@ -4,44 +4,43 @@ import { isDemo } from '@/lib/demo';
 import { DEMO_STAR } from '@/lib/demoStar';
 import { Button } from '../ui/Button';
 import { EnterAs } from '../watch/EnterAs';
+import { anyStory, refundStory, Story } from '../watch/Story';
 import { Front } from './Front';
 import { Personas } from './Personas';
+
+const TITLE = 'Your agent asks. The owner says yes. The work gets done.';
+const OUTCOME =
+  'Everyone’s AI app can do real work in the company’s tools, with only the access that person has, and a name on every action.';
 
 export async function SignedOut({ companyName }: { companyName: string }) {
   if (isDemo) {
     return (
       <Front
-        title="Watch an AI agent ask for access and finish the job"
-        aside={
+        title={TITLE}
+        aside={<Story cast={refundStory} />}
+        below={
           <section>
-            <h2 className="mb-2.5 text-[15px] font-semibold">Or look around as</h2>
-            <Personas personas={await fetchQuery(api.demo.personas)} />
+            <h2 className="text-[15px] font-semibold">Or look around as</h2>
+            <p className="mt-0.5 mb-3 text-soft">{companyName} is an invented bike rental company, so try anything.</p>
+            <Personas personas={await fetchQuery(api.demo.personas)} inOneRow />
           </section>
         }
       >
-        <div className="grid max-w-prose gap-3 text-base text-soft">
-          <p>
-            An agent can use the tools its person can use, and no others. When it hits a locked tool, it asks the owner.
-            After a yes, it carries on. Every action is recorded with the person and the agent.
-          </p>
-          <p>{companyName} is an invented bike rental company, so try anything.</p>
-        </div>
+        <p className="max-w-md text-base text-soft">{OUTCOME}</p>
         <EnterAs person={DEMO_STAR} next="/watch" className="min-h-11 px-5 text-base">
-          Watch it as Mira
+          Watch it happen, 1 minute
         </EnterAs>
       </Front>
     );
   }
   return (
-    <Front title={`Sign in to ${companyName}`}>
-      <p className="text-soft">
-        See which tools you can use, ask for the ones you need, and let your AI agent use them with you.
-      </p>
+    <Front title={TITLE} aside={<Story cast={anyStory} />}>
+      <p className="max-w-md text-base text-soft">{OUTCOME}</p>
       <form action="/sign-in" className="flex flex-wrap gap-2">
-        <Button type="submit" look="primary">
-          Sign in
+        <Button type="submit" look="primary" className="min-h-11 px-5 text-base">
+          Sign in to {companyName}
         </Button>
-        <Button type="submit" formAction="/sign-up">
+        <Button type="submit" formAction="/sign-up" className="min-h-11 px-4 text-base">
           Create an account
         </Button>
       </form>

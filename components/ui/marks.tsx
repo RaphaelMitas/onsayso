@@ -1,6 +1,8 @@
 import { Avatar, AvatarFallback } from '@ui-sdk/react/avatar';
 import type { Infer } from 'convex/values';
 import type { subject } from '@/convex/schema';
+import { isRole } from '@/lib/words';
+import { PersonIcon } from './icons';
 
 const tiles = ['bg-tile-0', 'bg-tile-1', 'bg-tile-2', 'bg-tile-3', 'bg-tile-4', 'bg-tile-5'];
 
@@ -34,7 +36,9 @@ export function PersonMark({ name, size = 'normal' }: { name: string; size?: Siz
       aria-hidden="true"
       className={`grid flex-none place-items-center rounded-full border border-edge bg-fill font-semibold ${sizes[size]} ${initials[size]}`}
     >
-      <AvatarFallback>{`${words[0].charAt(0)}${last}`.toUpperCase()}</AvatarFallback>
+      <AvatarFallback>
+        {isRole(name) ? <PersonIcon className="size-[55%]" /> : `${words[0].charAt(0)}${last}`.toUpperCase()}
+      </AvatarFallback>
     </Avatar>
   );
 }

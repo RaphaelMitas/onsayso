@@ -89,3 +89,11 @@ export const LockIcon = icon(
     <path d="M6.5 9V6.5a3.5 3.5 0 0 1 7 0V9" />
   </>,
 );
+export const PersonIcon = icon(
+  <>
+    <circle cx="10" cy="7" r="3" />
+    <path d="M4.5 16.5c.7-3 2.8-4.5 5.5-4.5s4.8 1.5 5.5 4.5" />
+  </>,
+);
+export const PlayIcon = icon(<path d="M6.5 4.5v11l9-5.5-9-5.5Z" />);
+export const PauseIcon = icon(<path d="M7 5v10M13 5v10" strokeWidth="2" />);
