@@ -98,12 +98,15 @@ describe('requests', () => {
     const stock = { toolId: await toolId('stock'), subject: { type: 'person' as const, id: await personId('tomasz') } };
     await as('tomasz').mutation(api.grants.set, { ...stock, level: null });
     await as('tomasz').mutation(api.requests.make, { toolId: stock.toolId, level: 'look', reason: 'Counting' });
-    expect(await counts()).toEqual({ yours: 1, others: 2 });
+    expect(await counts()).toEqual({ yours: 1, others: 1 });
     await as('jonas').mutation(api.people.update, { personId: await personId('selin'), status: 'suspended' });
-    expect(await counts()).toEqual({ yours: 2, others: 2 });
+    expect(await counts()).toEqual({ yours: 2, others: 0 });
     const home = await as('mira').query(api.tools.home, {});
     expect(home.find((tool) => tool.slug === 'billing')?.request?.escalated).toBe(true);
-    expect((await as('jonas').query(api.requests.inbox, {})).others.every((request) => request.escalated)).toBe(true);
+    expect((await as('jonas').query(api.requests.inbox, {})).yours.map(({ escalated }) => escalated)).toEqual([
+      true,
+      true,
+    ]);
   });
 
   test('nobody floods owners with requests', async () => {

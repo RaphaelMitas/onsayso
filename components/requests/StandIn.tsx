@@ -66,7 +66,7 @@ export function StandIn() {
 }
 
 function ChooseDialog({ onClose }: { onClose: () => void }) {
-  const { me } = useViewer();
+  const { me, company } = useViewer();
   const set = useMutation(api.standIns.set);
   const { run, ...state } = useRun();
   const [person, setPerson] = useState<PickedPerson | null>(null);
@@ -108,8 +108,9 @@ function ChooseDialog({ onClose }: { onClose: () => void }) {
             required
           />
           <p className="text-soft">
-            {name} gets the emails about requests for your tools and can open, decline and ask. Not for their own
-            requests and not for yours. The record says that {name} decided for you.
+            {name} {company.sendsMail && 'gets the emails about requests for your tools and '}can open for the person
+            who asks, decline and ask back. Not for groups, not for more than was asked, not for their own requests and
+            not for yours. When it ends you see what {name} decided.
           </p>
         </>
       ) : (

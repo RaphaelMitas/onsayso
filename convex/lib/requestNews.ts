@@ -6,7 +6,7 @@ import { levelWords } from './describe';
 import { gapsIn, gapWords } from './input';
 import { passFrom } from './passes';
 import { nameOf } from './present';
-import { awaitsAnswer, passOf } from './requestFacts';
+import { awaitsAnswer, keptAttempt, passOf } from './requestFacts';
 import { agentName } from './toolNames';
 import { deciderOf } from './viewer';
 import { actionsOf } from '../tools';
@@ -15,8 +15,9 @@ type Asked = { request: Doc<'requests'>; tool: Doc<'tools'> };
 
 const asSentence = (text: string) => (/[.!?…]$/.test(text) ? text : `${text}.`);
 
-export function goOnWords({ request, tool }: Asked) {
-  const { attempt, openedOnce, openedLevel } = request;
+export async function goOnWords(ctx: QueryCtx, { request, tool }: Asked) {
+  const { openedOnce, openedLevel } = request;
+  const attempt = await keptAttempt(ctx, request);
   if (openedOnce)
     return `Please send exactly this again, it is allowed once: ${asSentence(attempt?.label ?? tool.name)}`;
   const purpose = asSentence(attempt?.label ?? request.reason);
@@ -80,14 +81,18 @@ export async function requestNews(ctx: QueryCtx, request: Doc<'requests'>): Prom
   };
 }
 
-export type AskOutcome = 'new' | 'more' | 'reason' | 'answer' | 'same';
+export type AskOutcome = 'new' | 'more' | 'less' | 'attempt' | 'reason' | 'answer' | 'same';
 
 export async function askedWords(ctx: QueryCtx, asked: Asked & { person: Doc<'people'> }, outcome: AskOutcome) {
   const { request, tool, person } = asked;
   const decider = await whoDecides(ctx, asked);
   const words = {
-    new: `Asked ${decider} to open ${tool.name}: ${levelWords[request.level]}.`,
+    new: request.attempt
+      ? `Asked ${decider} about ${tool.name}: ${asSentence(request.attempt.label)}`
+      : `Asked ${decider} to open ${tool.name}: ${levelWords[request.level]}.`,
     more: `There was already a request for ${tool.name}. It now also asks to ${levelWords[request.level]}, and ${decider} was told.`,
+    less: `There was already a request for ${tool.name}. It now asks only to ${levelWords[request.level]}, and ${decider} was told.`,
+    attempt: `There was already a request for ${tool.name}. It now asks for exactly this: ${request.attempt?.label ?? tool.name}. ${decider} was told.`,
     reason: `There was already a request for ${tool.name}. Your new reason was added to it, and ${decider} can read both.`,
     answer: `Your answer was sent to ${decider}. The request for ${tool.name} goes on.`,
     same: `${decider} already has this request from ${person.name} and has not decided yet. Nothing new was sent.`,

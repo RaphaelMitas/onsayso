@@ -34,6 +34,8 @@ function html({ lines, quote, button }: Mail) {
   return `<div style="${style}">${[...paragraphs, ...quoted, link].join('')}</div>`;
 }
 
+export const sendsMail = () => Boolean(env.RESEND_API_KEY && env.EMAIL_FROM);
+
 export async function sendMails(mails: Mail[]) {
   if (!env.RESEND_API_KEY || !env.EMAIL_FROM) return;
   for (const each of mails) {

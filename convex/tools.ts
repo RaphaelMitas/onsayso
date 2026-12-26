@@ -10,7 +10,16 @@ import { nameOf, reason, subjectCard } from './lib/present';
 import { askAgainAsChange, forgetGoAheads } from './lib/becomeChange';
 import { refuse } from './lib/refuse';
 import { handOver } from './lib/successors';
-import { log, needsAdmin, requireAdmin, requirePerson, requireToolRunner, runsTool } from './lib/viewer';
+import {
+  activeAdmins,
+  decidersOf,
+  log,
+  needsAdmin,
+  requireAdmin,
+  requirePerson,
+  requireToolRunner,
+  runsTool,
+} from './lib/viewer';
 import { actionCheck, level } from './schema';
 
 const MAX_TOOLS = 500;
@@ -78,6 +87,7 @@ export const home = query({
   handler: async (ctx) => {
     const person = await requirePerson(ctx);
     const access = await accessOf(ctx, person);
+    const admins = await activeAdmins(ctx);
     const tools = (await ctx.db.query('tools').take(MAX_TOOLS)).filter(
       (tool) => tool.status === 'active' || runsTool(person, tool),
     );
@@ -90,6 +100,7 @@ export const home = query({
         reasons: held ? await Promise.all(paths.map((path) => reason(ctx, path))) : [],
         owner: await nameOf(ctx, tool.ownerId),
         isOwner: tool.ownerId === person._id,
+        deciders: await decidersOf(ctx, { request: { personId: person._id }, tool }, admins),
         request: held === 'change' ? null : await requestCard(ctx, tool, person._id),
       };
     });
@@ -117,6 +128,7 @@ export const get = query({
       reasons: held ? await Promise.all(paths.map((path) => reason(ctx, path))) : [],
       owner: { id: tool.ownerId, name: await nameOf(ctx, tool.ownerId) },
       canManage: runsTool(person, tool),
+      deciders: await decidersOf(ctx, { request: { personId: person._id }, tool }, await activeAdmins(ctx)),
       request: held === 'change' ? null : await requestCard(ctx, tool, person._id),
       allowGroups: tool.allowGroups,
       logInputs: tool.logInputs,

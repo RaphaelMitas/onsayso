@@ -49,9 +49,16 @@ export default function RequestPage() {
 
 function newsWords(read: RequestDetails, live: RequestDetails) {
   const name = firstName(live.person.name);
-  if (live.level !== read.level) return `${name} now also wants to ${doingWords(live.can[live.level], live.level)}.`;
+  if (live.level !== read.level) {
+    const more = live.level === 'change' ? 'now also wants' : 'now only wants';
+    return `${name} ${more} to ${doingWords(live.can[live.level], live.level)}.`;
+  }
   const isAnswer = live.question && !live.question.isOpen && !(read.question && !read.question.isOpen);
   if (isAnswer) return `${name} answered: “${live.reason}”`;
+  const { attempt } = live;
+  if (attempt && read.attempt && attempt.label !== read.attempt.label) {
+    return `This changed. Now: ${attempt.label}. Before: ${read.attempt.label}.`;
+  }
   return `${name} just added something to this request.`;
 }
 
@@ -61,8 +68,8 @@ function WaitingRequest({ live, mark, isBack, onDecided }: WaitingRequestProps) 
   const [read, setRead] = useState(live);
   const [hasRead, setHasRead] = useState(isBack);
   const isStale = !live.isMine && read.version !== live.version;
-  const { level, version, reason, reasons, agent, attempt, question } = isStale ? read : live;
-  const request = { ...live, level, version, reason, reasons, agent, attempt, question };
+  const { level, version, reason, reasons, agent, attempt, question, facts } = isStale ? read : live;
+  const request = { ...live, level, version, reason, reasons, agent, attempt, question, facts };
   const { tool, person, can, isMine } = request;
   const doing = doingWords(can[level], level);
   return (
@@ -73,7 +80,7 @@ function WaitingRequest({ live, mark, isBack, onDecided }: WaitingRequestProps) 
       title={isMine ? `You asked for ${tool.name}` : `${firstName(person.name)} wants to ${doing} in ${tool.name}`}
       intro={isMine ? `To ${doing}.` : [person.name, person.team].filter(Boolean).join(', ')}
     >
-      <div className="grid gap-9 max-md:gap-4">
+      <div className="grid gap-6 max-md:gap-4">
         <div className={isMine ? '' : 'max-md:hidden'}>
           <RequestChain request={request} />
         </div>

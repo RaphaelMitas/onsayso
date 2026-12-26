@@ -8,6 +8,7 @@ import { api } from '@/convex/_generated/api';
 import { asSentence, firstName, levelLabel, momentWords, yourReasons } from '@/lib/words';
 import { useNow } from '@/lib/useNow';
 import { useRun } from '@/lib/useRun';
+import { deciderName, decidesWords, waitWords } from '../requests/waitWords';
 import { Button } from '../ui/Button';
 import { ToolMark } from '../ui/marks';
 import { Problem } from '../ui/Message';
@@ -50,7 +51,6 @@ export function OpenToolRow({ tool }: ToolProps) {
 
 export function LockedToolRow({ tool }: ToolProps) {
   const [asking, setAsking] = useState(false);
-  const owner = firstName(tool.owner ?? 'The owner');
   return (
     <Row
       href={toolHref(tool)}
@@ -70,7 +70,7 @@ export function LockedToolRow({ tool }: ToolProps) {
             </>
           ) : (
             <>
-              {asSentence(tool.description)} {owner} decides who gets it.
+              {asSentence(tool.description)} {decidesWords(tool.deciders, ' who gets it')}
             </>
           )}
         </>
@@ -82,19 +82,19 @@ export function LockedToolRow({ tool }: ToolProps) {
         </Button>
       }
     >
-      {asking && (
-        <RequestDialog tool={tool} decider={tool.isOwner ? 'An admin' : owner} onClose={() => setAsking(false)} />
-      )}
+      {asking && <RequestDialog tool={tool} onClose={() => setAsking(false)} />}
     </Row>
   );
 }
 
 export function WaitingToolRow({ tool }: ToolProps) {
+  const { company } = useViewer();
   const withdraw = useMutation(api.requests.withdraw);
   const { run, pending, problem } = useRun();
   const now = useNow();
   const { request } = tool;
   if (!request) return null;
+  const [, ...next] = waitWords({ ...tool.deciders, escalated: request.escalated }, company.sendsMail);
   return (
     <Row
       href={`/requests/${request.id}`}
@@ -102,8 +102,9 @@ export function WaitingToolRow({ tool }: ToolProps) {
       title={tool.name}
       meta={
         <>
-          <Status tone="wait">{waitingFor({ ...tool, ...request })}</Status>
+          <Status tone="wait">Waiting for {deciderName(tool.deciders)}</Status>
           <span aria-hidden="true"> · </span>Asked {momentWords(request.askedAt, now)}
+          <p>{next.join(' ')}</p>
         </>
       }
       aside={
@@ -124,13 +125,6 @@ export function WaitingToolRow({ tool }: ToolProps) {
       <Problem>{problem}</Problem>
     </Row>
   );
-}
-
-type Waiting = { owner: string | null; isOwner: boolean; escalated: boolean };
-
-export function waitingFor({ owner, isOwner, escalated }: Waiting) {
-  if (isOwner) return 'Waiting for an admin';
-  return `Waiting for ${firstName(owner ?? 'the owner')}${escalated ? ' or an admin' : ''}`;
 }
 
 export function SleepingToolRow({ tool }: ToolProps) {

@@ -3,12 +3,14 @@
 import type { FunctionReturnType } from 'convex/server';
 import type { api } from '@/convex/_generated/api';
 import { useNow } from '@/lib/useNow';
-import { DAY, doingWords, firstName, momentWords } from '@/lib/words';
+import { DAY, firstName, momentWords } from '@/lib/words';
 import { Checkbox } from '../ui/Choices';
 import { NextIcon } from '../ui/icons';
 import { PersonMark } from '../ui/marks';
 import { Row, Tag } from '../ui/Rows';
 import { Status } from '../ui/Status';
+import { ForAsker } from './ForAsker';
+import { askedTitle } from './outcomeWords';
 
 export type InboxRequest = FunctionReturnType<typeof api.requests.inbox>['yours'][number];
 
@@ -21,7 +23,7 @@ type RequestRowProps = {
 
 export function RequestRow({ request, showOwner = false, chosen = false, onChoose }: RequestRowProps) {
   const now = useNow();
-  const { person, tool, question } = request;
+  const { person, question } = request;
   return (
     <Row
       href={`/requests/${request.id}`}
@@ -36,10 +38,11 @@ export function RequestRow({ request, showOwner = false, chosen = false, onChoos
           <PersonMark name={person} />
         </>
       }
-      title={`${person} wants to ${doingWords(request.titles, request.level)} in ${tool.name}`}
+      title={askedTitle(request)}
       tag={now - request.askedAt > DAY && !question && <Tag>Waiting for more than a day</Tag>}
       meta={
         <>
+          {request.isForAsker && <ForAsker person={person} />}
           {request.reasons.map((reason) => (
             <p key={reason} className="whitespace-pre-wrap text-ink">
               “{reason}”

@@ -5,7 +5,7 @@ import { mutation, query } from './_generated/server';
 import { peopleWords } from './lib/describe';
 import { nameOf } from './lib/present';
 import { refuse } from './lib/refuse';
-import { otherAdmins, sendMails } from './lib/tell';
+import { otherAdmins, tell } from './lib/tell';
 import { log, requireAdmin, requirePerson } from './lib/viewer';
 
 const MAX_TEXT = 300;
@@ -49,6 +49,7 @@ export const list = query({
       ...(await wishesThat(ctx, 'declined', MAX_ANSWERED)),
     ].filter((wish) => viewer.isAdmin || everyoneOf(wish).includes(viewer._id));
     return {
+      answeredBy: (await otherAdmins(ctx, [viewer._id])).map(({ name }) => name),
       waiting: await Promise.all(waiting.map(card)),
       answered: (await Promise.all(answered.map(card))).sort((a, b) => b.askedAt - a.askedAt),
     };
@@ -73,15 +74,12 @@ export const make = mutation({
       personId: person._id,
       detail: `Asked for a new tool: ${text}`,
     });
-    await sendMails(ctx, [
-      {
-        to: await otherAdmins(ctx, [person._id]),
-        subject: `${person.name} needs a tool you don’t have yet`,
-        lines: [`${person.name} asks for a tool that is not here yet.`],
-        quote: { label: 'What it is for:', text },
-        button: { label: 'Answer', path: '/wishes' },
-      },
-    ]);
+    await tell(ctx, await otherAdmins(ctx, [person._id]), {
+      subject: `${person.name} needs a tool you don’t have yet`,
+      lines: [`${person.name} asks for a tool that is not here yet.`],
+      quote: { label: 'What it is for:', text },
+      button: { label: 'Answer', path: '/wishes' },
+    });
     return wishId;
   },
 });
@@ -120,22 +118,20 @@ const answer = v.union(
 
 async function tellAnswer(ctx: MutationCtx, admin: Doc<'people'>, wish: Doc<'wishes'>, tool: Doc<'tools'> | null) {
   const people = await Promise.all(everyoneOf(wish).map((id) => ctx.db.get('people', id)));
-  const mails = people.flatMap((person) => {
-    if (person?.status !== 'active' || person._id === admin._id) return [];
-    return {
-      to: [person.email],
-      subject: tool ? `${tool.name} is here now` : `${admin.name} answered your wish for a tool`,
-      lines: [
-        `You asked for: ${wish.text}`,
-        tool ? `${admin.name} says ${tool.name} does this. You can ask for access there.` : 'It will not be added.',
-      ],
-      quote: wish.note ? { label: `${admin.name} wrote:`, text: wish.note } : undefined,
-      button: tool
-        ? { label: `See ${tool.name}`, path: `/tools/${tool.slug}` }
-        : { label: 'See your wishes', path: '/wishes' },
-    };
-  });
-  await sendMails(ctx, mails);
+  const message = {
+    subject: tool ? `${tool.name} is here now` : `${admin.name} answered your wish for a tool`,
+    lines: [
+      `You asked for: ${wish.text}`,
+      tool ? `${admin.name} says ${tool.name} does this. You can ask for access there.` : 'It will not be added.',
+    ],
+    quote: wish.note ? { label: `${admin.name} wrote:`, text: wish.note } : undefined,
+    button: tool
+      ? { label: `See ${tool.name}`, path: `/tools/${tool.slug}` }
+      : { label: 'See your wishes', path: '/wishes' },
+  };
+  for (const person of people) {
+    if (person?.status === 'active' && person._id !== admin._id) await tell(ctx, [person], message);
+  }
 }
 
 export const decide = mutation({

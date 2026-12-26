@@ -50,7 +50,7 @@ export async function isOnlyAdmin(ctx: QueryCtx, person: Doc<'people'>) {
   return person.isAdmin && (await activeAdmins(ctx)).length === 1;
 }
 
-type Asked = { request: Doc<'requests'>; tool: Doc<'tools'> };
+type Asked = { request: Pick<Doc<'requests'>, 'personId'>; tool: Doc<'tools'> };
 
 export async function standInOf(ctx: QueryCtx, owner: Doc<'people'>) {
   if (!owner.standIn || owner.standIn.until <= Date.now()) return null;
@@ -77,6 +77,15 @@ export async function deciderOf(ctx: QueryCtx, { request, tool }: Asked) {
   return standIn && standIn._id !== request.personId
     ? { person: standIn, standsInFor: owner }
     : { person: owner, standsInFor: null };
+}
+
+export async function decidersOf(ctx: QueryCtx, asked: Asked, admins: Doc<'people'>[]) {
+  const decider = await deciderOf(ctx, asked);
+  const others = [asked.request.personId, decider?.person._id];
+  return {
+    decider: decider && { name: decider.person.name, standsInFor: decider.standsInFor?.name ?? null },
+    admins: admins.filter(({ _id }) => !others.includes(_id)).map(({ name }) => name),
+  };
 }
 
 export async function needsAdmin(ctx: QueryCtx, request: Doc<'requests'>, tool: Doc<'tools'>) {

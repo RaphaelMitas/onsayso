@@ -1,9 +1,15 @@
 import type { FunctionReturnType } from 'convex/server';
 import type { api } from '@/convex/_generated/api';
-import { firstName } from '@/lib/words';
+import { doingWords, firstName } from '@/lib/words';
+import type { InboxRequest } from './RequestRow';
 import type { Tone } from '../ui/Status';
 
 export type Outcome = FunctionReturnType<typeof api.requests.mine>[number];
+
+export function askedTitle({ isMine, person, titles, level, tool }: InboxRequest, nameWords = (name: string) => name) {
+  const what = `${doingWords(titles, level)} in ${tool.name}`;
+  return isMine ? `You asked to ${what}` : `${nameWords(person)} wants to ${what}`;
+}
 
 export function deciderWords({ decidedBy, decidedFor }: Pick<Outcome, 'decidedBy' | 'decidedFor'>, me?: string) {
   if (decidedBy === me) return 'You';

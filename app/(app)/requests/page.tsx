@@ -2,7 +2,7 @@
 
 import { useQuery } from 'convex/react';
 import { useState } from 'react';
-import { DecidedRow, MyRequestRow } from '@/components/requests/OutcomeRow';
+import { DecidedRow, MyRequestRow, MyWishRow } from '@/components/requests/OutcomeRow';
 import { RequestRow } from '@/components/requests/RequestRow';
 import { StandIn } from '@/components/requests/StandIn';
 import { WaitingList } from '@/components/requests/WaitingList';
@@ -11,6 +11,8 @@ import { Page, PageLoading, Section } from '@/components/ui/Page';
 import { Pager } from '@/components/ui/Pager';
 import { Empty, Rows } from '@/components/ui/Rows';
 import { api } from '@/convex/_generated/api';
+import { useNow } from '@/lib/useNow';
+import { DAY } from '@/lib/words';
 
 const PER_PAGE = 10;
 
@@ -19,11 +21,14 @@ export default function RequestsPage() {
   const inbox = useQuery(api.requests.inbox);
   const mine = useQuery(api.requests.mine);
   const standsIn = useQuery(api.standIns.mine);
-  if (!inbox || !mine || !standsIn) return <PageLoading title="Requests" />;
+  const wishes = useQuery(api.wishes.list);
+  const now = useNow();
+  if (!inbox || !mine || !standsIn || !wishes) return <PageLoading title="Requests" />;
   const decides = me.isAdmin || me.ownsTools || standsIn.youDecideFor.length > 0;
-  const overdue = inbox.others.filter((request) => request.escalated);
-  const others = inbox.others.filter((request) => !request.escalated);
-  const yours = [...inbox.yours, ...overdue];
+  const { yours, others, asked } = inbox;
+  const recent = wishes.answered.filter(({ askedAt }) => now - askedAt < 30 * DAY);
+  const myWishes = [...wishes.waiting, ...recent].filter(({ isMine }) => isMine);
+  const hasAsked = mine.length + myWishes.length > 0;
   return (
     <Page
       title="Requests"
@@ -36,10 +41,10 @@ export default function RequestsPage() {
           {yours.length > 0 ? <WaitingList requests={yours} me={me.name} /> : <Empty>Nobody is waiting for you.</Empty>}
         </Section>
       )}
-      {inbox.asked.length > 0 && (
+      {asked.length > 0 && (
         <Section title="Waiting for an answer" note="Someone asked back. You can still decide.">
           <Rows>
-            {inbox.asked.map((request) => (
+            {asked.map((request) => (
               <RequestRow key={request.id} request={request} />
             ))}
           </Rows>
@@ -57,12 +62,15 @@ export default function RequestsPage() {
           </Rows>
         </Section>
       )}
-      {(mine.length > 0 || !decides) && (
+      {(hasAsked || !decides) && (
         <Section title="You asked for">
-          {mine.length > 0 ? (
+          {hasAsked ? (
             <Rows>
               {mine.map((request) => (
                 <MyRequestRow key={request.id} request={request} />
+              ))}
+              {myWishes.map((wish) => (
+                <MyWishRow key={wish.id} wish={wish} admins={wishes.answeredBy} />
               ))}
             </Rows>
           ) : (

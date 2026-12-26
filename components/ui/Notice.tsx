@@ -25,7 +25,7 @@ export function Notices() {
           {action && (
             <ToastAction
               render={action.href ? <Link href={action.href} /> : undefined}
-              className="ml-2 inline-flex min-h-8 items-center rounded-md border border-onink/35 px-2.5 transition-colors hover:bg-onink/15 max-md:min-h-11 data-pending:opacity-60"
+              className="ml-2 inline-flex min-h-8 flex-none items-center whitespace-nowrap rounded-md border border-onink/35 px-2.5 transition-colors hover:bg-onink/15 max-md:min-h-11 data-pending:opacity-60"
             />
           )}
         </Toast>

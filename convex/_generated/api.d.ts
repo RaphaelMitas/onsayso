@@ -81,6 +81,7 @@ import type * as lib_topics from "../lib/topics.js";
 import type * as lib_usage from "../lib/usage.js";
 import type * as lib_viewer from "../lib/viewer.js";
 import type * as lib_waitForAnswer from "../lib/waitForAnswer.js";
+import type * as lib_whileAway from "../lib/whileAway.js";
 import type * as lib_why from "../lib/why.js";
 import type * as lib_workosApps from "../lib/workosApps.js";
 import type * as lib_workosDirectory from "../lib/workosDirectory.js";
@@ -186,6 +187,7 @@ declare const fullApi: ApiFromModules<{
   "lib/usage": typeof lib_usage;
   "lib/viewer": typeof lib_viewer;
   "lib/waitForAnswer": typeof lib_waitForAnswer;
+  "lib/whileAway": typeof lib_whileAway;
   "lib/why": typeof lib_why;
   "lib/workosApps": typeof lib_workosApps;
   "lib/workosDirectory": typeof lib_workosDirectory;
