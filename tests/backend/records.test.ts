@@ -115,3 +115,21 @@ describe('what a person sees about themselves', () => {
     expect(await as('selin').query(api.activity.opened, {})).toEqual([]);
   });
 });
+
+test('my activity says “for you”, while the AI app and an admin read the name', async () => {
+  const { as, agentOf, personId } = await newCompanyWithAgents();
+  const { call } = await agentOf('mira');
+  const said = '"Issue refunds" in Billing admin is locked for Mira Adler.';
+  expect(
+    (await call('billing_create_refund', { ride: '88213', rider: 'Jule Peters', amount: '14.20' })).text,
+  ).toContain(said);
+  const paginationOpts = { numItems: 1, cursor: null };
+  const [own] = (await as('mira').query(api.activity.mine, { paginationOpts })).page;
+  expect(own.problem).toContain('“Issue refunds” in Billing admin is locked for you.');
+  const viewId = await as('jonas').mutation(api.activity.openRecord, {
+    personId: await personId('mira'),
+    reason: 'A question about a refund',
+  });
+  const view = await as('jonas').query(api.activity.record, { viewId, paginationOpts });
+  expect(view.page[0].problem).toContain(said);
+});
