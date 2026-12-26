@@ -1,4 +1,5 @@
 import { fetchAction, fetchQuery } from 'convex/nextjs';
+import { notFound } from 'next/navigation';
 import { ReactNode } from 'react';
 import { NoEntry } from '@/components/shell/NoEntry';
 import { Shell } from '@/components/shell/Shell';
@@ -6,7 +7,7 @@ import { SignedOut } from '@/components/shell/SignedOut';
 import { ViewerProvider } from '@/components/shell/viewer';
 import { api } from '@/convex/_generated/api';
 import { isDemo } from '@/lib/demo';
-import { sessionToken } from '@/lib/session';
+import { isMissingFile, sessionToken } from '@/lib/session';
 
 async function admit(token: string) {
   const me = await fetchQuery(api.people.me, {}, { token });
@@ -16,6 +17,7 @@ async function admit(token: string) {
 }
 
 export default async function AppLayout({ children }: { children: ReactNode }) {
+  if (await isMissingFile()) notFound();
   const token = await sessionToken();
   const company = await fetchQuery(api.settings.company);
   const { me, problem } = token ? await admit(token) : { me: null, problem: null };
