@@ -133,6 +133,7 @@ test('an answer leaves by itself once its tool is opened', async ({ demo }) => {
   const mira = await demo.as('Mira Adler');
   await mira.goto('/tools/billing?ask=yes');
   await mira.getByRole('textbox', { name: 'What do you need it for?' }).fill('Refund ride 88213.');
+  await mira.getByRole('dialog').getByText('Look up and change', { exact: true }).click();
   await mira.getByRole('button', { name: 'Send request' }).click();
   await expect(mira).toHaveURL(/billing$/);
   await expect(mira.getByRole('img', { name: 'You asked for Billing admin and are waiting for Selin.' })).toBeVisible();
