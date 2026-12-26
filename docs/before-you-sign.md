@@ -1,5 +1,7 @@
 # Before you sign
 
+[Auf Deutsch](before-you-sign.de.md)
+
 What a managing director, an IT lead and a works council should know before a company uses this. Prices were looked up on 26 December 2026 on the pages of the vendors. Everything marked "estimate" is our own calculation. No company has run this for months yet, so treat the hours and the usage as a starting point, not as experience.
 
 ## The short version
@@ -7,6 +9,7 @@ What a managing director, an IT lead and a works council should know before a co
 - The software is free and open source under the MIT licence. You pay the services it runs on: about 70 to 100 US dollars a month for 300 people, plus 250 if you connect your company's sign-in and directory through WorkOS. Estimate.
 - You run it yourself. Nobody is on call for you, and there is no contract with whoever wrote it.
 - Your tools stay where they are. If you stop, nothing has to be moved back.
+- It has not been checked by an outside security firm, and only parts of it were tried with real accounts. See "What has not been tested".
 - Start with one group and three tools for 30 days. The plan is at the end of this page.
 
 ## What it costs to run
@@ -44,12 +47,15 @@ What you can leave out: Composio if you only use tools inside your own network, 
 
 All estimates.
 
-| Who                                 | Setting it up                                         | Afterwards                                                               |
-| ----------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------ |
-| Someone in IT who knows web hosting | 1 to 2 days, more if office tools are connected       | 1 to 2 hours a week for 300 people, and 1 to 2 hours a month for updates |
-| Owner of a tool                     | 30 minutes to choose what AI apps may do              | A few minutes per request                                                |
-| Each person                         | 5 to 10 minutes to connect an AI app                  | None                                                                     |
-| Managing director                   | An hour to decide, with this page and "What we store" | 15 minutes a quarter with the page "The last three months"               |
+| Who                                 | Setting it up                                                       | Afterwards, with 300 people                                | Afterwards, with 900 people                                               |
+| ----------------------------------- | ------------------------------------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------- |
+| Someone in IT who knows web hosting | 1 to 2 days, more if office tools are connected                     | 1 to 2 hours a week, and 1 to 2 hours a month for updates  | 3 to 5 hours a week, and 1 to 2 hours a month for updates                 |
+| Admins together                     | Half a day to choose owners and groups, 1 to 2 days with 900 people | Part of the hours above                                    | Part of the hours above                                                   |
+| Owner of a tool                     | 30 minutes to choose what AI apps may do                            | A few minutes per request                                  | A few minutes per request, up to 2 hours a week for a tool everyone wants |
+| Each person                         | 5 to 10 minutes to connect an AI app                                | None                                                       | None                                                                      |
+| Managing director                   | An hour to decide, with this page and "What we store"               | 15 minutes a quarter with the page "The last three months" | The same                                                                  |
+
+With 900 people, connect the company directory. Pausing everyone who leaves by hand is what gets forgotten first.
 
 ## Who is responsible for what
 
@@ -62,7 +68,45 @@ All estimates.
 | Convex, WorkOS, Composio, Resend, your web host | Running their own service, as far as your contract with them says                       |
 | Whoever wrote this software                     | Nothing you could rely on in a contract. See "Who helps"                                |
 
-Ask each service for a data processing agreement before real names go in. The page "What we store" in the app lists which service receives what. You can print it.
+Ask each service for a data processing agreement before real names go in. The page "What we store" in the app lists which service receives what. You can print it, in English and in German.
+
+What people do is recorded with their name. In Germany the works council usually has a say in that (§ 87 (1) no. 6 of the Works Constitution Act). This page is not legal advice.
+
+## What has not been tested
+
+- **Real accounts, only partly.** Most of the sign-in, the company directory, the cloud apps and the emails was tested with stand-ins that answer the way the vendors describe it. Expect to adjust things when you set it up.
+- **AI apps.** Claude Code was tried for real. ChatGPT and Cursor were not.
+- **Security.** No outside firm has checked the code or tried to break in. The rules for access have automatic tests, written by the people who wrote the rules.
+- **Size.** Nobody has measured it with hundreds of people working at the same time.
+- **Time.** No company has used it for months. What gets annoying after half a year, nobody knows.
+- **People.** It was not tried with a real screen reader, and only on simulated phones.
+
+If one of these matters to you, test it yourself before the pilot, or pay someone to do it.
+
+## If someone breaks in
+
+This app is one door to many tools. That makes things easy to see and to stop, and it makes the door worth breaking into. How bad it gets depends on what is stolen.
+
+| What is stolen                                                            | What someone can do with it                                                                                                                      | What limits it                                                                                                                                                                                                |
+| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The key or the connection of one AI app                                   | Look things up in every tool this person has open, and make changes that go ahead without asking                                                 | Changes that need a yes wait for the person in the browser. Too many calls in a short time are turned away. Everything is recorded with the person’s name.                                                    |
+| The account of one person                                                 | The same, and also say yes to changes and connect more AI apps                                                                                   | Only what this person may do. Your own sign-in with a second factor is the best protection.                                                                                                                   |
+| The account of an admin                                                   | Open tools for other people and groups, make more admins, open records with a reason, change settings                                            | An admin can’t open a tool for only themselves while there is another admin. Every step is under "Changes", other admins get an email about some of them, and records need a second yes if you named someone. |
+| The key of the connector in your network                                  | Answer in the place of your office tools, and read what AI apps send to them                                                                     | It can’t start anything by itself. The computer it runs on is worth more, because the keys of your office tools are there.                                                                                    |
+| Access to the server, meaning the Convex project or the keys stored there | Read everything this app keeps, with names. Change the rules. Use every cloud account people connected, without a yes and without a record here. | Nothing in this app. Give this access to two people at most, with a second factor.                                                                                                                            |
+| Composio itself                                                           | Use the connected cloud accounts, and read what was sent and answered                                                                            | Nothing in this app. Connect only the apps you need, with accounts that can’t do more than necessary.                                                                                                         |
+
+What is not there to steal in this app: passwords, readable personal keys, conversations with AI apps, and what tools answered, except for the last 15 minutes. Composio can keep what cloud apps answered for up to a year. Your tools and their data stay where they are.
+
+What to do first, in this order:
+
+1. Press "Pause all AI apps". It stops every AI app at once. People can go on working in the browser.
+2. Pause the person or admin it is about, under Access. That ends their sign-in here and disconnects their AI apps.
+3. If the server or a service could be affected: make new keys at Convex, WorkOS, Composio and Resend and delete the old ones, delete the connected accounts at Composio, and stop the connector.
+4. Download "Changes" for the days in question and look for openings, new admins and new connections nobody can explain. Look at the affected tools themselves too. Actions are deleted after the number of days in your settings, so do this soon.
+5. Tell your data protection officer. If personal data is affected, in the EU you may have to tell the authority within 72 hours (Art. 33 GDPR).
+
+Before real names go in, decide who does this, and try step 1 once.
 
 ## What happens when something is down
 
@@ -94,7 +138,7 @@ Nobody is on call. This is open source: you can report a problem on [GitHub](htt
 
 ## A pilot of 30 days
 
-One group, three tools, one page of numbers. Under "This week" the button "Set up a pilot" opens the tools and gives you the message to send.
+One group, three tools, one page of numbers. Under "This week" the button "Set up a pilot" opens the tools and gives you the message to send. "End the pilot" shows the result on one page to print, where you write down the decision.
 
 | When   | What                                                                                                                                                                                                                                                                             |
 | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -103,11 +147,11 @@ One group, three tools, one page of numbers. Under "This week" the button "Set u
 | Week 1 | Answer every request on the same day. Ask what did not work.                                                                                                                                                                                                                     |
 | Week 2 | Open changes in one tool. Keep the check for everything that costs money or that a customer sees.                                                                                                                                                                                |
 | Week 3 | Look at "The last three months" and at "What AI apps can change here" with the owner of each tool.                                                                                                                                                                               |
-| Day 30 | Decide: go on, change something, or stop.                                                                                                                                                                                                                                        |
+| Day 30 | Print the page behind "End the pilot". Decide: go on, change something, or stop. If you stop, the app can close what the pilot opened, and nothing else.                                                                                                                         |
 
 What to measure, and where:
 
-- How many of the group used it. "This week" shows it from ten people on, so nobody can be picked out.
+- How many of the group used it. "This week" shows it for groups of ten or more, once five have joined in, so nobody can be picked out.
 - How long people waited for a yes, against the time you wrote down before.
 - How many changes were confirmed, and how many the person stopped. If one in four is stopped, find out why before you open more.
 - Ask five people: which task did you stop doing by hand? The app can’t know that.
