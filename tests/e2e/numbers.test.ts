@@ -10,10 +10,14 @@ test('an admin starts a pilot, gets the message to send, and ends it with a deci
   await jonas.getByRole('combobox', { name: 'Find a group' }).fill('support');
   await jonas.keyboard.press('Enter');
   await jonas.getByRole('checkbox', { name: /Billing admin/ }).click();
+  await jonas.getByRole('checkbox', { name: /Tickets/ }).click();
   await jonas.getByRole('button', { name: 'Start the pilot' }).click();
+  await expect(jonas.getByRole('dialog')).toContainText(
+    'Tickets is already open to everyone: look up and change. The pilot does not limit that.',
+  );
   await jonas.getByRole('dialog').getByRole('button', { name: 'Open for 3 people' }).click();
   await expect(jonas.getByRole('heading', { name: 'The pilot with Support is on' })).toBeFocused();
-  await expect(jonas.getByText('let your AI app work in Billing admin')).toBeVisible();
+  await expect(jonas.getByText('let your AI app work in Billing admin and Tickets')).toBeVisible();
   await jonas.getByRole('link', { name: 'See how it goes' }).click();
   await expect(jonas.getByRole('heading', { name: 'Pilot, day 1 of 30' })).toBeVisible();
   const mira = await demo.as('Mira Adler');
@@ -28,6 +32,7 @@ test('an admin starts a pilot, gets the message to send, and ends it with a deci
   await expect(jonas.getByText('Now as before the pilot: Billing admin.')).toBeVisible();
   await expect(mira.getByText(/Through Support/)).toHaveCount(0);
   await jonas.goto('/overview');
+  await expect(jonas.getByText('The last pilot ended with: stop.')).toBeVisible();
   await jonas.getByRole('link', { name: /^Support, 1 day: stop/ }).click();
   await expect(jonas.getByText('“Refunds stay with Finance.”')).toBeVisible();
 });

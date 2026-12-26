@@ -6,10 +6,9 @@ import Link from 'next/link';
 import type { FormEvent } from 'react';
 import { useState } from 'react';
 import { api } from '@/convex/_generated/api';
-import { peopleWords, plural } from '@/convex/lib/describe';
+import { decisionWords, peopleWords, plural } from '@/convex/lib/describe';
 import { useRun } from '@/lib/useRun';
 import { asSentence, fullDate } from '@/lib/words';
-import { decisionWords } from '../overview/decisionWords';
 import { Button } from '../ui/Button';
 import { TextField } from '../ui/Fields';
 import { Problem } from '../ui/Message';
@@ -24,7 +23,7 @@ function PilotWords({ pilot: { id, people, days, endedAt, decision, words } }: {
   return (
     <p>
       A pilot with {peopleWords(people)} ended on {fullDate(endedAt)} after {plural(days, 'day', 'days')}:{' '}
-      <span className="font-medium">{decisionWords[decision].toLowerCase()}</span>. “{words}”
+      <span className="font-medium">{decisionWords[decision]}</span>. “{words}”
       {id && (
         <>
           {' '}

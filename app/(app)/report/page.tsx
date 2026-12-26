@@ -13,7 +13,7 @@ import { Numbers } from '@/components/ui/Numbers';
 import { Missing, Page, PageLoading, Section } from '@/components/ui/Page';
 import { PrintButton } from '@/components/ui/PrintButton';
 import { currentMonth } from '@/components/usage/MonthPicker';
-import { monthName, reachedWords, shareWords, waitWords } from '@/components/usage/words';
+import { beforeWords, monthName, reachedWords, shareWords, waitWords } from '@/components/usage/words';
 import { api } from '@/convex/_generated/api';
 import { fullDate, monthWords } from '@/lib/words';
 
@@ -65,7 +65,7 @@ export default function ReportPage() {
             {
               label: 'From asking to yes, for half of the requests',
               value: answered && waitWords(answered),
-              note: before ? `Before: ${before}. ${report.companyName} says so, it was not counted.` : undefined,
+              note: before && beforeWords(before, report.companyName),
               missing: hidden,
             },
             changesFact(changes, hidden),

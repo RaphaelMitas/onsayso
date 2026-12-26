@@ -1,5 +1,6 @@
 import type { endingsIn, halfAnsweredWithin, reached } from './counts';
-import { plural } from './describe';
+import type { Decision } from './describe';
+import { decisionWords, plural } from './describe';
 
 const DAY_MINUTES = 24 * 60;
 const FEW_ANSWERS = 10;
@@ -12,9 +13,18 @@ type Facts = {
   stuck: number;
   hasNumbers: boolean;
   pilot: { isOver: boolean } | null;
+  lastPilot: { decision: Decision } | undefined;
 };
 
-export function nextStep({ people, answered, changes, toolsWithoutOwner, stuck, hasNumbers, pilot }: Facts) {
+export function lessonOf(pilot: Facts['lastPilot']) {
+  if (!pilot || pilot.decision === 'goOn') return null;
+  return `The last pilot ended with: ${decisionWords[pilot.decision]}. Solve that before you open more.`;
+}
+
+export function nextStep(facts: Facts) {
+  const { people, answered, changes, toolsWithoutOwner, stuck, hasNumbers, pilot } = facts;
+  const lesson = pilot ? null : lessonOf(facts.lastPilot);
+  if (lesson) return lesson;
   if (pilot?.isOver) return 'The pilot is over. Decide if you go on, change something or stop.';
   if (toolsWithoutOwner > 0) {
     return `Name someone for ${plural(toolsWithoutOwner, 'tool that has', 'tools that have')} no active owner, because nobody there answers requests.`;

@@ -2,13 +2,13 @@
 
 import { useQuery } from 'convex/react';
 import { useParams } from 'next/navigation';
-import { decisionWords } from '@/components/overview/decisionWords';
 import { PilotResult } from '@/components/overview/PilotResult';
 import { useViewer } from '@/components/shell/viewer';
 import { ButtonLink } from '@/components/ui/Button';
 import { Missing, PageLoading } from '@/components/ui/Page';
 import { api } from '@/convex/_generated/api';
-import { joinWords } from '@/lib/words';
+import { decisionWords } from '@/convex/lib/describe';
+import { joinWords, upperFirst } from '@/lib/words';
 
 export default function FinishedPilotPage() {
   const { me } = useViewer();
@@ -21,7 +21,7 @@ export default function FinishedPilotPage() {
   return (
     <PilotResult pilot={pilot} endedAt={pilot.endedAt} title={`How the pilot with ${groupName} went`}>
       <div className="grid max-w-prose gap-1">
-        <p className="text-2xl leading-8 font-semibold tracking-tight">{decisionWords[decision]}</p>
+        <p className="text-2xl leading-8 font-semibold tracking-tight">{upperFirst(decisionWords[decision])}</p>
         <p className="text-base">“{words}”</p>
         <p className="text-soft">
           Written by {endedBy}.{' '}

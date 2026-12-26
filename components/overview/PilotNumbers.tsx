@@ -2,16 +2,21 @@ import type { FunctionReturnType } from 'convex/server';
 import type { api } from '@/convex/_generated/api';
 import { plural } from '@/convex/lib/describe';
 import { ChangeEndings } from '../report/ChangeEndings';
+import { useViewer } from '../shell/viewer';
 import { Numbers } from '../ui/Numbers';
 import { Section } from '../ui/Page';
-import { reachedWords, waitWords } from '../usage/words';
+import { beforeWords, reachedWords, waitWords } from '../usage/words';
 
-type Facts = Pick<NonNullable<FunctionReturnType<typeof api.pilots.finished>>, 'joined' | 'answered' | 'changes'>;
+type Facts = Pick<
+  NonNullable<FunctionReturnType<typeof api.pilots.finished>>,
+  'joined' | 'answered' | 'changes' | 'before'
+>;
 
 const ENOUGH = 5;
 const TOO_FEW = `Hidden, because fewer than ${ENOUGH} people are behind it.`;
 
-export function PilotNumbers({ joined, answered }: Omit<Facts, 'changes'>) {
+export function PilotNumbers({ joined, answered, before }: Omit<Facts, 'changes'>) {
+  const { company } = useViewer();
   return (
     <Numbers
       label="The pilot in numbers"
@@ -24,7 +29,12 @@ export function PilotNumbers({ joined, answered }: Omit<Facts, 'changes'>) {
         {
           label: 'From asking to yes, for half of the requests',
           value: answered && waitWords(answered),
-          note: answered && `Out of ${plural(answered.count, 'yes', 'yeses')}.`,
+          note: [
+            answered && `Out of ${plural(answered.count, 'yes', 'yeses')}.`,
+            before && beforeWords(before, company.name),
+          ]
+            .filter(Boolean)
+            .join(' '),
           missing: TOO_FEW,
         },
       ]}

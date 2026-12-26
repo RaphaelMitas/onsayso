@@ -2,6 +2,7 @@
 
 import { useMutation, useQueries, useQuery } from 'convex/react';
 import type { FunctionReturnType } from 'convex/server';
+import type { ReactNode } from 'react';
 import { useMemo, useState } from 'react';
 import { api } from '@/convex/_generated/api';
 import type { Doc, Id } from '@/convex/_generated/dataModel';
@@ -101,9 +102,10 @@ type ReviewProps = {
   save?: () => Promise<void>;
   onSaved: () => void;
   onClose: () => void;
+  children?: ReactNode;
 };
 
-export function ReviewChanges({ changes, save: saveTogether, onSaved, onClose }: ReviewProps) {
+export function ReviewChanges({ changes, save: saveTogether, onSaved, onClose, children }: ReviewProps) {
   const setGrant = useMutation(api.grants.set);
   const { run, pending, problem } = useRun();
   const [frozen, setFrozen] = useState<Record<string, Counts | Error | undefined> | null>(null);
@@ -173,6 +175,7 @@ export function ReviewChanges({ changes, save: saveTogether, onSaved, onClose }:
           ))}
         </ul>
       )}
+      {children}
     </ConfirmDialog>
   );
 }

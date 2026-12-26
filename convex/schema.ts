@@ -91,7 +91,14 @@ export default defineSchema({
         toolIds: v.array(v.id('tools')),
         startedAt: v.number(),
         opened: v.optional(
-          v.array(v.object({ grantId: v.id('grants'), toolId: v.id('tools'), before: v.union(level, v.null()) })),
+          v.array(
+            v.object({
+              grantId: v.id('grants'),
+              toolId: v.id('tools'),
+              before: v.union(level, v.null()),
+              set: v.optional(v.object({ level, by: v.id('people') })),
+            }),
+          ),
         ),
       }),
     ),
@@ -490,12 +497,14 @@ export default defineSchema({
     kind: eventKind,
     actorId: v.optional(v.id('people')),
     personId: v.optional(v.id('people')),
+    formerId: v.optional(v.id('people')),
     toolId: v.optional(v.id('tools')),
     groupId: v.optional(v.id('groups')),
     detail: v.string(),
   })
     .index('by_tool', ['toolId'])
     .index('by_person', ['personId'])
+    .index('by_former', ['formerId'])
     .index('by_actor', ['actorId'])
     .index('by_kind', ['kind']),
 

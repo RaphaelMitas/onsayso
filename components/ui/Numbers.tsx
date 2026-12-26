@@ -12,7 +12,7 @@ export function Numbers({ facts, label }: { facts: NumberFact[]; label: string }
             <div className={fact.value ? 'text-2xl leading-8 font-semibold tracking-tight' : 'font-medium'}>
               {fact.value ?? fact.missing}
             </div>
-            {fact.value && fact.note && <div className="text-soft">{fact.note}</div>}
+            {fact.note && <div className="text-soft">{fact.note}</div>}
           </dd>
         </div>
       ))}

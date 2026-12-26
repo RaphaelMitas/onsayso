@@ -15,6 +15,7 @@ import { usesWords } from '@/components/usage/UsageBars';
 import { monthName, reachedWords, waitWords } from '@/components/usage/words';
 import { api } from '@/convex/_generated/api';
 import { plural } from '@/convex/lib/describe';
+import { lessonOf } from '@/convex/lib/nextStep';
 import { lastDays, timesOf } from '@/lib/dates';
 
 export default function OverviewPage() {
@@ -37,7 +38,10 @@ export default function OverviewPage() {
   return (
     <Page title="This week" intro="What needs you, what changed, and how it is going.">
       <Section title="Needs you" aside={<ButtonLink href="/wishes">Wishes for new tools</ButtonLink>}>
-        <NeedsYou needs={needs} waiting={{ looped, requests: requests.yours, checks, agreements }} />
+        <NeedsYou
+          needs={needs}
+          waiting={{ looped, requests: requests.yours, others: requests.others, checks, agreements }}
+        />
       </Section>
       {pilot && <Pilot pilot={pilot} />}
       <Section title="Changed in the last seven days" aside={<ButtonLink href="/changes">See all changes</ButtonLink>}>
@@ -73,7 +77,10 @@ export default function OverviewPage() {
         />
       </Section>
       {!pilot && (
-        <Section title="Start small" note="Open up to three tools for one group for 30 days, then decide.">
+        <Section
+          title="Start small"
+          note={lessonOf(finished[0]) ?? 'Open up to three tools for one group for 30 days, then decide.'}
+        >
           <ButtonLink href="/overview/pilot">Set up a pilot</ButtonLink>
         </Section>
       )}

@@ -44,7 +44,8 @@ export const quarter = query({
     const open = (await visibleTools(ctx)).length;
     const ownerlessOpen = ownerless.filter(({ status }) => status === 'active').length;
     const pilot = await runningPilot(ctx, now);
-    const [lastPilot] = await finishedPilots(ctx, Date.parse(`${names[0]}-01`));
+    const [latestPilot] = await finishedPilots(ctx);
+    const lastPilot = latestPilot && latestPilot.endedAt >= Date.parse(`${names[0]}-01`) ? latestPilot : null;
     return {
       minPeople: MIN_PEOPLE_FOR_DETAILS,
       companyName: settings.companyName,
@@ -75,6 +76,7 @@ export const quarter = query({
           ? { people: pilot.joined, answered: pilot.answered, changes: pilot.changes }
           : { people: headline.people, answered, changes }),
         pilot,
+        lastPilot: latestPilot,
         toolsWithoutOwner: ownerless.length,
         stuck: await stuckRequests(ctx),
         hasNumbers: all.some((counts) => counts.size > 0),
