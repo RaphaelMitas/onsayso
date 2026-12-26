@@ -21,7 +21,7 @@ export default function RecordPage() {
     initialNumItems: PAGE,
   });
 
-  if (view === undefined && me.isAdmin) return <PageLoading title="Record" />;
+  if (view === undefined && me.isAdmin) return <PageLoading />;
   if (!view) {
     return (
       <Missing title="This record is closed">

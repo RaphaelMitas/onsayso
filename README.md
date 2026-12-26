@@ -57,7 +57,7 @@ Convex hosts the database and the agent address. You host the web app anywhere N
 | `COMPOSIO_API_KEY`                   | Cloud apps                                                               |
 | `RESEND_API_KEY`, `EMAIL_FROM`       | Emails to owners and the people who asked                                |
 
-4. In WorkOS, turn on Client ID Metadata Documents, and add the address from the page "Connect an agent" as resource indicator. Agents that register another way are recorded as "Unknown agent".
+4. In WorkOS, turn on Client ID Metadata Documents, and add the address from the page "Connect your AI app" as resource indicator. Agents that register another way are recorded as "Unknown agent".
 5. Run `npx convex deploy`, then `pnpm build` and `pnpm start` on your host.
 6. Sign in as the admin. The app walks you through the rest. For a small pilot, leave the email domains empty and invite people one by one.
 

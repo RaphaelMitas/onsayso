@@ -51,10 +51,10 @@ test('one approval opens the browser too, and closing shuts both doors', async (
   await selin.goto('/requests');
   await selin.getByRole('link', { name: /Mira Adler/ }).click();
   await selin.getByRole('button', { name: 'Open for more people' }).click();
-  await selin.getByText('Refund crew, 4 people').click();
+  await selin.getByText('Dock help, 4 people').click();
   await expect(selin.getByText('Mira can add anyone without asking you.')).toBeVisible();
   await selin.getByRole('button', { name: 'Open for 4 people' }).click();
-  await expect(selin.getByRole('heading', { name: 'Billing admin is open for Refund crew' })).toBeVisible();
+  await expect(selin.getByRole('heading', { name: 'Billing admin is open for Dock help' })).toBeVisible();
 
   await mira.goto('/tools/billing');
   const popup = mira.context().waitForEvent('page');
@@ -68,9 +68,9 @@ test('one approval opens the browser too, and closing shuts both doors', async (
   await jonas.goto('/access');
   await jonas
     .getByRole('main')
-    .getByRole('link', { name: /Refund crew/ })
+    .getByRole('link', { name: /Dock help/ })
     .click();
-  await jonas.getByRole('radiogroup', { name: 'Billing admin for Refund crew' }).getByText('Closed').click();
+  await jonas.getByRole('radiogroup', { name: 'Billing admin for Dock help' }).getByText('Closed').click();
   await jonas.getByRole('button', { name: /Review/ }).click();
   await jonas.getByRole('alertdialog').getByRole('button', { name: 'Close for 4 people' }).click();
   await expect(jonas.getByRole('region', { name: 'Notifications' })).toContainText('Billing admin updated');
@@ -94,7 +94,7 @@ test('declining tells Mira what to do instead', async ({ demo }) => {
   await mira.getByRole('button', { name: 'Request access' }).click();
   await mira.getByRole('dialog').getByRole('textbox').fill('Refund ride 88213, the dock never locked.');
   await mira.getByRole('dialog').locator('button[type=submit]').click();
-  await expect(mira.getByText('Waiting for Selin')).toBeVisible();
+  await expect(mira.getByRole('img', { name: /is waiting for Selin/ })).toBeVisible();
   const selin = await demo.as('Selin Kaya');
   await selin.goto('/requests');
   await selin.getByRole('link', { name: /Mira Adler/ }).click();
@@ -105,12 +105,12 @@ test('declining tells Mira what to do instead', async ({ demo }) => {
 });
 
 async function watchUntilDone(page: Page) {
-  await page.getByRole('main').getByRole('link', { name: 'Watch an agent' }).click();
+  await page.getByRole('main').getByRole('link', { name: 'Watch it happen' }).click();
   await page.getByRole('button', { name: 'Send' }).click();
   await expect(page.getByText(/I asked Selin, who decides/)).toBeVisible();
   await page.getByRole('button', { name: 'Be Selin and decide' }).click();
   await page.getByRole('button', { name: 'Open for Mira' }).click();
-  await page.getByRole('button', { name: 'Be Mira and see what the agent does' }).click();
+  await page.getByRole('button', { name: 'Be Mira and see what happens' }).click();
   await page.getByRole('link', { name: 'Look at it' }).click();
   await page.getByRole('button', { name: 'Refund €14.20 to Jule Peters' }).click();
   await page.getByRole('link', { name: 'Back to the agent' }).click();
@@ -126,7 +126,7 @@ test('a yes to less than the agent needs leaves a way on', async ({ demo }) => {
   await page.getByRole('button', { name: 'Be Selin and decide' }).click();
   await page.getByText('Look up payments', { exact: true }).click();
   await page.getByRole('button', { name: 'Open for Mira' }).click();
-  await page.getByRole('button', { name: 'Be Mira and see what the agent does' }).click();
+  await page.getByRole('button', { name: 'Be Mira and see what happens' }).click();
   await expect(page.getByRole('button', { name: 'Ask again' })).toBeVisible();
 });
 
@@ -140,7 +140,7 @@ test('the record says who opened the tool, what was done and that Mira confirmed
   await page.getByRole('link', { name: 'See your activity' }).click();
   const done = page.getByRole('listitem').filter({ hasText: /You confirmed at \d/ });
   await expect(done).toHaveCount(1);
-  await expect(done).toContainText('Scripted agent: Refund €14.20 to Jule Peters');
+  await expect(done).toContainText('Demo assistant: Refund €14.20 to Jule Peters');
   await expect(done).toContainText('Billing admin');
   await expect(page.getByText('Selin Kaya opened Billing admin for you: look up and change')).toBeVisible();
 });
@@ -163,13 +163,13 @@ test('closing the second step of a dialog puts the keyboard back where it starte
   await mira.goto('/groups');
   await mira
     .getByRole('main')
-    .getByRole('link', { name: /Refund crew/ })
+    .getByRole('link', { name: /Dock help/ })
     .click();
   const start = mira.getByRole('button', { name: 'Add someone' });
   await start.press('Enter');
   await mira.getByRole('combobox', { name: 'Find a person' }).fill('Selin');
   await mira.getByRole('option').filter({ hasText: 'Selin Kaya' }).click();
-  await expect(mira.getByRole('heading', { name: 'Add Selin to Refund crew?' })).toBeVisible();
+  await expect(mira.getByRole('heading', { name: 'Add Selin to Dock help?' })).toBeVisible();
   await mira.keyboard.press('Escape');
   await expect(start).toBeFocused();
 });

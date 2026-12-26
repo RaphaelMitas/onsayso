@@ -95,7 +95,7 @@ describe('the scripted agent while it waits', () => {
     await pass(5000);
     expect(await checks()).toHaveLength(1);
     expect((await scene())?.check).toMatchObject({ status: 'done' });
-    expect((await lastCalls())[0]).toMatchObject({ agent: 'Scripted agent', status: 'done' });
+    expect((await lastCalls())[0]).toMatchObject({ agent: 'Demo assistant', status: 'done' });
   });
 
   test('stops when the owner opens less, and does not ask again by itself', async () => {
@@ -138,6 +138,6 @@ describe('the scripted agent while it waits', () => {
     await say();
     await open();
     await pass(2000);
-    expect((await lastCalls())[0]).toMatchObject({ agent: 'Scripted agent', status: 'done' });
+    expect((await lastCalls())[0]).toMatchObject({ agent: 'Demo assistant', status: 'done' });
   });
 });

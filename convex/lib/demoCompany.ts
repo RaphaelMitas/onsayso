@@ -21,6 +21,8 @@ type DemoTool = {
   slug: string;
   name: string;
   description: string;
+  words: string;
+  examples: string[];
   owner: string;
   kind: 'sample' | 'intranet';
   browser: 'linked' | 'none';
@@ -52,7 +54,7 @@ export const demoGroups: { key: string; name: string; team?: string; manager?: s
   { key: 'finance', name: 'Finance', team: 'Finance', members: [] },
   { key: 'hardware', name: 'Hardware', team: 'Hardware', members: [] },
   { key: 'operations', name: 'Operations', team: 'Operations', members: [] },
-  { key: 'crew', name: 'Refund crew', manager: 'mira', members: ['mira', 'lena', 'ines', 'omar'] },
+  { key: 'crew', name: 'Dock help', manager: 'mira', members: ['mira', 'lena', 'ines', 'omar'] },
 ];
 
 export const demoTools: DemoTool[] = [
@@ -60,6 +62,8 @@ export const demoTools: DemoTool[] = [
     slug: 'tickets',
     name: 'Tickets',
     description: 'Report problems and see what is being worked on.',
+    words: 'problem, broken, bug, report, issue, task, help',
+    examples: ['Create a ticket: dock 14 is offline.', 'Is anyone working on the wrong station name in the app?'],
     owner: 'priya',
     kind: 'sample',
     browser: 'linked',
@@ -89,6 +93,11 @@ export const demoTools: DemoTool[] = [
     slug: 'rider',
     name: 'Rider accounts',
     description: 'Riders, their rides and contact details.',
+    words: 'customer, client, trip, bike, address, contact, email, phone',
+    examples: [
+      'Who had ride 88213, and how long did it take?',
+      'Change the email of Jule Peters to jule@peters.example.',
+    ],
     owner: 'lena',
     kind: 'sample',
     browser: 'linked',
@@ -125,6 +134,8 @@ export const demoTools: DemoTool[] = [
     slug: 'billing',
     name: 'Billing admin',
     description: 'Payments, invoices and refunds.',
+    words: 'money back, refund, paid, pay, charged twice, credit card, price, bill',
+    examples: ['How much was paid for ride 88213?', 'Refund ride 88213 to Jule Peters.'],
     owner: 'selin',
     kind: 'sample',
     browser: 'linked',
@@ -162,6 +173,8 @@ export const demoTools: DemoTool[] = [
     slug: DEMO_DOCK,
     name: 'Dock console',
     description: 'See and restart the docks. Runs inside the office network.',
+    words: 'station, lock, stuck, offline, reboot, bike stand',
+    examples: ['Is dock 14 online?', 'Restart dock 14.'],
     owner: 'tomasz',
     kind: 'intranet',
     browser: 'linked',
@@ -195,6 +208,8 @@ export const demoTools: DemoTool[] = [
     slug: 'stock',
     name: 'Warehouse stock',
     description: 'Spare parts and where they are.',
+    words: 'inventory, storage, shelf, repair, material',
+    examples: ['How many brake cables are left?', 'Book out 2 dock lock motors.'],
     owner: 'tomasz',
     kind: 'sample',
     browser: 'linked',

@@ -138,7 +138,7 @@ describe('after a decision', () => {
 test('each owner hears which of their tools a growing group opens', async () => {
   const { sent } = stubResend();
   const { as, settle, groupId, personId, toolId } = await company();
-  const crew = await groupId('Refund crew');
+  const crew = await groupId('Dock help');
   const group = { type: 'group' as const, id: crew };
   await as('selin').mutation(api.grants.set, { toolId: await toolId('billing'), subject: group, level: 'change' });
   await as('mira').mutation(api.groups.addMember, { groupId: crew, personId: await personId('noor') });
@@ -151,7 +151,7 @@ test('each owner hears which of their tools a growing group opens', async () => 
   ]);
   expect(mails[0].subject).toBe('Selin opened Billing admin');
   const forSelin = mails.find((mail) => String(mail.to).startsWith('selin'));
-  expect(forSelin?.subject).toBe('Mira added Noor Haddad to Refund crew');
+  expect(forSelin?.subject).toBe('Mira added Noor Haddad to Dock help');
   expect(forSelin?.html).toContain('Billing admin: look up and change things');
   expect(forSelin?.html).not.toContain('Dock console');
 });

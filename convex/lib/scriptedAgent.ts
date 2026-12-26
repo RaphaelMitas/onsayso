@@ -1,1 +1,1 @@
-export const SCRIPTED_AGENT = 'Scripted agent';
+export const SCRIPTED_AGENT = 'Demo assistant';

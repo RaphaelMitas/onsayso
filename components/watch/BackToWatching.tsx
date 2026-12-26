@@ -10,7 +10,7 @@ export function BackToWatching({ person }: { person: string }) {
   if (!persona) return null;
   return (
     <EnterAs person={persona.key} next="/watch">
-      Be {firstName(person)} and see what the agent does
+      Be {firstName(person)} and see what happens
     </EnterAs>
   );
 }

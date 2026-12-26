@@ -27,6 +27,7 @@ import {
 import { PersonMark } from '../ui/marks';
 import { Notices } from '../ui/Notice';
 import { DemoBar } from './DemoBar';
+import { FindButton, FindTab } from './Find';
 import { useViewer } from './viewer';
 
 type Item = { href: string; label: string; icon: ComponentType<{ className?: string }>; count?: number };
@@ -48,8 +49,8 @@ function useItems() {
     ...(decides ? [{ href: '/requests', label: 'Requests', icon: RequestsIcon, count: counts?.yours }] : []),
     { href: '/groups', label: 'Groups', icon: GroupsIcon },
     { href: '/activity', label: 'My activity', icon: ActivityIcon },
-    { href: '/connect', label: 'Connect an agent', icon: ConnectIcon },
-    ...(company.isDemo ? [{ href: '/watch', label: 'Watch an agent', icon: WatchIcon }] : []),
+    { href: '/connect', label: 'Connect your AI app', icon: ConnectIcon },
+    ...(company.isDemo ? [{ href: '/watch', label: 'Watch it happen', icon: WatchIcon }] : []),
     ...(canSeeUsage ? [usage] : []),
   ];
   return { main, manage: me.isAdmin ? manage : [] };
@@ -70,7 +71,7 @@ function useIsActive() {
 function Count({ count }: { count?: number }) {
   if (!count) return null;
   return (
-    <span className="grid h-5 min-w-5 place-items-center rounded-full bg-accent px-1.5 text-xs font-semibold text-onink">
+    <span className="grid h-5 min-w-5 place-items-center rounded-full bg-ink px-1.5 text-xs font-semibold text-onink">
       <span aria-hidden="true">{count}</span>
       <span className="sr-only">{plural(count, 'request waits', 'requests wait')} for you</span>
     </span>
@@ -133,9 +134,10 @@ function Sidebar() {
   return (
     <nav
       aria-label="Main"
-      className="sticky top-0 flex h-dvh w-60 flex-none flex-col gap-6 overflow-y-auto border-r border-line bg-side px-3 py-4 max-md:hidden print:hidden"
+      className="sticky top-0 flex h-dvh w-60 flex-none flex-col gap-4 overflow-y-auto border-r border-line bg-side px-3 py-4 max-md:hidden print:hidden"
     >
       <div className="truncate px-2.5 pt-1 text-[15px] font-semibold tracking-tight">{company.name}</div>
+      <FindButton pages={[...items.main, ...items.manage]} />
       <SideLinks items={items.main} />
       <ManageLinks items={items.manage} />
       <div className="mt-auto border-t border-line pt-3">
@@ -153,14 +155,14 @@ function BottomBar() {
   const isActive = useIsActive();
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
-  const rest = main.slice(3);
+  const rest = main.slice(2);
   return (
     <nav
       aria-label="Main"
       className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-side pb-[env(safe-area-inset-bottom)] md:hidden print:hidden"
     >
       <ul className="grid grid-cols-4">
-        {main.slice(0, 3).map((item) => (
+        {main.slice(0, 2).map((item) => (
           <li key={item.href}>
             <Link href={item.href} aria-current={isActive(item) ? 'page' : undefined} className={tab}>
               <item.icon className="size-5.5" />
@@ -171,6 +173,9 @@ function BottomBar() {
             </Link>
           </li>
         ))}
+        <li>
+          <FindTab pages={[...main, ...extra]} className={tab} />
+        </li>
         <li>
           <Button
             className={tab}

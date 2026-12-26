@@ -1,10 +1,10 @@
 'use client';
 
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@ui-sdk/react/command';
-import type { ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import { searchClass, SearchMark } from './Fields';
 
-type PickerOption = { key: string; mark: ReactNode; name: string; meta?: string; onPick: () => void };
+export type PickerOption = { key: string; mark: ReactNode; name: string; meta?: string; onPick: () => void };
 
 type PickerProps = {
   label: string;
@@ -14,6 +14,26 @@ type PickerProps = {
   empty: string;
 };
 
+export const countFound: ComponentProps<typeof Command>['announcement'] = (change) =>
+  change.type === 'results' && !change.loading && change.count > 0 ? `${change.count} found` : null;
+
+export function PickerItem({ option }: { option: PickerOption }) {
+  return (
+    <CommandItem
+      value={option.key}
+      label={option.name}
+      onSelect={option.onPick}
+      className="flex cursor-pointer items-center gap-3 px-3 py-2 data-highlighted:bg-fill max-md:min-h-11"
+    >
+      {option.mark}
+      <span className="min-w-0">
+        <span className="block font-medium wrap-anywhere">{option.name}</span>
+        {option.meta && <span className="block text-soft">{option.meta}</span>}
+      </span>
+    </CommandItem>
+  );
+}
+
 export function Picker({ label, text, onText, options, empty }: PickerProps) {
   return (
     <Command
@@ -21,6 +41,7 @@ export function Picker({ label, text, onText, options, empty }: PickerProps) {
       onQueryChange={(next) => onText(next)}
       filter={false}
       autoHighlight={text !== ''}
+      announcement={countFound}
       status={options ? 'idle' : 'loading'}
       className="grid gap-2"
     >
@@ -32,19 +53,7 @@ export function Picker({ label, text, onText, options, empty }: PickerProps) {
         {options && <CommandEmpty className="text-soft not-empty:p-3">{empty}</CommandEmpty>}
         <CommandList aria-label={label} className="max-h-full divide-y divide-line overflow-y-auto">
           {options?.map((option) => (
-            <CommandItem
-              key={option.key}
-              value={option.key}
-              label={option.name}
-              onSelect={option.onPick}
-              className="flex cursor-pointer items-center gap-3 px-3 py-2 data-highlighted:bg-fill"
-            >
-              {option.mark}
-              <span className="min-w-0">
-                <span className="block font-medium wrap-anywhere">{option.name}</span>
-                {option.meta && <span className="block text-soft">{option.meta}</span>}
-              </span>
-            </CommandItem>
+            <PickerItem key={option.key} option={option} />
           ))}
         </CommandList>
       </div>

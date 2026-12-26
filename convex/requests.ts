@@ -123,6 +123,9 @@ export const inbox = query({
       tool: { slug: tool.slug, name: tool.name },
       owner: await nameOf(ctx, tool.ownerId),
       level: request.level,
+      titles: (await actionsOf(ctx, tool._id))
+        .filter((action) => action.enabled && action.level === request.level)
+        .map((action) => action.title),
       reason: request.reason,
       agent: request.agent ?? null,
       askedAt: request._creationTime,

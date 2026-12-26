@@ -1,5 +1,6 @@
 import type { Doc } from '@/convex/_generated/dataModel';
-import { lowerFirst } from './words';
+import { SCRIPTED_AGENT } from '@/convex/lib/scriptedAgent';
+import { agentName, lowerFirst } from './words';
 
 const past = new Map([
   ['add', 'added'],
@@ -56,22 +57,28 @@ const attempts = {
   expired: 'wanted to',
 } satisfies Record<Exclude<Doc<'calls'>['status'], 'done'>, string>;
 
-type Call = Pick<Doc<'calls'>, 'status' | 'door' | 'agent'> & { tool: string; action: string };
+type Call = Pick<Doc<'calls'>, 'status' | 'door' | 'agent'> & {
+  agentVerified?: boolean;
+  tool: string;
+  action: string;
+};
+
+const nameIn = ({ agent, agentVerified = true }: Call) => agentName(agent, agentVerified || agent === SCRIPTED_AGENT);
 
 export const isVisit = ({ door, action }: Pick<Call, 'door' | 'action'>) => door === 'browser' && action === OPENED;
 
 export function callSentence(call: Call, person: string) {
-  const { status, door, agent, tool, action } = call;
+  const { status, door, tool, action } = call;
   if (isVisit(call)) return `${person} opened ${tool} in the browser`;
   const [verb, ...rest] = lowerFirst(action).split(' ');
   const pastVerb = past.get(verb);
   const did = pastVerb ? [pastVerb, ...rest].join(' ') : `used “${action}”`;
   const toDo = pastVerb ? lowerFirst(action) : `use “${action}”`;
   const what = `${status === 'done' ? did : `${attempts[status]} ${toDo}`} in ${tool}`;
-  return door === 'browser' ? `${person} ${what}, in the browser` : `${agent} ${what}`;
+  return door === 'browser' ? `${person} ${what}, in the browser` : `${nameIn(call)} ${what}`;
 }
 
 export function callTitle(call: Call & { label: string | null }, person: string) {
   if (!call.label) return callSentence(call, person);
-  return `${call.door === 'browser' ? person : call.agent}: ${call.label}`;
+  return `${call.door === 'browser' ? person : nameIn(call)}: ${call.label}`;
 }
