@@ -15,7 +15,6 @@ import { BackToWatching } from '../watch/BackToWatching';
 import { Button, ButtonLink } from '../ui/Button';
 import { CopyBlock } from '../ui/Copy';
 import { Problem } from '../ui/Message';
-import { notify } from '../ui/Notice';
 import { Page } from '../ui/Page';
 import { Status } from '../ui/Status';
 import { deciderWords } from './outcomeWords';
@@ -165,12 +164,7 @@ function DeciderSteps({ request, now }: { request: RequestDetails; now: number }
         {canUndo && (
           <Button
             pending={pending}
-            onClick={() =>
-              void run(async () => {
-                await undo({ requestIds: [request.id] });
-                notify('The request waits again');
-              })
-            }
+            onClick={() => void run(async () => void (await undo({ requestIds: [request.id] })))}
           >
             Undo
           </Button>

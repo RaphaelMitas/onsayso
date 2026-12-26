@@ -31,6 +31,7 @@ export function RequestDialog({ tool, decider, onClose }: { tool: Tool; decider:
     run(async () => {
       await make({ toolId: tool.id, level, reason });
       notify(`${decider} has your request`);
+      onClose();
     });
 
   return (

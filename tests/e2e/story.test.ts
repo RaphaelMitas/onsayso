@@ -101,7 +101,9 @@ test('declining tells Mira what to do instead', async ({ demo }) => {
   await selin.getByRole('button', { name: 'Decline' }).click();
   await selin.getByLabel('What should Mira do instead?').fill('Send refunds to me for now.');
   await selin.getByRole('button', { name: 'Decline and send' }).click();
-  await expect(mira.getByText(/Send refunds to me for now/)).toBeVisible();
+  await expect(mira.getByText('Selin did not open Billing admin')).toBeVisible();
+  await expect(mira.getByText(/Selin declined.*Send refunds to me for now/)).toBeVisible();
+  await expect(mira.getByRole('dialog')).toHaveCount(0);
 });
 
 async function watchUntilDone(page: Page) {
