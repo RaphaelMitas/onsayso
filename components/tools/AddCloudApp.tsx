@@ -88,8 +88,12 @@ function AppForm({ app, actions, onBack }: { app: App; actions: AppAction[]; onB
   const [description, setDescription] = useState(app.description);
   const [account, setAccount] = useState<'personal' | 'shared'>('personal');
   const [chosen, setChosen] = useState<Chosen>({});
+  const [record, setRecord] = useState<'yes' | 'no' | null>(null);
 
   const count = Object.keys(chosen).length;
+  const canChange = Object.values(chosen).some((rules) => rules.level === 'change');
+  const recording = record ?? (canChange ? null : 'no');
+  const missing = count === 0 ? 'Pick at least one action.' : !recording && 'Choose if it records what AI apps send.';
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -100,6 +104,7 @@ function AppForm({ app, actions, onBack }: { app: App; actions: AppAction[]; onB
         description,
         account,
         actions: choicesOf(chosen),
+        logInputs: recording === 'yes',
       });
       router.push(`/tools/${slug}`);
     });
@@ -156,14 +161,35 @@ function AppForm({ app, actions, onBack }: { app: App; actions: AppAction[]; onB
         ]}
       />
 
+      <div className="grid gap-2">
+        <Choices<'yes' | 'no'>
+          legend="Record what AI apps send?"
+          value={recording}
+          onChange={setRecord}
+          options={[
+            {
+              value: 'yes',
+              label: 'Yes, record it',
+              detail: `If something goes wrong later, the record shows what exactly was sent to ${app.name}. That can include details about customers and colleagues.`,
+            },
+            {
+              value: 'no',
+              label: 'No, only what was done',
+              detail: 'The record shows who did what and when, but not to whom or with which words.',
+            },
+          ]}
+        />
+        <p className="text-soft">Whoever runs this tool can change it later in its settings.</p>
+      </div>
+
       <div className="grid gap-3">
         {!me.isAdmin && <Hint>You will run this tool and decide who gets it. An admin has to turn it on first.</Hint>}
         <Problem>{problem}</Problem>
         <div className="flex flex-wrap items-center gap-3">
-          <Button type="submit" look="primary" pending={pending} disabled={count === 0 || !name.trim()}>
+          <Button type="submit" look="primary" pending={pending} disabled={!!missing || !name.trim()}>
             Add {name.trim() || app.name}
           </Button>
-          {count === 0 && <span className="text-soft">Pick at least one action.</span>}
+          {missing && <span className="text-soft">{missing}</span>}
         </div>
       </div>
     </form>

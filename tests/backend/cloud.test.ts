@@ -95,6 +95,7 @@ const choice = {
   name: 'Linear',
   description: 'Issues',
   account: 'personal' as const,
+  logInputs: false,
   actions: [
     { remoteName: 'LINEAR_SEARCH_ISSUES', level: 'look' as const, check: 'run' as const },
     { remoteName: 'LINEAR_CREATE_LINEAR_ISSUE', level: 'change' as const, check: 'ask' as const },
@@ -171,6 +172,14 @@ describe('choosing a cloud app', () => {
     ]);
     expect(calls[0].query).toMatchObject({ search: 'lin' });
     expect(calls[0].headers.get('x-api-key')).toBe('ak_secret');
+  });
+
+  test('an app is described in its first sentence', async () => {
+    const { as } = await newCompany();
+    const description = 'Linear plans projects. It has shortcuts, roadmaps and a GitHub integration.';
+    stubComposio({ 'GET /toolkits': () => page([listedToolkit('linear', { meta: { description, logo: '' } })]) });
+    const [app] = await as('mira').action(api.cloud.searchApps, { text: '' });
+    expect(app.description).toBe('Linear plans projects.');
   });
 
   test('actions come from every page, and anything unclear counts as a change', async () => {
@@ -276,6 +285,20 @@ describe('adding a cloud app', () => {
     expect(added).toEqual({ slug: 'linear', ownerHasAccess: false });
     expect(await levelOf('jonas', 'linear')).toBeNull();
     expect((await as('jonas').action(api.cloud.addTool, choice)).ownerHasAccess).toBe(true);
+  });
+
+  test('with actions that change something, whoever adds it has to choose if what is sent is recorded', async () => {
+    const company = await newCompany();
+    stubComposio();
+    const { logInputs, ...open } = choice;
+    const add = async (change: Partial<FunctionArgs<typeof api.cloud.addTool>>) => {
+      const { slug } = await company.as('jonas').action(api.cloud.addTool, { ...open, ...change });
+      return (await savedTool(company, await company.toolId(slug))).tool?.logInputs;
+    };
+    await expect(add({})).rejects.toThrow('Choose if the app records what AI apps send');
+    expect(await add({ logInputs })).toBe(false);
+    expect(await add({ logInputs: true })).toBe(true);
+    expect(await add({ actions: choice.actions.slice(0, 1) })).toBe(false);
   });
 
   test('agent names stay short and unique', async () => {

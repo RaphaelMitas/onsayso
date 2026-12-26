@@ -99,7 +99,7 @@ export const searchApps = action({
     return (await searchToolkits(text.trim())).map(({ slug, name, meta }) => ({
       slug,
       name,
-      description: meta.description,
+      description: summaryOf(meta.description),
       logo: meta.logo || null,
     }));
   },
@@ -120,12 +120,16 @@ export const addTool = action({
     description: v.string(),
     account: accountKind,
     actions: choices,
+    logInputs: v.optional(v.boolean()),
   },
   handler: async (ctx, args): Promise<{ slug: string; ownerHasAccess: boolean }> => {
     const { isAdmin } = await ctx.runQuery(internal.cloud.viewer, {});
     if (args.account === 'shared' && !isAdmin) refuse('Only admins can set up a shared account.');
     const name = args.name.trim();
     if (!name) refuse('Enter a name.');
+    if (args.logInputs === undefined && args.actions.some((each) => each.level === 'change')) {
+      refuse('Choose if the app records what AI apps send.');
+    }
     const toolkit = await loadToolkit(args.app);
     await findSignIn(toolkit);
     const { actions } = await describeChoices(toolkit, args.actions);
@@ -136,6 +140,7 @@ export const addTool = action({
       description: args.description.trim(),
       webUrl,
       account: args.account,
+      logInputs: args.logInputs ?? false,
       actions,
     });
   },
@@ -185,6 +190,7 @@ export const saveTool = internalMutation({
     description: v.string(),
     webUrl: v.optional(v.string()),
     account: accountKind,
+    logInputs: v.boolean(),
     actions: newActions,
   },
   handler: async (ctx, { actions, ...app }) => {
@@ -198,7 +204,6 @@ export const saveTool = internalMutation({
       kind: 'cloud',
       status: person.isAdmin ? 'active' : 'draft',
       allowGroups: true,
-      logInputs: false,
       browser: 'own',
     });
     await insertActions(ctx, { toolId, slug, toolkit: app.toolkit, actions });
