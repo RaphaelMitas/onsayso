@@ -1,12 +1,12 @@
 import type { Level } from '@/convex/lib/access';
-import { levelWords } from '@/convex/lib/describe';
+import { levelWords, plural } from '@/convex/lib/describe';
 
 export const levelLabel = {
   look: 'Look up only',
   change: 'Look up and change',
 } satisfies Record<Level, string>;
 
-const roles = ['You', 'The owner', 'An admin'];
+const roles = ['You', 'The owner', 'An admin', 'Your AI app'];
 
 export const isRole = (name: string) => roles.includes(name);
 
@@ -21,6 +21,12 @@ export const upperFirst = (text: string) => text.charAt(0).toUpperCase() + text.
 export const asSentence = (text: string) => (/[^.!?…]$/.test(text) ? `${text}.` : text);
 
 export const joinWords = (words: string[]) => list.format(words);
+
+const choice = new Intl.ListFormat('en-GB', { type: 'disjunction' });
+
+export const orWords = (words: string[]) => choice.format(words);
+
+export const agentName = (name: string, verified: boolean) => (verified ? name : `${name} (name not verified)`);
 
 const MAX_TITLES = 3;
 
@@ -73,6 +79,26 @@ export function dayWords(time: number, now: number) {
 
 export function momentWords(time: number, now: number) {
   return dayWords(time, now) === 'Today' ? `at ${clock(time)}` : `on ${dayMonth(time)} at ${clock(time)}`;
+}
+
+const units = [
+  { ms: DAY, one: 'day', many: 'days' },
+  { ms: 60 * 60_000, one: 'hour', many: 'hours' },
+  { ms: 60_000, one: 'minute', many: 'minutes' },
+  { ms: 1000, one: 'second', many: 'seconds' },
+];
+
+export function durationWords(ms: number) {
+  const rounded = Math.max(1000, ms);
+  const from = units.findIndex((unit) => rounded >= unit.ms);
+  return units
+    .slice(from, from + 2)
+    .map(({ ms: size, one, many }, index, [first]) => {
+      const count = Math.floor((index === 0 ? rounded : rounded % first.ms) / size);
+      return count > 0 ? plural(count, one, many) : null;
+    })
+    .filter((words) => words !== null)
+    .join(' ');
 }
 
 const JUST_NOW = 2 * 60_000;

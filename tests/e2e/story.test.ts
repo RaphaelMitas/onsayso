@@ -94,7 +94,7 @@ test('declining tells Mira what to do instead', async ({ demo }) => {
   await mira.getByRole('button', { name: 'Request access' }).click();
   await mira.getByRole('dialog').getByRole('textbox').fill('Refund ride 88213, the dock never locked.');
   await mira.getByRole('dialog').locator('button[type=submit]').click();
-  await expect(mira.getByText('Waiting for Selin')).toBeVisible();
+  await expect(mira.getByRole('img', { name: /is waiting for Selin/ })).toBeVisible();
   const selin = await demo.as('Selin Kaya');
   await selin.goto('/requests');
   await selin.getByRole('link', { name: /Mira Adler/ }).click();
@@ -105,12 +105,12 @@ test('declining tells Mira what to do instead', async ({ demo }) => {
 });
 
 async function watchUntilDone(page: Page) {
-  await page.getByRole('main').getByRole('link', { name: 'Watch an agent' }).click();
+  await page.getByRole('main').getByRole('link', { name: 'Watch it happen' }).click();
   await page.getByRole('button', { name: 'Send' }).click();
   await expect(page.getByText(/I asked Selin, who decides/)).toBeVisible();
   await page.getByRole('button', { name: 'Be Selin and decide' }).click();
   await page.getByRole('button', { name: 'Open for Mira' }).click();
-  await page.getByRole('button', { name: 'Be Mira and see what the agent does' }).click();
+  await page.getByRole('button', { name: 'Be Mira and see what happens' }).click();
   await page.getByRole('link', { name: 'Look at it' }).click();
   await page.getByRole('button', { name: 'Refund €14.20 to Jule Peters' }).click();
   await page.getByRole('link', { name: 'Back to the agent' }).click();
@@ -126,7 +126,7 @@ test('a yes to less than the agent needs leaves a way on', async ({ demo }) => {
   await page.getByRole('button', { name: 'Be Selin and decide' }).click();
   await page.getByText('Look up payments', { exact: true }).click();
   await page.getByRole('button', { name: 'Open for Mira' }).click();
-  await page.getByRole('button', { name: 'Be Mira and see what the agent does' }).click();
+  await page.getByRole('button', { name: 'Be Mira and see what happens' }).click();
   await expect(page.getByRole('button', { name: 'Ask again' })).toBeVisible();
 });
 

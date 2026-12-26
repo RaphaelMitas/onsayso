@@ -7,22 +7,25 @@ import { callStates } from '@/components/activity/Timeline';
 import { RestartDialog } from '@/components/shell/RestartDialog';
 import { useViewer } from '@/components/shell/viewer';
 import { Button, ButtonLink } from '@/components/ui/Button';
+import type { ChainState } from '@/components/ui/Chain';
+import { Chain } from '@/components/ui/Chain';
 import { Facts } from '@/components/ui/Facts';
 import { Problem } from '@/components/ui/Message';
 import { Missing, Page, PageLoading, Section } from '@/components/ui/Page';
 import { Status } from '@/components/ui/Status';
 import { EnterAs } from '@/components/watch/EnterAs';
-import { Said, ToolCall } from '@/components/watch/Said';
+import { Coming, Said, ToolCall } from '@/components/watch/Said';
 import type { Scene } from '@/components/watch/WatchOffer';
 import { OtherSide, useOtherSide } from '@/components/watch/WatchOffer';
 import { api } from '@/convex/_generated/api';
 import { SCRIPTED_AGENT } from '@/convex/lib/scriptedAgent';
 import { useRun } from '@/lib/useRun';
-import { clock, firstName } from '@/lib/words';
+import { clock, durationWords, firstName } from '@/lib/words';
 
 const RECENT_CALLS = 10;
-const TITLE = 'Watch an agent';
-const refund = { title: 'Issue refunds', name: 'billing_create_refund' };
+const TITLE = 'Watch it happen';
+const RESULT = '€14.20 refunded';
+const refundIn = (tool: string) => ({ title: 'Refund €14.20 to Jule Peters', tool, name: 'billing_create_refund' });
 
 type Request = NonNullable<Scene['request']>;
 type Check = NonNullable<Scene['check']>;
@@ -30,24 +33,70 @@ type Check = NonNullable<Scene['check']>;
 export default function WatchPage() {
   const { me } = useViewer();
   const scene = useQuery(api.demoAgent.scene);
-  const otherSide = useOtherSide();
   if (scene === undefined) return <PageLoading title={TITLE} />;
-  if (scene === null) return <Missing title="This is only here in the demo">Connect your own agent instead.</Missing>;
-  if (scene.isOpen && !scene.hasStarted && otherSide) {
-    return (
-      <Page title={TITLE} intro={`${scene.tool.name} is already open for you, so your agent does not have to ask.`}>
-        <OtherSide star={otherSide} owner={scene.owner.name} />
-      </Page>
-    );
-  }
+  if (scene === null) return <Missing title="This is only here in the demo">Connect your own AI app instead.</Missing>;
   const name = firstName(me.name);
+  if (scene.isOpen && !scene.hasStarted) return <NothingToAsk scene={scene} />;
   return (
     <Page
       title={TITLE}
-      intro={`${name} ${scene.isOpen ? 'wanted a refund made, but the agent had no access' : 'wants a refund made, but the agent has no access yet'}. See who decides, what ${name} confirms and what is recorded. The agent’s lines are scripted. The rules, requests and records are the real ones.`}
+      intro={`${name} wants one refund made. The AI app’s lines are written in advance. The rules, the request and the record are the real ones.`}
     >
       <Conversation scene={scene} />
     </Page>
+  );
+}
+
+function NothingToAsk({ scene }: { scene: Scene }) {
+  const { me } = useViewer();
+  const [restarting, setRestarting] = useState(false);
+  const otherSide = useOtherSide();
+  const { tool, owner } = scene;
+  return (
+    <Page
+      title={TITLE}
+      intro={`${tool.name} is already open for ${firstName(me.name)}, so the AI app has nothing to ask.`}
+    >
+      <Picture scene={scene} />
+      {otherSide && <OtherSide star={otherSide} owner={owner.name} />}
+      <div className="flex flex-wrap gap-2">
+        <Button look={otherSide ? 'secondary' : 'primary'} onClick={() => setRestarting(true)}>
+          Start the demo over
+        </Button>
+        <Say label="Watch the refund anyway" look="secondary" />
+      </div>
+      {restarting && <RestartDialog next="/watch" onClose={() => setRestarting(false)} />}
+    </Page>
+  );
+}
+
+function pictureOf({ check, isOpen, request }: Scene, name: string): { state: ChainState; note?: string } {
+  const notes = {
+    waiting: `Waiting for ${name}’s OK`,
+    running: 'Working on it',
+    failed: 'Nothing was refunded',
+    stopped: 'Nothing was refunded',
+    expired: 'Nothing was refunded',
+    unknown: 'Not clear if it worked',
+  };
+  if (check) return check.status === 'done' ? { state: 'done' } : { state: 'open', note: notes[check.status] };
+  if (isOpen) return { state: 'open' };
+  return { state: request?.status === 'waiting' ? 'waiting' : 'locked' };
+}
+
+function Picture({ scene }: { scene: Scene }) {
+  const { me } = useViewer();
+  return (
+    <div className="sticky top-2 z-10 rounded-xl border border-line bg-raised px-4 py-3.5 shadow-[0_6px_20px_-14px_rgb(0_0_0/0.35)] sm:px-8">
+      <Chain
+        person={me.name}
+        agent={SCRIPTED_AGENT}
+        tool={scene.tool}
+        owner={scene.owner.name}
+        result={RESULT}
+        {...pictureOf(scene, firstName(me.name))}
+      />
+    </div>
   );
 }
 
@@ -55,26 +104,46 @@ function showLatest(node: HTMLElement | null) {
   node?.scrollIntoView({ block: 'nearest' });
 }
 
+function comingAfter({ hasStarted, isOpen, check, owner, tool }: Scene, name: string) {
+  const steps = [
+    `${name} asks the AI app.`,
+    `${tool.name} is locked, so the AI app asks ${firstName(owner.name)}.`,
+    `${firstName(owner.name)} decides.`,
+    `${name} checks the exact refund and says OK.`,
+    'The refund is made, and the record says who, what and when.',
+  ].map((text, index) => ({ number: index + 1, text }));
+  if (check) return check.status === 'waiting' ? steps.slice(4) : [];
+  if (isOpen) return steps.slice(3);
+  return steps.slice(hasStarted ? 2 : 1);
+}
+
 function Conversation({ scene }: { scene: Scene }) {
   const { me } = useViewer();
   const { results } = usePaginatedQuery(api.activity.mine, {}, { initialNumItems: RECENT_CALLS });
   const { wish, hasStarted, isOpen, check, request, tool } = scene;
-  const call = check && results.find(({ agent }) => agent === SCRIPTED_AGENT);
+  const own = results.filter(({ agent }) => agent === SCRIPTED_AGENT);
+  const call = check && own[0];
   const isFinished = check && check.status !== 'waiting' && check.status !== 'running';
+  const isAllowed = request?.status === 'approved' && (isOpen || check !== null);
   const stage = [hasStarted, isOpen, request?.status, check?.status, call?.id].join();
   return (
-    <div className="grid gap-9">
+    <div className="grid gap-8">
+      <Picture scene={scene} />
       <ol className="grid gap-6" aria-live="polite">
         <Said by={me.name}>
           <p>{wish}</p>
           {!hasStarted && <Say label="Send" />}
         </Said>
         {hasStarted && !isOpen && !check && <Locked scene={scene} />}
-        {hasStarted && isOpen && request?.status === 'approved' && (
+        {hasStarted && isAllowed && (
           <>
             <Locked scene={scene} />
             <Said by={request.decidedBy ?? scene.owner.name}>
-              <p>Opened {tool.name} for you: look up and change.</p>
+              <p>
+                {isOpen
+                  ? `Opened ${tool.name} for ${firstName(me.name)}: look up and change.`
+                  : 'Allowed exactly this, once.'}
+              </p>
             </Said>
           </>
         )}
@@ -87,14 +156,19 @@ function Conversation({ scene }: { scene: Scene }) {
           </Said>
         )}
         {check && <Checked check={check} call={call} toolName={tool.name} />}
+        <li key={stage} ref={showLatest} aria-hidden="true" className="-mt-6 h-0 scroll-mb-24" />
+        {comingAfter(scene, firstName(me.name)).map(({ number, text }) => (
+          <Coming key={number} number={number}>
+            {text}
+          </Coming>
+        ))}
       </ol>
-      {isFinished && call && <Recorded call={call} slug={tool.slug} />}
-      <div key={stage} ref={showLatest} className="scroll-mb-24" />
+      {isFinished && call && <Recorded call={call} before={own[1]} scene={scene} />}
     </div>
   );
 }
 
-function Say({ label, look = 'primary' }: { label: string; look?: 'primary' | 'quiet' }) {
+function Say({ label, look = 'primary' }: { label: string; look?: 'primary' | 'secondary' | 'quiet' }) {
   const say = useAction(api.demoAgent.say);
   const { run, pending, problem } = useRun();
   return (
@@ -114,14 +188,15 @@ function Say({ label, look = 'primary' }: { label: string; look?: 'primary' | 'q
 
 function Locked({ scene }: { scene: Scene }) {
   const { owner, tool, request, isOpen } = scene;
-  const isStuck = !request || request.status === 'withdrawn' || (request.status === 'approved' && !isOpen);
+  const isStuck =
+    !request || request.status === 'withdrawn' || (request.status === 'approved' && !isOpen && !scene.check);
   return (
     <>
       <Said by={SCRIPTED_AGENT} isAgent>
-        <ToolCall action={refund} answer={`Locked. ${owner.name} decides who can use it.`} />
+        <ToolCall action={refundIn(tool.name)} answer={`Locked. ${owner.name} decides who can use it.`} />
         {isStuck ? (
           <>
-            <p>I can’t issue refunds in {tool.name} for you right now.</p>
+            <p>I can’t make this refund for you right now.</p>
             <Say label="Ask again" />
           </>
         ) : (
@@ -136,7 +211,7 @@ function Locked({ scene }: { scene: Scene }) {
       {request?.status === 'declined' && (
         <Said by={request.decidedBy ?? owner.name}>
           <p>Declined: “{request.note}”</p>
-          <Say label="Let the agent ask again" />
+          <Say label="Let the AI app ask again" />
         </Said>
       )}
     </>
@@ -146,7 +221,7 @@ function Locked({ scene }: { scene: Scene }) {
 function askedWords({ agent }: Request, { owner, tool }: Scene) {
   const name = firstName(owner.name);
   if (agent === SCRIPTED_AGENT) {
-    return `I can’t issue refunds for you yet. I asked ${name}, who decides about ${tool.name}, and said why. I’ll go on as soon as there is an answer.`;
+    return `I can’t make this refund for you yet. I asked ${name}, who decides about ${tool.name}, and said why. I’ll go on as soon as there is an answer.`;
   }
   const asked = agent ? `${agent} already asked ${name} for you` : `You already asked ${name}`;
   return `${tool.name} is locked. ${asked}, so I’ll wait for the answer.`;
@@ -168,7 +243,7 @@ function Checked({ check, call, toolName }: { check: Check; call: Call | null | 
   return (
     <>
       <Said by={SCRIPTED_AGENT} isAgent>
-        <ToolCall action={refund} answer={`Allowed for ${me.name}. Needs an OK first.`} />
+        <ToolCall action={refundIn(toolName)} answer={`Allowed for ${me.name}. Needs an OK first.`} />
         <p>Refunds always need your OK, so look at the exact amount first.</p>
         {check.status === 'waiting' && (
           <ButtonLink href={`/checks/${check.id}`} look="primary">
@@ -191,31 +266,49 @@ function Checked({ check, call, toolName }: { check: Check; call: Call | null | 
   );
 }
 
-function Recorded({ call, slug }: { call: Call; slug: string }) {
+type RecordedProps = { call: Call; before: Call | undefined; scene: Scene };
+
+function Recorded({ call, before, scene }: RecordedProps) {
   const { me } = useViewer();
   const [restarting, setRestarting] = useState(false);
+  const { slug } = scene.tool;
   const opening = useQuery(api.activity.opened)?.find((each) => each.slug === slug && each.kind === 'opened');
   const { tone, word } = callStates[call.status];
+  const askedAt = before?.status === 'refused' ? before.at : call.at;
+  const isDone = call.status === 'done';
   return (
-    <Section title="What was recorded" note="Only you see this, unless an admin opens it with a reason.">
-      <Facts
-        facts={[
-          { label: 'Person', value: me.name },
-          { label: 'Agent', value: call.agent },
-          { label: 'Tool', value: call.tool },
-          { label: 'Action', value: call.label ?? call.action },
-          { label: 'Result', value: <Status tone={tone}>{word}</Status> },
-          ...(call.confirmedAt ? [{ label: 'Confirmed by', value: `${me.name} at ${clock(call.confirmedAt)}` }] : []),
-          ...(opening ? [{ label: 'Opened by', value: `${opening.by ?? 'Someone'} at ${clock(opening.at)}` }] : []),
-        ]}
-      />
-      <div className="mt-5 flex flex-wrap gap-2">
-        <ButtonLink href="/activity" look={call.status === 'done' ? 'primary' : 'secondary'}>
-          See your activity
-        </ButtonLink>
-        <Button onClick={() => setRestarting(true)}>Watch from the start</Button>
-      </div>
-      {restarting && <RestartDialog next="/watch" onClose={() => setRestarting(false)} />}
-    </Section>
+    <>
+      {isDone && (
+        <div className="rounded-xl border border-line bg-side px-5 py-4">
+          <p className="text-base font-semibold">
+            From asking to done: {durationWords((call.confirmedAt ?? call.at) - askedAt)}.
+          </p>
+          <p className="mt-0.5 max-w-prose text-soft">
+            How would this go in your company today? Who would have to be asked, and where could you see afterwards who
+            did it?
+          </p>
+        </div>
+      )}
+      <Section title="What was recorded" note="Only you see this, unless an admin opens it with a reason.">
+        <Facts
+          facts={[
+            { label: 'Person', value: me.name },
+            { label: 'AI app', value: call.agent },
+            { label: 'Tool', value: call.tool },
+            { label: 'Action', value: call.label ?? call.action },
+            { label: 'Result', value: <Status tone={tone}>{word}</Status> },
+            ...(call.confirmedAt ? [{ label: 'Confirmed by', value: `${me.name} at ${clock(call.confirmedAt)}` }] : []),
+            ...(opening ? [{ label: 'Opened by', value: `${opening.by ?? 'Someone'} at ${clock(opening.at)}` }] : []),
+          ]}
+        />
+        <div className="mt-5 flex flex-wrap gap-2">
+          <ButtonLink href="/activity" look={isDone ? 'primary' : 'secondary'}>
+            See your activity
+          </ButtonLink>
+          <Button onClick={() => setRestarting(true)}>Watch from the start</Button>
+        </div>
+        {restarting && <RestartDialog next="/watch" onClose={() => setRestarting(false)} />}
+      </Section>
+    </>
   );
 }
