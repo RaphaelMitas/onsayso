@@ -7,10 +7,10 @@ import { useQuery } from 'convex/react';
 import type { ComponentType, ReactNode } from 'react';
 import { useState } from 'react';
 import { api } from '@/convex/_generated/api';
-import { scoreOf, termsOf, wordsOf } from '@/convex/lib/ownWords';
+import { hasAll, scoreOf, termsOf, wordsOf } from '@/convex/lib/ownWords';
 import { useLatest } from '@/lib/useLatest';
 import { firstName, levelLabel } from '@/lib/words';
-import { Dialog } from '../ui/Dialog';
+import { Dialog, endAtTitle } from '../ui/Dialog';
 import { searchClass, SearchMark } from '../ui/Fields';
 import {
   AccessIcon,
@@ -57,6 +57,13 @@ const makeGroup: Place = {
   label: 'Make a group',
   icon: GroupsIcon,
   words: 'new create team',
+};
+
+const addToGroup: Place = {
+  href: '/groups',
+  label: 'Add people to a group',
+  icon: GroupsIcon,
+  words: 'person member colleague join team',
 };
 
 const adminPages: Place[] = [
@@ -152,13 +159,13 @@ function IconTile({ icon: Icon }: { icon: Icon }) {
 
 type Section = { title: string; options: PickerOption[] };
 
-function bestFirst(sections: Section[], text: string): Section[] {
+function bestFirst(sections: Section[], text: string, commands: string[]): Section[] {
   const typed = wordsOf(text).join(' ');
   const nameOf = (option: PickerOption) => wordsOf(option.name).join(' ');
-  const isBest = (option: PickerOption) => typed !== '' && nameOf(option).startsWith(typed);
-  const best = sections
-    .flatMap(({ options }) => options.filter(isBest))
-    .sort((a, b) => Number(nameOf(b) === typed) - Number(nameOf(a) === typed));
+  const isNamed = (option: PickerOption) => typed !== '' && nameOf(option).startsWith(typed);
+  const isBest = (option: PickerOption) => isNamed(option) || commands.includes(option.key);
+  const rankOf = (option: PickerOption) => Number(nameOf(option) === typed) + Number(isNamed(option));
+  const best = sections.flatMap(({ options }) => options.filter(isBest)).sort((a, b) => rankOf(b) - rankOf(a));
   const others = sections.map(({ title, options }) => ({ title, options: options.filter((each) => !isBest(each)) }));
   return [{ title: 'Best match', options: best }, ...others].filter(({ options }) => options.length > 0);
 }
@@ -177,12 +184,15 @@ function useSections(pages: Page[], text: string, onGo: () => void) {
     onPick: onGo,
   });
   const terms = termsOf(text);
+  const keyOf = ({ href, label }: Place) => `${href} ${label}`;
   const placeOptions = (places: Place[]) =>
     places
       .filter(
         ({ label, words = '' }) => terms.length === 0 || scoreOf(terms, [{ text: `${label} ${words}`, weight: 1 }]),
       )
-      .map(({ href, label, icon, meta }) => option(`${href} ${label}`, href, label, <IconTile icon={icon} />, meta));
+      .map((place) => option(keyOf(place), place.href, place.label, <IconTile icon={place.icon} />, place.meta));
+  const commands = [...(me.isAdmin ? forAdmins : []), makeGroup, addToGroup, wishFor('', me.isAdmin)];
+  const meant = terms.length > 1 ? commands.filter(({ label, words }) => hasAll(terms, `${label} ${words}`)) : [];
 
   const { tools = [], actions = [], groups = [], people = [], requests = [] } = (terms.length > 0 && found) || {};
   const sections: Section[] = [
@@ -225,7 +235,7 @@ function useSections(pages: Page[], text: string, onGo: () => void) {
             `In ${tool.name}`,
           ),
         ),
-        ...placeOptions([...(me.isAdmin ? forAdmins : []), makeGroup, wishFor('', me.isAdmin)]),
+        ...placeOptions(commands),
       ],
     },
     {
@@ -260,11 +270,22 @@ function useSections(pages: Page[], text: string, onGo: () => void) {
     },
   ];
   const isLoading = latest === undefined;
-  const shown = bestFirst(sections, text);
-  if (terms.length > 0 && !isLoading && shown.length === 0) {
+  const shown = bestFirst(sections, text, meant.map(keyOf));
+  const isNothing = terms.length > 0 && !isLoading && shown.length === 0;
+  const helpDesk = useQuery(api.find.helpDesk, isNothing ? {} : 'skip');
+  if (isNothing) {
     const { href, label, icon } = wishFor(text, me.isAdmin);
     const wish = option('wish', href, label, <IconTile icon={icon} />, `“${text.trim()}”`);
-    return { isLoading, sections: [{ title: 'Nothing found here', options: [wish] }] };
+    const report = helpDesk && [
+      option(
+        'report',
+        `/tools/${helpDesk.tool.slug}`,
+        `Something not working? ${helpDesk.title}`,
+        <ToolMark slug={helpDesk.tool.slug} name={helpDesk.tool.name} size="small" />,
+        `In ${helpDesk.tool.name}`,
+      ),
+    ];
+    return { isLoading, sections: [{ title: 'Nothing found here', options: [wish, ...(report ?? [])] }] };
   }
   return { isLoading, sections: shown };
 }
@@ -272,7 +293,10 @@ function useSections(pages: Page[], text: string, onGo: () => void) {
 function Finder({ pages, onClose }: { pages: Page[]; onClose: () => void }) {
   const [text, setText] = useState('');
   const [moved, setMoved] = useState<{ list: string; value: string | null } | null>(null);
-  const { sections, isLoading } = useSections(pages, text, onClose);
+  const { sections, isLoading } = useSections(pages, text, () => {
+    endAtTitle();
+    onClose();
+  });
   const list = `${isLoading} ${text}`;
   const first = text === '' ? null : (sections[0]?.options[0]?.key ?? null);
   return (
