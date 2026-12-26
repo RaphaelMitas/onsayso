@@ -59,18 +59,18 @@ With 900 people, connect the company directory. Pausing everyone who leaves by h
 
 ## Who is responsible for what
 
-| Who                                             | For what                                                                                |
-| ----------------------------------------------- | --------------------------------------------------------------------------------------- |
-| Managing director                               | The decision, the contracts with the services, and the agreement with the works council |
-| Admins, at least two                            | People, groups, settings, updates, backups, and requests nobody answers                 |
-| Owner of a tool                                 | Who can use it, which actions AI apps may do, and which always need a yes               |
-| Each person                                     | What their AI app does with their access, and every change they said yes to             |
-| Convex, WorkOS, Composio, Resend, your web host | Running their own service, as far as your contract with them says                       |
-| Whoever wrote this software                     | Nothing you could rely on in a contract. See "Who helps"                                |
+| Who                                             | For what                                                                                                    |
+| ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Managing director                               | The decision, the contracts with the services, and the agreement with the works council                     |
+| Admins, at least two                            | People, groups, settings, updates, backups, and requests nobody answers                                     |
+| Owner of a tool                                 | Who can use it, which actions AI apps may do and which always need a yes, and if what they send is recorded |
+| Each person                                     | What their AI app does with their access, and every change they said yes to                                 |
+| Convex, WorkOS, Composio, Resend, your web host | Running their own service, as far as your contract with them says                                           |
+| Whoever wrote this software                     | Nothing you could rely on in a contract. See "Who helps"                                                    |
 
 Ask each service for a data processing agreement before real names go in. The page "What we store" in the app lists which service receives what. You can print it, in English and in German.
 
-What people do is recorded with their name. In Germany the works council usually has a say in that (§ 87 (1) no. 6 of the Works Constitution Act). This page is not legal advice.
+What people do is recorded with their name. What exactly an AI app sent, for example a customer’s name, is recorded too. For office tools the owner can switch that off, for a cloud app you choose when you add it. In Germany the works council usually has a say in that (§ 87 (1) no. 6 of the Works Constitution Act). This page is not legal advice.
 
 ## What has not been tested
 
@@ -138,21 +138,21 @@ Nobody is on call. This is open source: you can report a problem on [GitHub](htt
 
 ## A pilot of 30 days
 
-One group, three tools, one page of numbers. Under "This week" the button "Set up a pilot" opens the tools and gives you the message to send. "End the pilot" shows the result on one page to print, where you write down the decision.
+One group, three tools, one page of numbers. Under "This week" the button "Set up a pilot" opens the tools and gives you the message to send. It does not take away what people can already do, and it says so. "End the pilot" shows the result on one page to print, where you write down the decision.
 
-| When   | What                                                                                                                                                                                                                                                                             |
-| ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Before | Choose a group of ten people or more who already work with the same tools. Take one tool they look things up in every day, one where they change something small, and one that needs a request. Talk to the works council. Write down how long a request for access takes today. |
-| Day 1  | Open the tools for looking things up only. Send the message. Sit with two people while they connect.                                                                                                                                                                             |
-| Week 1 | Answer every request on the same day. Ask what did not work.                                                                                                                                                                                                                     |
-| Week 2 | Open changes in one tool. Keep the check for everything that costs money or that a customer sees.                                                                                                                                                                                |
-| Week 3 | Look at "The last three months" and at "What AI apps can change here" with the owner of each tool.                                                                                                                                                                               |
-| Day 30 | Print the page behind "End the pilot". Decide: go on, change something, or stop. If you stop, the app can close what the pilot opened, and nothing else.                                                                                                                         |
+| When   | What                                                                                                                                                                                                                                                                                                                                                            |
+| ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Before | Choose a group of ten people or more who already work with the same tools. Take one tool they look things up in every day, one where they change something small, and one that needs a request. Talk to the works council. Write down how long a request for access takes today, under "The last three months". The pilot page shows it next to the new number. |
+| Day 1  | Open the tools for looking things up only. Send the message. Sit with two people while they connect.                                                                                                                                                                                                                                                            |
+| Week 1 | Answer every request on the same day. If someone needs something only once, allow only that. Ask what did not work.                                                                                                                                                                                                                                             |
+| Week 2 | Open changes in one tool. Keep the check for everything that costs money or that a customer sees.                                                                                                                                                                                                                                                               |
+| Week 3 | Look at "The last three months" and at "What AI apps can change here" with the owner of each tool.                                                                                                                                                                                                                                                              |
+| Day 30 | Print the page behind "End the pilot". Decide: go on, change something, or stop. If you stop, the app can close what the pilot opened. What someone changed since, for example in week 2, stays open until you close it yourself.                                                                                                                               |
 
 What to measure, and where:
 
 - How many of the group used it. "This week" shows it for groups of ten or more, once five have joined in, so nobody can be picked out.
-- How long people waited for a yes, against the time you wrote down before.
+- How long people waited for a yes, against the time you wrote down before. The page shows it once five people got a yes.
 - How many changes were confirmed, and how many the person stopped. If one in four is stopped, find out why before you open more.
 - Ask five people: which task did you stop doing by hand? The app can’t know that.
 
