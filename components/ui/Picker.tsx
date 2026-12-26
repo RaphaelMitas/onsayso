@@ -3,8 +3,16 @@
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@ui-sdk/react/command';
 import type { ReactNode } from 'react';
 import { searchClass, SearchMark } from './Fields';
+import { DoneIcon } from './icons';
 
-type PickerOption = { key: string; mark: ReactNode; name: string; meta?: string; onPick: () => void };
+type PickerOption = {
+  key: string;
+  mark: ReactNode;
+  name: string;
+  meta?: string;
+  isPicked?: boolean;
+  onPick: () => void;
+};
 
 type PickerProps = {
   label: string;
@@ -40,10 +48,16 @@ export function Picker({ label, text, onText, options, empty }: PickerProps) {
               className="flex cursor-pointer items-center gap-3 px-3 py-2 data-highlighted:bg-fill"
             >
               {option.mark}
-              <span className="min-w-0">
+              <span className="min-w-0 flex-1">
                 <span className="block font-medium wrap-anywhere">{option.name}</span>
                 {option.meta && <span className="block text-soft">{option.meta}</span>}
               </span>
+              {option.isPicked && (
+                <>
+                  <DoneIcon className="size-4.5" />
+                  <span className="sr-only">Picked</span>
+                </>
+              )}
             </CommandItem>
           ))}
         </CommandList>
