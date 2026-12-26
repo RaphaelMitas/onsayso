@@ -3,8 +3,18 @@ import type { QueryCtx } from '../_generated/server';
 import { matches } from './matching';
 
 const PER_SEARCH = 100;
+const MAX_INVITED = 1000;
+const INVITED_LONG_AGO = 3 * 24 * 60 * 60_000;
 
 type Find = { text: string; limit: number; withPaused?: boolean };
+
+export async function neverSignedIn(ctx: QueryCtx, now: number) {
+  const people = await ctx.db
+    .query('people')
+    .withIndex('by_subject', (q) => q.eq('subject', undefined).lt('_creationTime', now - INVITED_LONG_AGO))
+    .take(MAX_INVITED);
+  return people.filter((person) => person.status === 'active' && person.directoryUserId === undefined);
+}
 
 export async function findPeople(ctx: QueryCtx, { text, limit, withPaused = false }: Find) {
   const people = () => ctx.db.query('people');

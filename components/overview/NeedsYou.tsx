@@ -1,4 +1,5 @@
 import type { FunctionReturnType } from 'convex/server';
+import Link from 'next/link';
 import type { api } from '@/convex/_generated/api';
 import { peopleWords, plural } from '@/convex/lib/describe';
 import { firstName, joinWords } from '@/lib/words';
@@ -7,7 +8,7 @@ import { Row, Rows } from '../ui/Rows';
 
 type Needs = FunctionReturnType<typeof api.overview.week>['needs'];
 type Looped = FunctionReturnType<typeof api.loops.recent>;
-type Waiting = { looped: Looped; requests: number; checks: number; agreements: number };
+type Waiting = { looped: Looped; requests: number; others: number; checks: number; agreements: number };
 type Task = { key: string; title: string; detail?: string; button: string; href: string };
 
 const SHOWN = 5;
@@ -134,7 +135,7 @@ function tasksIn(needs: Needs, waiting: Waiting): Task[] {
             title: `${peopleWords(needs.invited.length)} got an invitation but never signed in`,
             detail: `${namesIn(needs.invited)}. Send the message again, or pause them.`,
             button: 'See them',
-            href: `/access?who=${needs.invited[0].id}`,
+            href: '/access/not-signed-in',
           },
         ]
       : []),
@@ -158,9 +159,18 @@ export function NeedsYou({ needs, waiting }: { needs: Needs; waiting: Waiting })
       <p className="border-y border-line py-5">
         <span className="font-medium">Nothing needs you right now.</span>{' '}
         <span className="text-soft">
-          No requests are waiting, every tool and group has someone active, and nobody you invited has been missing for
-          more than three days.
+          No requests are waiting for you, every tool and group has someone active, and nobody you invited has been
+          missing for more than three days.
         </span>
+        {waiting.others > 0 && (
+          <>
+            {' '}
+            <Link href="/requests" className="font-medium underline underline-offset-3">
+              {plural(waiting.others, 'request waits for its owner', 'requests wait for their owners')}
+            </Link>
+            .
+          </>
+        )}
       </p>
     );
   }

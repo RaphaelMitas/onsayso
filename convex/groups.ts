@@ -196,7 +196,8 @@ export const removeMember = mutation({
     await ctx.db.delete('memberships', existing._id);
     await keepCompany(ctx, actor, group);
     const name = await nameOf(ctx, personId);
-    await log(ctx, { kind: 'group.left', actorId: actor._id, groupId, personId, detail: `Removed ${name}` });
+    const detail = `Removed ${name} from ${group.name}`;
+    await log(ctx, { kind: 'group.left', actorId: actor._id, groupId, personId, detail });
     const other = (await groupsOf(ctx, personId)).find((found) => found.group._id === groupId);
     return { stillThrough: other?.included ?? null };
   },
@@ -233,7 +234,9 @@ export const includeGroup = mutation({
       kind: include ? 'group.joined' : 'group.left',
       actorId: actor._id,
       groupId,
-      detail: include ? `Added everyone in ${inner.name}` : `Removed everyone in ${inner.name}`,
+      detail: include
+        ? `Added everyone in ${inner.name} to ${group.name}`
+        : `Removed everyone in ${inner.name} from ${group.name}`,
     });
   },
 });

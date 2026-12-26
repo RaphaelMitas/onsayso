@@ -20,7 +20,7 @@ import { readPeople } from './readPeople';
 
 const MOST = 100;
 
-type Invited = { count: number; groups: string[] };
+type Invited = { count: number; added: number; groups: string[] };
 
 export function InvitePeople() {
   const [open, setOpen] = useInAddress('do', 'invite');
@@ -69,11 +69,11 @@ function InviteDialog({ onInvited, onClose }: { onInvited: (invited: Invited) =>
   };
   const confirm = () =>
     run(async () => {
-      const { invited } = await inviteMany({
+      const { invited, added } = await inviteMany({
         people: people.map(({ email, name }) => ({ email, name })),
         groupIds: groups.map(({ id }) => id),
       });
-      onInvited({ count: invited, groups: groups.map(({ name }) => name) });
+      onInvited({ count: invited, added, groups: groups.map(({ name }) => name) });
     }).then(() => false);
 
   return (
@@ -180,7 +180,7 @@ function InviteDialog({ onInvited, onClose }: { onInvited: (invited: Invited) =>
   );
 }
 
-function SendMessage({ count, groups, onClose }: Invited & { onClose: () => void }) {
+function SendMessage({ count, added, groups, onClose }: Invited & { onClose: () => void }) {
   const settings = useQuery(api.settings.get);
   const isIn = groups.length > 0 ? `in ${joinWords(groups)}` : 'in no group yet';
   return (
@@ -189,6 +189,8 @@ function SendMessage({ count, groups, onClose }: Invited & { onClose: () => void
         <>
           <p>
             {count === 1 ? 'This person is' : 'They are'} {isIn}.
+            {added > 0 &&
+              ` ${plural(added, 'person who was already here is', 'people who were already here are')} in ${groups.length === 1 ? 'it' : 'them'} now, too.`}
           </p>
           <p>Nobody was sent an email. Send this yourself, it says all they need to know:</p>
           {settings ? <InviteMessage settings={settings} /> : <RowsLoading count={1} />}

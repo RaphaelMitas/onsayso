@@ -89,7 +89,7 @@ const alsoUnder: Record<string, string[]> = {
   '/checks': ['/checks/'],
   '/requests': ['/requests/'],
   '/groups': ['/groups/'],
-  '/access': ['/activity/'],
+  '/access': ['/access/', '/activity/'],
   '/overview': ['/overview/', '/wishes', '/usage', '/changes', '/report'],
 };
 
