@@ -322,7 +322,10 @@ describe('this week', () => {
       ['records', 1],
       ['asked', 1],
     ]);
-    expect(changed[1].latest).toBeNull();
+    expect(changed[1]).toMatchObject({ latest: null, about: null });
+    const priya = await personId('priya');
+    await as('jonas').mutation(api.people.update, { personId: priya, status: 'suspended' });
+    expect((await week(company)).changed[0]).toMatchObject({ topic: 'people', about: 'Priya Nair' });
     expect((await week(company, 8 * DAY)).changed).toEqual([]);
   });
 });

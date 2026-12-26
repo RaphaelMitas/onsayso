@@ -8,6 +8,7 @@ import { countsOf, endingsIn, enoughDid, halfAnsweredWithin, reached } from './l
 import { plural } from './lib/describe';
 import { showsNumbers, usageIn } from './lib/months';
 import { stuckRequests, withoutOwner } from './lib/oversight';
+import { nameOf } from './lib/present';
 import { refuse } from './lib/refuse';
 import type { Settings } from './lib/settings';
 import { loadSettings, saveSettings } from './lib/settings';
@@ -83,7 +84,11 @@ async function changedSince(ctx: QueryCtx, since: number) {
       topic,
       count,
       latest: topic === 'records' ? null : latest.detail,
-      tool: (latest.toolId && (await ctx.db.get('tools', latest.toolId))?.name) ?? null,
+      about: latest.toolId
+        ? ((await ctx.db.get('tools', latest.toolId))?.name ?? null)
+        : topic === 'people'
+          ? await nameOf(ctx, latest.personId)
+          : null,
     })),
   );
 }

@@ -18,10 +18,10 @@ const words = {
   settings: 'Settings changed',
 } satisfies Record<Changed[number]['topic'], string>;
 
-function latestWords({ count, latest, tool }: Changed[number]) {
+function latestWords({ count, latest, about }: Changed[number]) {
   const times = count === 1 ? 'Once' : plural(count, 'time', 'times');
   if (!latest) return times;
-  const place = tool && !latest.includes(tool) ? ` (${tool})` : '';
+  const place = about && !latest.includes(about) ? ` (${about})` : '';
   return `${times}. ${count === 1 ? '' : 'Latest: '}${asSentence(`${latest}${place}`)}`;
 }
 

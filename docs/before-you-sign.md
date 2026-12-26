@@ -11,7 +11,7 @@ What a managing director, an IT lead and a works council should know before a co
 
 ## What it costs to run
 
-Per month, in US dollars, before tax. The licences for Claude, ChatGPT or Cursor are not included, and they usually cost more than all of this.
+Per month, in US dollars, before tax. The licences for Claude, ChatGPT or Cursor are not included.
 
 | Service                          | What for                                    | 50 people  | 300 people | 900 people |
 | -------------------------------- | ------------------------------------------- | ---------- | ---------- | ---------- |
@@ -26,7 +26,7 @@ Per month, in US dollars, before tax. The licences for Claude, ChatGPT or Cursor
 
 The totals are rounded. One euro is counted as about 1.20 dollars for the web host.
 
-How the estimate is made: 60% of the people have an AI app that does 20 actions on each of 21 working days. That makes 12,600 actions a month for 50 people, 75,600 for 300 and 226,800 for 900. Half of them go to cloud apps. One action causes about ten function calls in Convex and reads about 100 KB. If your people use it five times as much, Composio is the line that grows.
+How the estimate is made: 60% of the people have an AI app that does 20 actions on each of 21 working days. That makes 12,600 actions a month for 50 people, 75,600 for 300 and 226,800 for 900. Half of them go to cloud apps. One action causes about ten function calls in Convex and reads about 100 KB. If your people use it five times as much, Composio is the line that grows most.
 
 What the vendors publish:
 
