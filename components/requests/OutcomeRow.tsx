@@ -19,7 +19,7 @@ type Decided = FunctionReturnType<typeof api.requests.decided>[number];
 export function DecidedRow({ request }: { request: Decided }) {
   const { me } = useViewer();
   const now = useNow();
-  const { tone, word } = stateOf(request);
+  const { tone, word, ending } = stateOf(request);
   const less = request.status === 'approved' && !request.once && request.level === 'look' ? ' to look things up' : '';
   const who = request.openedForGroup ? ` for ${request.openedForGroup}` : '';
   const { by, at } = endOf(request, request.at, me.name);
@@ -31,8 +31,10 @@ export function DecidedRow({ request }: { request: Decided }) {
       meta={
         <>
           {request.isForAsker && <ForAsker person={request.person} />}
+          {request.about && <p className="text-ink wrap-anywhere">{request.about}</p>}
           <p>
             <Status tone={tone}>{`${word}${less}${who}`}</Status> by {by === 'You' ? 'you' : by} {whenWords(at, now)}
+            {ending && `, ${ending}`}
           </p>
           {request.note && <p>“{request.note}”</p>}
         </>
@@ -43,7 +45,7 @@ export function DecidedRow({ request }: { request: Decided }) {
 
 export function MyRequestRow({ request }: { request: Outcome }) {
   const now = useNow();
-  const { tone, word } = stateOf(request);
+  const { tone, word, ending } = stateOf(request);
   const isWaiting = request.status === 'waiting';
   const waiting = request.question ? HAS_QUESTION : `Waiting for ${deciderName(request)}`;
   const { by, at } = endOf(request, request.at);
@@ -59,6 +61,7 @@ export function MyRequestRow({ request }: { request: Outcome }) {
           <p>
             <Status tone={tone}>{isWaiting ? waiting : word}</Status>
             {isWaiting ? ', asked' : decidedBy} {whenWords(at, now)}
+            {ending && `, ${ending}`}
           </p>
           {isWaiting && !request.question && request.escalated && <p>{laterWords(request)}</p>}
           {request.question && <p className="text-ink">“{request.question}”</p>}

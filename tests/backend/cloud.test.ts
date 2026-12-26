@@ -344,6 +344,19 @@ describe('adding a cloud app', () => {
 describe('adding actions later', () => {
   const more = { remoteName: 'LINEAR_DELETE_LINEAR_ISSUE', level: 'change' as const, check: 'always' as const };
 
+  test('the first action that changes something asks if the tool records what is sent', async () => {
+    stubComposio();
+    const company = await newCompany();
+    const { logInputs, ...open } = choice;
+    const { slug } = await company.as('jonas').action(api.cloud.addTool, { ...open, actions: [choice.actions[0]] });
+    const toolId = await company.toolId(slug);
+    const add = async (record?: boolean) =>
+      await company.as('jonas').action(api.cloud.addActions, { toolId, actions: [more], logInputs: record });
+    await expect(add()).rejects.toThrow('records what AI apps send');
+    await add(!logInputs);
+    expect((await savedTool(company, toolId)).tool?.logInputs).toBe(true);
+  });
+
   test('the owner adds what is missing, once, and the history says so', async () => {
     stubComposio();
     const company = await companyWithLinear();

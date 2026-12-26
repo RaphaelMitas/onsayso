@@ -4,6 +4,7 @@ import { isUsed } from '../requests';
 import { grantOf } from './access';
 import { levelWords } from './describe';
 import { firstName, nameOf, subjectName } from './present';
+import { receiptOf } from './receipt';
 import { isForAsker, keptAttempt, passOf } from './requestFacts';
 
 const MAX_DECIDED = 200;
@@ -21,7 +22,10 @@ async function whatWords(ctx: QueryCtx, request: Doc<'requests'>, tool: Doc<'too
   const attempt = await keptAttempt(ctx, request);
   const isAttempt = attempt && (request.openedOnce || request.status === 'declined');
   if (!isAttempt) return levelWords[request.openedLevel ?? request.level];
-  return tool?.logInputs ? attempt.label : ((await ctx.db.get('actions', attempt.actionId))?.title ?? attempt.label);
+  const became = await receiptOf(ctx, request);
+  return tool?.logInputs
+    ? (became?.label ?? attempt.label)
+    : ((await ctx.db.get('actions', attempt.actionId))?.title ?? attempt.label);
 }
 
 async function answerRow(ctx: QueryCtx, request: Doc<'requests'>) {

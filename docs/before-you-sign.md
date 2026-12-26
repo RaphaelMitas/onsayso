@@ -2,7 +2,7 @@
 
 [Auf Deutsch](before-you-sign.de.md)
 
-What a managing director, an IT lead and a works council should know before a company uses this. Prices were looked up on 26 December 2026 on the pages of the vendors. Everything marked "estimate" is our own calculation. No company has run this for months yet, so treat the hours and the usage as a starting point, not as experience.
+What a managing director, an IT lead and a works council should know before a company uses this. Prices were looked up on 26 December 2026 on the pages of the vendors. Everything marked "estimate" is our own calculation. No company uses this yet, so treat the hours and the usage as a starting point, not as experience.
 
 ## The short version
 
@@ -78,7 +78,7 @@ What people do is recorded with their name. What exactly an AI app sent, for exa
 - **AI apps.** Claude Code was tried for real. ChatGPT and Cursor were not.
 - **Security.** No outside firm has checked the code or tried to break in. The rules for access have automatic tests, written by the people who wrote the rules.
 - **Size.** Nobody has measured it with hundreds of people working at the same time.
-- **Time.** No company has used it for months. What gets annoying after half a year, nobody knows.
+- **Time.** No company uses it yet. What gets annoying after half a year, nobody knows.
 - **People.** It was not tried with a real screen reader, and only on simulated phones.
 
 If one of these matters to you, test it yourself before the pilot, or pay someone to do it.

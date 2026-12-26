@@ -4,6 +4,7 @@ import { useMutation } from 'convex/react';
 import type { FormEvent } from 'react';
 import { useState } from 'react';
 import { api } from '@/convex/_generated/api';
+import { focusTitle } from '@/lib/focusOnMount';
 import { useRun } from '@/lib/useRun';
 import { firstName } from '@/lib/words';
 import { useViewer } from '../shell/viewer';
@@ -16,7 +17,7 @@ import { Status } from '../ui/Status';
 import type { RequestDetails } from './RequestReason';
 import { deciderName, HAS_QUESTION, waitWords } from './waitWords';
 
-export function MyRequest({ request }: { request: RequestDetails }) {
+export function MyRequest({ request, onWithdrawn }: { request: RequestDetails; onWithdrawn: () => void }) {
   const withdraw = useMutation(api.requests.withdraw);
   const { run, pending, problem } = useRun();
   const { company } = useViewer();
@@ -46,7 +47,13 @@ export function MyRequest({ request }: { request: RequestDetails }) {
       <Button
         className="justify-self-start"
         pending={pending}
-        onClick={() => void run(async () => void (await withdraw({ requestId: request.id })))}
+        onClick={() =>
+          void run(async () => {
+            await withdraw({ requestId: request.id });
+            notify('Request withdrawn');
+            onWithdrawn();
+          })
+        }
       >
         Withdraw request
       </Button>
@@ -66,6 +73,7 @@ function Answer({ request, question }: AnswerProps) {
     void run(async () => {
       await make({ toolId: request.tool.id, level: request.level, reason: text });
       notify(`${by} has your answer`);
+      focusTitle();
     });
   };
   return (

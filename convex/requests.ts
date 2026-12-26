@@ -26,6 +26,7 @@ import {
   forgetAttemptLater,
   forgetWords,
   isForAsker,
+  keptAttempt,
   membersOf,
   passOf,
   peopleHere,
@@ -341,6 +342,12 @@ async function outcomeCard(ctx: QueryCtx, request: Doc<'requests'>, tool: Doc<'t
 
 const isAnswered = ({ status }: Doc<'requests'>) => status === 'approved' || status === 'declined';
 
+async function aboutWords(ctx: QueryCtx, request: Doc<'requests'>, tool: Doc<'tools'>) {
+  if (!tool.logInputs) return null;
+  const became = await receiptOf(ctx, request);
+  return became?.label ?? (await keptAttempt(ctx, request))?.label ?? null;
+}
+
 export const decided = query({
   args: {},
   handler: async (ctx) => {
@@ -376,6 +383,7 @@ export const decided = query({
         return {
           ...(await outcomeCard(ctx, request, tool)),
           person: asker?.name ?? 'Someone who left',
+          about: await aboutWords(ctx, request, tool),
           isForAsker: asker !== null && isForAsker(request, asker),
           isMine: request.personId === person._id,
           openedForGroup: request.openedFor?.type === 'group' ? await subjectName(ctx, request.openedFor) : null,
@@ -780,7 +788,9 @@ async function reopenAnsweredWith(
 
 async function undoProblem(ctx: QueryCtx, actor: Doc<'people'>, { request, tool, person }: Asked) {
   const { decidedAt = 0, openedFor, heldBefore, openedLevel } = request;
-  if (!isAnswered(request) || request.decidedBy !== actor._id) return 'Only the person who decided can undo it.';
+  if (request.status === 'waiting') return 'This already waits again.';
+  if (request.status === 'withdrawn') return `${person.name} withdrew the request.`;
+  if (request.decidedBy !== actor._id) return 'Only the person who decided can undo it.';
   if (Date.now() > decidedAt + UNDO_MS) {
     return 'This was more than 10 minutes ago. Change it on the page of the tool.';
   }

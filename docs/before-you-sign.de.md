@@ -2,7 +2,7 @@
 
 [In English](before-you-sign.md)
 
-Was Geschäftsführung, IT-Leitung und Betriebsrat wissen sollten, bevor ein Unternehmen diese Software einsetzt. Die Preise stammen vom 26. Dezember 2026 von den Seiten der Anbieter. Was als „Schätzung“ gekennzeichnet ist, haben wir selbst gerechnet. Noch kein Unternehmen hat die Software monatelang genutzt. Nehmen Sie die Angaben zu Aufwand und Nutzung deshalb als Ausgangspunkt, nicht als Erfahrungswerte.
+Was Geschäftsführung, IT-Leitung und Betriebsrat wissen sollten, bevor ein Unternehmen diese Software einsetzt. Die Preise stammen vom 26. Dezember 2026 von den Seiten der Anbieter. Was als „Schätzung“ gekennzeichnet ist, haben wir selbst gerechnet. Noch nutzt kein Unternehmen die Software. Nehmen Sie die Angaben zu Aufwand und Nutzung deshalb als Ausgangspunkt, nicht als Erfahrungswerte.
 
 ## Das Wichtigste in Kürze
 
@@ -80,7 +80,7 @@ Was Personen tun, wird mit ihrem Namen aufgezeichnet. Dazu gehört auch, was ein
 - **KI-Apps.** Claude Code wurde wirklich ausprobiert, ChatGPT und Cursor nicht.
 - **Sicherheit.** Kein externes Unternehmen hat den Code geprüft oder einen Einbruch versucht. Für die Zugriffsregeln gibt es automatische Tests. Geschrieben haben sie dieselben, die auch die Regeln geschrieben haben.
 - **Größe.** Niemand hat gemessen, wie sich die App verhält, wenn Hunderte gleichzeitig damit arbeiten.
-- **Dauer.** Kein Unternehmen hat sie monatelang genutzt. Was nach einem halben Jahr stört, weiß niemand.
+- **Dauer.** Noch nutzt sie kein Unternehmen. Was nach einem halben Jahr stört, weiß niemand.
 - **Bedienung.** Mit einem echten Screenreader wurde sie nicht ausprobiert, auf Telefonen nur simuliert.
 
 Ist einer dieser Punkte für Sie wichtig, testen Sie ihn vor dem Pilotbetrieb selbst oder beauftragen Sie jemanden damit.

@@ -23,7 +23,10 @@ export function wrongIn(schema: string, input: string) {
   const reason = (checked.errorMessage ?? '').split('; ').at(-1) ?? '';
   const [, field, detail] = /^#\/?([^:]*): (.*)$/.exec(reason) ?? [];
   if (!field) return detail ?? 'The input does not fit this action.';
-  return detail === 'False boolean schema.' ? `There is no field "${field}".` : `Field "${field}": ${detail}`;
+  if (detail === 'False boolean schema.') return `There is no field "${field}".`;
+  const hint = fieldsOf(schema).find(({ name }) => name === field)?.hint;
+  const isPattern = detail.includes('match pattern') && hint;
+  return isPattern ? `Field "${field}" does not fit. Expected: ${hint}.` : `Field "${field}": ${detail}`;
 }
 
 export function gapsIn(schema: string, input: string) {

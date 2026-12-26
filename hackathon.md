@@ -2,7 +2,7 @@
 
 - **Project:** Knowledge Library
 - **Event:** Build Break
-- **What it does:** Lets people's AI agents use company tools with only the access their person has. Locked tools become requests to the tool's owner, changes are confirmed by the person, and every action is recorded with the person, the agent and the tool.
+- **What it does:** Lets people's AI apps use company tools with only the access their person has. A locked tool becomes a request to its owner, who can open it or allow one exact action once. The person confirms changes, and every action is recorded with the person, the AI app and the tool.
 - **Live app:** not deployed
 - **Repo:** private
 - **Frontend:** not deployed
@@ -13,13 +13,13 @@
 - **Auth:** WorkOS
 - **AI models:** none
 - **Started:** 2026-12-22T10:47:06Z
-- **Last updated:** 2026-12-24T17:30:12Z
+- **Last updated:** 2026-12-26T15:07:11Z
 
 ## Partner evidence
 
 - **Convex:** database, access rules, the agent address, the queue for intranet tools and all live screens (`convex/schema.ts`, `convex/lib/access.ts`, `convex/mcp.ts`, `convex/jobs.ts`, `convex/crons.ts`)
-- **WorkOS:** AuthKit sign-in for people and token checks for agents, and people and groups from Directory Sync. Written against the docs and tested with stand-ins, not yet run with a real account (`convex/auth.config.ts`, `convex/mcpAuth.ts`, `convex/directory.ts`, `proxy.ts`)
-- **Composio:** finds cloud apps, connects accounts and runs their actions after the app has decided. Written against the docs and tested with stand-ins, not yet run with a real account (`convex/lib/composioApi.ts`, `convex/composio.ts`, `convex/cloud.ts`)
+- **WorkOS:** AuthKit sign-in for people and token checks for agents, and people and groups from Directory Sync. Browser sign-in was run once against a real test environment. Directory Sync and sign-in for AI apps are only tested with stand-ins (`convex/auth.config.ts`, `convex/mcpAuth.ts`, `convex/directory.ts`, `proxy.ts`)
+- **Composio:** finds cloud apps, connects accounts and runs their actions after the app has decided. Finding apps and their actions was run with a real key. Connecting an account and running an action are only tested with stand-ins (`convex/lib/composioApi.ts`, `convex/composio.ts`, `convex/cloud.ts`)
 
 ## Log
 
@@ -62,3 +62,26 @@ In the demo, anyone can watch a scripted agent go through the real rules:
 locked, asked, opened, confirmed, recorded. Two rounds of review led to about 60
 fixes, for example that a directory problem can no longer wipe group access
 (`convex/demoAgent.ts`, `app/(app)/watch/page.tsx`, `convex/directory.ts`).
+
+### 2026-12-26 - 0783f7e
+
+Choosing what AI apps may do in a cloud app starts with a short everyday list,
+has pages and search, marks risky actions and can grow later
+(`components/tools/ActionPicker.tsx`, `convex/lib/actionAdvice.ts`).
+
+### 2026-12-26 - 7f66034
+
+All controls now come from UI SDK, with our own look: keyboard, focus, sheets on
+a phone, page numbers (`components/ui/`).
+
+### 2026-12-26 - fc0136d
+
+Eight reviewers with fixed roles, played by AI, used the app in four rounds:
+designers, a managing director, a head of security, a new employee, a tool
+owner, an admin, and someone who works through Claude. What they asked for was
+built: "Only this once", facts for the owner's decision, stand-ins, a stop for
+all AI apps, every change with old and new value, a search in one tool with a
+reason, a pilot that ends in a decision, and a printable page without names.
+Claude Code was used as a real client in these rounds (`convex/requests.ts`,
+`convex/lib/passes.ts`, `convex/changes.ts`, `convex/searches.ts`,
+`convex/pilots.ts`, `convex/report.ts`, `convex/mcp.ts`).

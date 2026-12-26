@@ -28,10 +28,16 @@ export function endOf({ takenBack, ...decided }: Ended, decidedAt: number, me?: 
 export function stateOf({ status, once, takenBack }: Pick<Outcome, 'status' | 'once' | 'takenBack'>): {
   tone: Tone;
   word: string;
+  ending?: string;
 } {
-  if (once === 'ready') return { tone: 'ok', word: 'Allowed once, not used yet' };
-  if (once === 'used') return { tone: 'ok', word: 'Allowed once, used' };
-  if (once === 'gone') return { tone: 'off', word: takenBack ? 'Taken back' : 'Allowed once, ended unused' };
+  if (once === 'ready') return { tone: 'ok', word: 'Allowed once', ending: 'not used yet' };
+  if (once === 'used') return { tone: 'ok', word: 'Allowed once', ending: 'used' };
+  if (once === 'gone')
+    return {
+      tone: 'off',
+      word: takenBack ? 'Taken back' : 'Allowed once',
+      ending: takenBack ? undefined : 'ended unused',
+    };
   return {
     approved: { tone: 'ok' as const, word: 'Opened' },
     declined: { tone: 'no' as const, word: 'Declined' },

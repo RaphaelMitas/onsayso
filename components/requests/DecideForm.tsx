@@ -211,7 +211,11 @@ export function DecideForm({ request, heading, news, onRead, onDecided }: Decide
             <Problem>{problem}</Problem>
             <DecisionButtons>
               {askFirst && askButton}
-              <Button look={askFirst ? 'secondary' : 'primary'} pending={pending} onClick={() => void open()}>
+              <Button
+                look={askFirst || question?.isOpen ? 'secondary' : 'primary'}
+                pending={pending}
+                onClick={() => void open()}
+              >
                 {isOnce ? 'Allow this once' : group ? `Open for ${peopleWords(group.size)}` : `Open for ${name}`}
               </Button>
               <Button onClick={() => setWriting('decline')}>Decline</Button>

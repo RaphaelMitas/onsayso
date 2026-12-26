@@ -10,8 +10,9 @@ import { WaitingList } from '@/components/requests/WaitingList';
 import { useViewer } from '@/components/shell/viewer';
 import { Page, PageLoading, Section } from '@/components/ui/Page';
 import { Pager } from '@/components/ui/Pager';
-import { Empty, Rows } from '@/components/ui/Rows';
+import { Empty, Row, Rows } from '@/components/ui/Rows';
 import { api } from '@/convex/_generated/api';
+import { plural } from '@/convex/lib/describe';
 import { useNow } from '@/lib/useNow';
 import { DAY } from '@/lib/words';
 
@@ -42,6 +43,13 @@ export default function RequestsPage() {
       {decides && (
         <Section title="For you">
           {yours.length > 0 ? <WaitingList requests={yours} me={me.name} /> : <Empty>Nobody is waiting for you.</Empty>}
+        </Section>
+      )}
+      {me.isAdmin && wishes.waiting.length > 0 && (
+        <Section title="Wishes for new tools">
+          <Rows>
+            <Row href="/wishes" title={`${plural(wishes.waiting.length, 'wish waits', 'wishes wait')} for an answer`} />
+          </Rows>
         </Section>
       )}
       {asked.length > 0 && (

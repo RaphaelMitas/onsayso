@@ -18,6 +18,8 @@ import { RowsLoading, Section } from '../ui/Page';
 import { Empty, Row, Rows } from '../ui/Rows';
 import type { AppAction, Chosen } from './ActionPicker';
 import { ActionPicker, choicesOf } from './ActionPicker';
+import type { Recording } from './RecordChoice';
+import { RecordChoice } from './RecordChoice';
 
 type App = FunctionReturnType<typeof api.cloud.searchApps>[number];
 
@@ -88,7 +90,7 @@ function AppForm({ app, actions, onBack }: { app: App; actions: AppAction[]; onB
   const [description, setDescription] = useState(app.description);
   const [account, setAccount] = useState<'personal' | 'shared'>('personal');
   const [chosen, setChosen] = useState<Chosen>({});
-  const [record, setRecord] = useState<'yes' | 'no' | null>(null);
+  const [record, setRecord] = useState<Recording | null>(null);
 
   const count = Object.keys(chosen).length;
   const canChange = Object.values(chosen).some((rules) => rules.level === 'change');
@@ -161,26 +163,7 @@ function AppForm({ app, actions, onBack }: { app: App; actions: AppAction[]; onB
         ]}
       />
 
-      <div className="grid gap-2">
-        <Choices<'yes' | 'no'>
-          legend="Record what AI apps send?"
-          value={recording}
-          onChange={setRecord}
-          options={[
-            {
-              value: 'yes',
-              label: 'Yes, record it',
-              detail: `If something goes wrong later, the record shows what exactly was sent to ${app.name}. That can include details about customers and colleagues.`,
-            },
-            {
-              value: 'no',
-              label: 'No, only what was done',
-              detail: 'The record shows who did what and when, but not to whom or with which words.',
-            },
-          ]}
-        />
-        <p className="text-soft">Whoever runs this tool can change it later in its settings.</p>
-      </div>
+      <RecordChoice tool={app.name} value={recording} onChange={setRecord} />
 
       <div className="grid gap-3">
         {!me.isAdmin && <Hint>You will run this tool and decide who gets it. An admin has to turn it on first.</Hint>}

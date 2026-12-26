@@ -301,7 +301,9 @@ describe('problems come up before anybody is asked', () => {
       await t.run(async (ctx) =>
         (await ctx.db.query('sampleRecords').take(50)).filter(({ detail }) => detail.startsWith('Refund')),
       );
-    expect((await call('billing_create_refund', { ...refund, amount: 'a lot' })).text).toContain('Field "amount"');
+    expect((await call('billing_create_refund', { ...refund, amount: 'a lot' })).text).toContain(
+      'Expected: Amount in euros, for example 14.20.',
+    );
     expect((await call('billing_create_refund', { ...refund, amount: '142' })).text).toContain('cost 14.20 euros');
     await call('billing_create_refund', { ...refund, amount: '5' });
     expect(await refunds()).toHaveLength(0);
@@ -463,4 +465,13 @@ describe('an app that calls and calls', () => {
     expect(row?.uses).toBe(2190);
     expect(await as('mira').query(api.loops.paused, {})).toEqual([]);
   });
+});
+
+test('the same change with its fields in another order waits only once', async () => {
+  const { agentOf, as } = await newCompanyWithAgents();
+  const { call } = await agentOf('selin');
+  const { ride, rider, amount } = refund;
+  await call('billing_create_refund', { ride, rider, amount });
+  await call('billing_create_refund', { amount, rider, ride });
+  expect(await as('selin').query(api.checks.waiting, {})).toHaveLength(1);
 });

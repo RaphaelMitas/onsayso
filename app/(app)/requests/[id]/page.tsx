@@ -86,7 +86,7 @@ function WaitingRequest({ live, mark, isBack, onDecided }: WaitingRequestProps) 
           <RequestChain request={request} />
         </div>
         <RequestReason request={request} />
-        {isMine && <MyRequest request={request} />}
+        {isMine && <MyRequest request={request} onWithdrawn={onDecided} />}
         {request.isPaused && !isMine && (
           <Hint>
             {firstName(person.name)} is paused. This request waits until {firstName(person.name)} is back.

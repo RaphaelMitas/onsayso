@@ -32,6 +32,7 @@ import { actionsOf, MAX_ACTIONS, toolCalled } from './tools';
 
 const MAX_AGENT_NAME = 64;
 const MAX_SLUG = 24;
+const CHOOSE_RECORDING = 'Choose if the app records what AI apps send.';
 
 type App = { slug: string; name: string; description: string; logo: string | null };
 type AppAction = {
@@ -128,7 +129,7 @@ export const addTool = action({
     const name = args.name.trim();
     if (!name) refuse('Enter a name.');
     if (args.logInputs === undefined && args.actions.some((each) => each.level === 'change')) {
-      refuse('Choose if the app records what AI apps send.');
+      refuse(CHOOSE_RECORDING);
     }
     const toolkit = await loadToolkit(args.app);
     await findSignIn(toolkit);
@@ -236,19 +237,33 @@ export const moreActions = action({
 });
 
 export const addActions = action({
-  args: { toolId: v.id('tools'), actions: choices },
-  handler: async (ctx, { toolId, actions }): Promise<void> => {
+  args: { toolId: v.id('tools'), actions: choices, logInputs: v.optional(v.boolean()) },
+  handler: async (ctx, { toolId, actions, logInputs }): Promise<void> => {
     const app = await ctx.runQuery(internal.cloud.appOf, { toolId });
-    await ctx.runMutation(internal.cloud.saveActions, { toolId, ...(await describeChoices(app, actions)) });
+    const described = await describeChoices(app, actions);
+    await ctx.runMutation(internal.cloud.saveActions, { toolId, logInputs, ...described });
   },
 });
 
 export const saveActions = internalMutation({
-  args: { toolId: v.id('tools'), actions: newActions, isLoosened: v.boolean() },
-  handler: async (ctx, { toolId, actions, isLoosened }) => {
+  args: {
+    toolId: v.id('tools'),
+    actions: newActions,
+    isLoosened: v.boolean(),
+    logInputs: v.optional(v.boolean()),
+  },
+  handler: async (ctx, { toolId, actions, isLoosened, logInputs }) => {
     const { person, tool, toolkit } = await requireCloudApp(ctx, toolId);
+    const changes = ({ level: each }: { level: Level }) => each === 'change';
+    const isFirstChange = actions.some(changes) && !(await actionsOf(ctx, toolId)).some(changes);
+    if (isFirstChange && !tool.logInputs && logInputs === undefined) refuse(CHOOSE_RECORDING);
     const added = await insertActions(ctx, { toolId, slug: tool.slug, toolkit, actions });
     if (added.length === 0) return;
+    if (isFirstChange && logInputs) {
+      await ctx.db.patch('tools', toolId, { logInputs });
+      const recorded = 'Now records what AI apps send';
+      await log(ctx, { kind: 'tool.changed', actorId: person._id, toolId, detail: recorded });
+    }
     const detail = `Added ${added.map(({ title }) => `"${title}"`).join(', ')}`;
     await log(ctx, { kind: 'tool.changed', actorId: person._id, toolId, detail });
     if (isLoosened) await passSelfGain(ctx, { actor: person, toolId, detail: `${person.name}: ${detail}` });

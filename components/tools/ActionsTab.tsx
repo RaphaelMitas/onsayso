@@ -18,6 +18,8 @@ import type { AppAction, Chosen } from './ActionPicker';
 import { ActionPicker, choicesOf } from './ActionPicker';
 import type { Rules } from './ActionRules';
 import { ActionRules } from './ActionRules';
+import type { Recording } from './RecordChoice';
+import { RecordChoice } from './RecordChoice';
 import { LoosenRule } from './LoosenRule';
 import type { ToolDetails } from './WhyChain';
 
@@ -60,11 +62,20 @@ function AddActions({ tool, actions, onClose }: AddActionsProps) {
   const addActions = useAction(api.cloud.addActions);
   const { run, pending, problem } = useRun();
   const [chosen, setChosen] = useState<Chosen>({});
+  const [recording, setRecording] = useState<Recording | null>(null);
   const picked = choicesOf(chosen);
+  const isFirstChange =
+    !tool.logInputs &&
+    tool.actions.every(({ level }) => level === 'look') &&
+    picked.some(({ level }) => level === 'change');
   const words = plural(picked.length, 'action', 'actions');
   const add = () =>
     void run(async () => {
-      await addActions({ toolId: tool.id, actions: picked });
+      await addActions({
+        toolId: tool.id,
+        actions: picked,
+        logInputs: isFirstChange && recording ? recording === 'yes' : undefined,
+      });
       notify(`${words} added to ${tool.name}`);
       onClose();
     });
@@ -78,9 +89,19 @@ function AddActions({ tool, actions, onClose }: AddActionsProps) {
       ) : (
         <ActionPicker actions={actions} chosen={chosen} onChange={setChosen} />
       )}
+      {isFirstChange && (
+        <div className="mt-6">
+          <RecordChoice tool={tool.name} value={recording} onChange={setRecording} />
+        </div>
+      )}
       <Problem>{problem}</Problem>
       <div className="mt-5 flex flex-wrap gap-2">
-        <Button look="primary" pending={pending} disabled={picked.length === 0} onClick={add}>
+        <Button
+          look="primary"
+          pending={pending}
+          disabled={picked.length === 0 || (isFirstChange && !recording)}
+          onClick={add}
+        >
           {picked.length === 0 ? 'Add actions' : `Add ${words}`}
         </Button>
         <Button onClick={onClose}>Cancel</Button>

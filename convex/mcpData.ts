@@ -24,7 +24,7 @@ import { pauseOf, pauseWords } from './loops';
 import { askFor } from './requests';
 import { messageFor } from './checks';
 import { agent, level } from './schema';
-import { toolCalled, visibleTools } from './tools';
+import { actionsOf, toolCalled, visibleTools } from './tools';
 
 const MAX_FOUND = 25;
 const MAX_NEWS = 5;
@@ -234,6 +234,8 @@ export const ask = internalMutation({
       requestId,
       link: appLink(`/requests/${requestId}`),
       said: await askedWords(ctx, { request, tool, person }, outcome),
+      canAlsoChange:
+        wanted === 'look' && (await actionsOf(ctx, tool._id)).some((each) => each.enabled && each.level === 'change'),
       missing: tried ? gapWords(gapsIn(tried.action.inputSchema, tried.input)) : '',
     };
   },

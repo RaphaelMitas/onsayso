@@ -291,6 +291,11 @@ async function perform(session: Session, name: string, input: unknown, turn: Tur
               `Not known yet: ${asked.missing}. That is fine, the request was sent without it. If ${person} tells you, call request_access again with the full input.`,
             ]
           : []),
+        ...(asked.canAlsoChange
+          ? [
+              'If this look-up is only the first step to a change, call request_access again right now with that change, missing values are fine. It joins this request, so the owner is asked only once and one yes covers both.',
+            ]
+          : []),
         ...writeThenWait(person, `${asked.said} The decision is made here: ${asked.link}`, asked.requestId),
       ].join('\n'),
     );

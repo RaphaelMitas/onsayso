@@ -4,7 +4,7 @@ Let everyone's AI agent do real work in your company's tools, with only the acce
 
 People connect Claude, ChatGPT or Cursor once to one company address. Their agents can then use the tools that person can use. If a tool is locked, the agent asks its owner and waits. The owner opens it for the person and their agents, or allows just that one action once, and the agent carries on. Every action through this address is recorded with the person, the agent and the tool. You run the app yourself, one deployment per company.
 
-This is new software. It runs in a demo and in tests, but no company has used it for months yet, and nobody is on call for it. What it costs, how much work it is, what happens when a service is down, what has not been tested and how to leave is in [Before you sign](docs/before-you-sign.md), also [auf Deutsch](docs/before-you-sign.de.md).
+This is new software. It runs in a demo and in tests, but no company uses it yet, and nobody is on call for it. What it costs, how much work it is, what happens when a service is down, what has not been tested and how to leave is in [Before you sign](docs/before-you-sign.md), also [auf Deutsch](docs/before-you-sign.de.md).
 
 ## Try it
 
@@ -15,7 +15,7 @@ pnpm install
 pnpm demo
 ```
 
-Open http://localhost:3000 and press "Watch it as Mira". Everything in the demo is invented and stays on your machine.
+Open http://localhost:3000 and press "Watch it happen, 1 minute". Everything in the demo is invented and stays on your machine.
 
 `pnpm demo` starts a local Convex backend, the app, an example intranet tool (`examples/dock-console`) and the connector that reaches it.
 

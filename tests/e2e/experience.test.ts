@@ -260,3 +260,17 @@ test('the watch page says when there is nothing to ask', async ({ demo }) => {
   await expect(selin.getByRole('button', { name: 'Send' })).toHaveCount(0);
   await expect(selin.getByRole('main').getByRole('button', { name: 'Start the demo over' })).toBeVisible();
 });
+
+test('withdrawing a request says so and keeps the keyboard on the page', async ({ demo }) => {
+  const mira = await demo.as('Mira Adler');
+  const claude = await demo.connectAgent(mira, 'Claude');
+  await claude.call('request_access', { tool: 'billing', level: 'look', reason: 'Check ride 88213.' });
+  await mira.goto('/requests');
+  await mira
+    .getByRole('main')
+    .getByRole('link', { name: /Billing admin/ })
+    .click();
+  await mira.getByRole('button', { name: 'Withdraw request' }).press('Enter');
+  await expect(mira.getByRole('region', { name: 'Notifications' })).toContainText('Request withdrawn');
+  await expect(mira.getByRole('heading', { name: 'You withdrew the request' })).toBeFocused();
+});

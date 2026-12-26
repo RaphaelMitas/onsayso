@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { useViewer } from '@/components/shell/viewer';
 import { api } from '@/convex/_generated/api';
 import { asSentence, firstName, levelLabel, momentWords, yourReasons } from '@/lib/words';
+import { focusTitle } from '@/lib/focusOnMount';
 import { useNow } from '@/lib/useNow';
 import { useRun } from '@/lib/useRun';
 import { deciderName, decidesWords, HAS_QUESTION, laterWords } from '../requests/waitWords';
@@ -121,6 +122,7 @@ export function WaitingToolRow({ tool }: ToolProps) {
               void run(async () => {
                 await withdraw({ requestId: request.id });
                 notify('Request withdrawn');
+                focusTitle();
               })
             }
           >

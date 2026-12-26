@@ -10,7 +10,7 @@ import type { Agent } from './lib/gateway';
 import { agentOf, endCall, recordCall, ruleOn, startCall } from './lib/gateway';
 import { appLink } from './lib/links';
 import { factsOf, inputProblem, labelOf, readInput } from './lib/input';
-import { openPass } from './lib/passes';
+import { exactInput, openPass } from './lib/passes';
 import { nameOf } from './lib/present';
 import { refuse } from './lib/refuse';
 import { reasonsOf } from './lib/requestFacts';
@@ -72,9 +72,10 @@ export async function openCheck(
   },
 ) {
   const { personId, action, input } = args;
+  const exact = exactInput(input);
   const confirmLabel = labelOf(action, readInput(input));
   const waiting = await waitingChecks(ctx, personId);
-  const same = waiting.find((check) => check.actionId === action._id && check.input === input);
+  const same = waiting.find((check) => check.actionId === action._id && exactInput(check.input ?? '{}') === exact);
   if (same) return { checkId: same._id, confirmLabel, message: await messageFor(ctx, same, confirmLabel) };
   if (waiting.length === MAX_WAITING) refuse('Too many actions are waiting for an OK. Decide those first.');
   const callId = await recordCall(ctx, { ...args, status: 'waiting' });
