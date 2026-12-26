@@ -4,6 +4,7 @@ import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
 import type { callStatus, door } from '../schema';
 import { accessOf, levelIn, ruleFor } from './access';
+import { countEnding, countPerson } from './counts';
 import { inputProblem, readInput } from './input';
 import { maskedInputs, maskedLabel } from './mask';
 import { nameOf } from './present';
@@ -96,6 +97,7 @@ export async function recordCall(
   },
 ) {
   const { tool, action, agent, input } = args;
+  if (args.status === 'refused') await countEnding(ctx, { ...args, actionId: action?._id }, 'refused');
   return await ctx.db.insert('calls', {
     personId: args.personId,
     toolId: tool._id,
@@ -115,6 +117,7 @@ export async function recordCall(
 export async function countCall(ctx: MutationCtx, callId: Id<'calls'>) {
   const call = (await ctx.db.get('calls', callId)) ?? refuse('This action is no longer in the record.');
   await countUse(ctx, { toolId: call.toolId, personId: call.personId, through: usageLabel(call) });
+  await countPerson(ctx, call);
 }
 
 export async function startCall(ctx: MutationCtx, callId: Id<'calls'>) {
@@ -141,6 +144,7 @@ export async function endCall(ctx: MutationCtx, callId: Id<'calls'>, { status, p
   const call = await ctx.db.get('calls', callId);
   if (call?.status !== 'waiting' && call?.status !== 'running') return;
   await ctx.db.patch('calls', callId, { status, problem: problem?.slice(0, MAX_PROBLEM) });
+  await countEnding(ctx, call, status);
   const job = await jobOf(ctx, callId);
   if (job) await ctx.db.delete('jobs', job._id);
   const check = await checkOf(ctx, callId);

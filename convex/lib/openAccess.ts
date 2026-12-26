@@ -3,6 +3,7 @@ import type { MutationCtx, QueryCtx } from '../_generated/server';
 import { requestDecided, selfGain } from '../notify';
 import type { Level, Subject } from './access';
 import { accessOf, covers, levelIn } from './access';
+import { countYes } from './counts';
 import { levelWords } from './describe';
 import { refuse } from './refuse';
 import { isOnlyAdmin, log } from './viewer';
@@ -92,7 +93,9 @@ export async function approve(
   requestId: Id<'requests'>,
   how: { decidedBy: Id<'people'>; openedFor: Subject; openedLevel: Level },
 ) {
-  await ctx.db.patch('requests', requestId, { status: 'approved', decidedAt: Date.now(), ...how });
+  const decidedAt = Date.now();
+  await ctx.db.patch('requests', requestId, { status: 'approved', decidedAt, ...how });
+  await countYes(ctx, requestId, decidedAt);
   await requestDecided(ctx, requestId);
 }
 

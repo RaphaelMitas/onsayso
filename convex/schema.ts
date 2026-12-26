@@ -28,6 +28,8 @@ export const callStatus = v.union(
   v.literal('unknown'),
 );
 
+export const deed = v.union(v.literal('use'), v.literal('agent'), v.literal('change'), v.literal('yes'));
+
 export const eventKind = v.union(
   v.literal('access.opened'),
   v.literal('access.closed'),
@@ -73,6 +75,8 @@ export default defineSchema({
     agentsPaused: v.optional(v.object({ by: v.id('people'), at: v.number(), reason: v.string() })),
     recordGuardianId: v.optional(v.id('people')),
     retentionCut: v.optional(v.object({ days: v.number(), at: v.number() })),
+    requestTimeBefore: v.optional(v.string()),
+    pilot: v.optional(v.object({ groupId: v.id('groups'), toolIds: v.array(v.id('tools')), startedAt: v.number() })),
   }),
 
   people: defineTable({
@@ -324,6 +328,12 @@ export default defineSchema({
     month: v.string(),
     personId: v.id('people'),
   }).index('by_month', ['month', 'toolId', 'personId']),
+
+  monthSeen: defineTable({
+    month: v.string(),
+    personId: v.id('people'),
+    did: v.array(deed),
+  }).index('by_month', ['month', 'personId']),
 
   recordViews: defineTable({
     viewerId: v.id('people'),
