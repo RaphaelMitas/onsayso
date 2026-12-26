@@ -1,15 +1,14 @@
 import type { Doc, Id } from '../_generated/dataModel';
 import type { QueryCtx } from '../_generated/server';
 import { activePeople, grantsOn, levelsWith, newRoster } from './access';
-import { reached } from './counts';
 import { needsAdmin } from './viewer';
+import { switchedOff } from '../agentSettings';
 import { actionsOf, visibleTools } from '../tools';
 import { subjectCard } from './present';
 import { localGroups } from './successors';
 
 const MAX_REQUESTS = 500;
 const MAX_TOOLS = 500;
-const MAX_CHOICES = 1000;
 
 export async function stuckRequests(ctx: QueryCtx) {
   const waiting = await ctx.db
@@ -49,16 +48,6 @@ export async function changeRules(ctx: QueryCtx) {
     always: count('always'),
     people: count('people'),
   };
-}
-
-async function switchedOff(ctx: QueryCtx, { toolId, name, check }: Doc<'actions'>, able: ReadonlySet<Id<'people'>>) {
-  if (check !== 'ask') return null;
-  const choices = await ctx.db
-    .query('agentSettings')
-    .withIndex('by_action', (q) => q.eq('toolId', toolId).eq('key', name).eq('choice', 'run'))
-    .take(MAX_CHOICES);
-  const people = new Set(choices.map(({ personId }) => personId).filter((id) => able.has(id)));
-  return reached(people.size, able.size);
 }
 
 export async function whoMayChange(ctx: QueryCtx, tools: Doc<'tools'>[]) {

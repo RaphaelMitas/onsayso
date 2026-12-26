@@ -23,6 +23,7 @@ export default function OverviewPage() {
   const since = timesOf(lastDays(WEEK_DAYS, now)).from;
   const week = useQuery(api.overview.week, me.isAdmin ? { now, since } : 'skip');
   const requests = useQuery(api.requests.counts);
+  const looped = useQuery(api.loops.recent, me.isAdmin ? {} : 'skip');
   const agreements = useQuery(api.settings.notices)?.toAgree ?? 0;
   const checks = useWaitingCount();
   if (!me.isAdmin) {
@@ -30,13 +31,13 @@ export default function OverviewPage() {
       <Missing title="Only admins can open this page">Your own tools and requests are on your start page.</Missing>
     );
   }
-  if (!week || !requests) return <PageLoading title="This week" />;
+  if (!week || !requests || !looped) return <PageLoading title="This week" />;
   const { needs, changed, numbers, month, minPeople, pilot, finished } = week;
   const missing = `Hidden, because fewer than ${minPeople} people are behind it so far.`;
   return (
     <Page title="This week" intro="What needs you, what changed, and how it is going.">
       <Section title="Needs you" aside={<ButtonLink href="/wishes">Wishes for new tools</ButtonLink>}>
-        <NeedsYou needs={needs} waiting={{ requests: requests.yours, checks, agreements }} />
+        <NeedsYou needs={needs} waiting={{ looped, requests: requests.yours, checks, agreements }} />
       </Section>
       {pilot && <Pilot pilot={pilot} />}
       <Section title="Changed in the last seven days" aside={<ButtonLink href="/changes">See all changes</ButtonLink>}>

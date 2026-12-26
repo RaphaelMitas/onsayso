@@ -40,7 +40,7 @@ export const inEnglish = (facts: StoreFacts): StoreText => ({
         ? `${facts.guardian} has to agree each time before anyone opens a record or looks into a tool. Nobody can look alone, and only with a yes from ${facts.guardian} can this rule end.`
         : 'The company can name a second person, for example from the works council, who has to agree each time. Right now nobody is named, so one admin or owner can look alone.',
       'The owner of a tool, their stand-in and admins see who can use it, and the requests for it. The owner does not see what you did with it in any other way.',
-      'Admins see all changes to access and settings, which AI apps you connected and when each was last used, and wishes for new tools.',
+      'Admins see all changes to access and settings, which AI apps you connected and when each was last used, when you let one do something without asking, and wishes for new tools.',
       'Everyone who can sign in here can look up your name, team, work email and groups.',
       `${visibilityWords[facts.usageVisibility]} can see the usage numbers. Tools that fewer than 5 people used show no numbers.`,
       'Whoever runs the server can read the database directly. This app does not record that.',

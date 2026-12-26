@@ -6,7 +6,8 @@ import { ButtonLink } from '../ui/Button';
 import { Row, Rows } from '../ui/Rows';
 
 type Needs = FunctionReturnType<typeof api.overview.week>['needs'];
-type Waiting = { requests: number; checks: number; agreements: number };
+type Looped = FunctionReturnType<typeof api.loops.recent>;
+type Waiting = { looped: Looped; requests: number; checks: number; agreements: number };
 type Task = { key: string; title: string; detail?: string; button: string; href: string };
 
 const SHOWN = 5;
@@ -45,12 +46,12 @@ function tasksIn(needs: Needs, waiting: Waiting): Task[] {
           },
         ]
       : []),
-    ...needs.looping.map(({ id, person, detail }) => ({
+    ...waiting.looped.map(({ id, person, detail }) => ({
       key: id,
-      title: `${person.name}: ${detail}`,
+      title: person ? `${person.name}: ${detail}` : detail,
       detail: 'It looked stuck. Ask what it was doing. If it happens again, disconnect it.',
-      button: `See ${firstName(person.name)}`,
-      href: `/access?who=${person.id}`,
+      button: person ? `See ${firstName(person.name)}` : 'See access',
+      href: person ? `/access?who=${person.id}` : '/access',
     })),
     ...(waiting.requests > 0
       ? [

@@ -36,16 +36,6 @@ async function eventsSince(ctx: QueryCtx, since: number) {
     .take(MAX_SCANNED);
 }
 
-async function looped(ctx: QueryCtx, events: Doc<'events'>[]) {
-  return await Promise.all(
-    events.flatMap(({ _id: id, kind, personId, detail }) =>
-      kind === 'agent.looped' && personId
-        ? [nameOf(ctx, personId).then((name) => ({ id, detail, person: { id: personId, name: name ?? '' } }))]
-        : [],
-    ),
-  );
-}
-
 async function changesIn(ctx: QueryCtx, events: Doc<'events'>[]) {
   const topics = new Map<Topic, { latest: Doc<'events'>; count: number }>();
   for (const event of events) {
@@ -75,7 +65,6 @@ export const week = query({
       .query('wishes')
       .withIndex('by_status', (q) => q.eq('status', 'waiting'))
       .take(MAX_WISHES);
-    const events = await eventsSince(ctx, since);
     const month = monthOf(now);
     const counts = await countsOf(ctx, month);
     const usage = (await usageIn(ctx, month)).filter(showsNumbers);
@@ -84,10 +73,6 @@ export const week = query({
       month,
       needs: {
         stuckRequests: await stuckRequests(ctx),
-        looping: await looped(
-          ctx,
-          events.filter(({ _creationTime }) => _creationTime > now - DAY),
-        ),
         tools: ownerless.tools.map(({ slug, name }) => ({ slug, name })),
         groups: ownerless.groups.map(({ _id, name }) => ({ id: _id, name })),
         invited: invited.map(({ _id, name }) => ({ id: _id, name })),
@@ -95,7 +80,7 @@ export const week = query({
         wishes: wishes.length,
         agentsPaused: settings.agentsPaused?.reason ?? null,
       },
-      changed: await changesIn(ctx, events),
+      changed: await changesIn(ctx, await eventsSince(ctx, since)),
       numbers: {
         people: reached(counts.get('people.agent'), (await activePeople(ctx)).length),
         uses: enoughDid(counts, 'use') && usage.length > 0 ? usage.reduce((sum, row) => sum + row.uses, 0) : null,

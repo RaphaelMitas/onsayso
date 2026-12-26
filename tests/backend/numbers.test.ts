@@ -307,7 +307,6 @@ describe('this week', () => {
     );
     expect((await week(company)).needs).toEqual({
       stuckRequests: 0,
-      looping: [],
       tools: [],
       groups: [],
       invited: [],
@@ -339,18 +338,6 @@ describe('this week', () => {
       wishes: 2,
     });
     expect((await week(company, 4 * DAY)).needs.invited).toMatchObject([{ name: 'Ana Silva' }]);
-  });
-
-  test('tells about an app that looped, for a day', async () => {
-    const company = await newCompany();
-    const personId = await company.personId('mira');
-    await company.t.run(async (ctx) => {
-      await ctx.db.insert('events', { kind: 'agent.looped', personId, detail: 'Claude made far too many calls' });
-    });
-    expect((await week(company)).needs.looping).toMatchObject([
-      { person: { name: 'Mira Adler' }, detail: 'Claude made far too many calls' },
-    ]);
-    expect((await week(company, 2 * DAY)).needs.looping).toEqual([]);
   });
 
   test('counts a paused tool without an active owner, on every page the same', async () => {
