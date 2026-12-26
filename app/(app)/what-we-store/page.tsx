@@ -64,7 +64,8 @@ export default function WhatWeStorePage() {
           </li>
           <li>
             How often each tool is used per month and through which agents, as numbers without names. Until the month
-            ends, we also keep who used which tool, to count people.
+            ends, we also keep who used which tool, and who used an AI app, tried to change something with it, or had a
+            request opened. That is only for counting people.
           </li>
           <li>When an admin opens someone’s record: who, when and why.</li>
         </Points>
