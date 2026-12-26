@@ -68,27 +68,28 @@ export const list = query({
 
 export const create = action({
   args: { name: v.string() },
-  handler: async (ctx, { name }): Promise<{ key: string }> => {
+  handler: async (ctx, { name }): Promise<{ key: string; keyId: Id<'agentKeys'> }> => {
     const key = newSecret('kl');
-    await ctx.runMutation(internal.agentKeys.save, { name, hash: await hashOf(key) });
-    return { key };
+    const keyId = await ctx.runMutation(internal.agentKeys.save, { name, hash: await hashOf(key) });
+    return { key, keyId };
   },
 });
 
 export const save = internalMutation({
   args: { name: v.string(), hash: v.string() },
-  handler: async (ctx, args) => {
+  handler: async (ctx, args): Promise<Id<'agentKeys'>> => {
     const person = await requirePerson(ctx);
     const name = args.name.trim().slice(0, MAX_NAME);
     if (!name) refuse('Enter a name.');
     if ((await keysOf(ctx, person._id)).length === MAX_KEYS) refuse('Remove a key you no longer use first.');
-    await ctx.db.insert('agentKeys', { personId: person._id, name, hash: args.hash, revoked: false });
+    const keyId = await ctx.db.insert('agentKeys', { personId: person._id, name, hash: args.hash, revoked: false });
     await log(ctx, {
       kind: 'key.created',
       actorId: person._id,
       personId: person._id,
       detail: `Made a personal key: ${name}`,
     });
+    return keyId;
   },
 });
 

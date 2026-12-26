@@ -15,10 +15,12 @@ export const clients = [
 
 export type Client = (typeof clients)[number]['value'];
 
+export type Chosen = (typeof clients)[number];
+
 export const clientWith = (value: string | null) => clients.find((client) => client.value === value);
 
 export type Place = { hasSignIn: boolean; isLocal: boolean };
-export type Setup = Place & { address: string; key: string | null };
+export type Setup = Place & { address: string; key: string | null; isPreview?: boolean };
 export type Step = {
   text: ReactNode;
   code?: { label: string; text: string };
@@ -31,37 +33,40 @@ export const placeOf = ({ address, hasSignIn }: { address: string; hasSignIn: bo
   isLocal: ['127.0.0.1', 'localhost'].includes(new URL(address).hostname),
 });
 
-const farAway = (name: string) =>
-  `${name} works on the web and can’t reach this address, because it only exists on this computer.`;
+const COMPANY_ADDRESS = 'https://tools.your-company.com/mcp';
 
-const obstacles: Record<Client, (place: Place) => string | null> = {
-  claude: ({ isLocal }) => (isLocal ? farAway('Claude') : null),
-  chatgpt: ({ isLocal, hasSignIn }) => {
-    if (isLocal) return farAway('ChatGPT');
-    return hasSignIn
-      ? null
-      : 'ChatGPT needs a sign-in through the browser, and that is not set up here yet. An admin can do that.';
-  },
-  cursor: () => null,
-  code: () => null,
-  other: () => null,
-};
+const worksOnTheWeb = (client: Client) => client === 'claude' || client === 'chatgpt';
 
-export const obstacleFor = (client: Client, place: Place) => obstacles[client](place);
+export function obstacleFor(client: Chosen, { isLocal, hasSignIn }: Place, isDemo: boolean) {
+  if (isLocal && worksOnTheWeb(client.value)) {
+    return isDemo
+      ? `This is a demo, so ${client.label} can’t connect here. In your company you would do this:`
+      : `This address only exists on this computer, so ${client.label} can’t reach it. Once it is online, you do this:`;
+  }
+  if (client.value === 'chatgpt' && !hasSignIn) {
+    return 'ChatGPT needs a sign-in through the browser, and that is not set up here yet. An admin can do that. Then you do this:';
+  }
+  return null;
+}
 
-export const clientsThatWork = (place: Place) =>
-  clients.filter(({ value }) => value !== 'other' && obstacleFor(value, place) === null);
+export const previewOf = (client: Client) =>
+  guides[client]({ address: COMPANY_ADDRESS, hasSignIn: true, isLocal: false, key: null, isPreview: true });
 
-const link = (href: string, text: string) => (
-  <a href={href} target="_blank" rel="noreferrer" className="font-medium text-accent underline underline-offset-3">
-    {text}
-  </a>
-);
+const link = (href: string, text: string, isPreview = false) =>
+  isPreview ? (
+    <strong className="font-medium">{text}</strong>
+  ) : (
+    <a href={href} target="_blank" rel="noreferrer" className="font-medium text-accent underline underline-offset-3">
+      {text}
+    </a>
+  );
 
 const signIn: Step = { text: 'Press “Connect” and sign in with your work account.' };
 
-function claude({ address, hasSignIn, key }: Setup): Guide {
-  const open: Step = { text: <>Open {link('https://claude.ai/customize/connectors', 'Connectors in Claude')}.</> };
+function claude({ address, hasSignIn, key, isPreview }: Setup): Guide {
+  const open: Step = {
+    text: <>Open {link('https://claude.ai/customize/connectors', 'Connectors in Claude', isPreview)}.</>,
+  };
   const add: Step = {
     text: 'Choose “Add”, then “Add custom connector”, and paste this address.',
     code: { label: 'Address', text: address },
@@ -85,14 +90,14 @@ function claude({ address, hasSignIn, key }: Setup): Guide {
   };
 }
 
-function chatgpt({ address }: Setup): Guide {
+function chatgpt({ address, isPreview }: Setup): Guide {
   return {
     steps: [
       {
         text: (
           <>
-            Open {link('https://chatgpt.com/plugins', 'Plugins in ChatGPT')}, press the plus and choose “Add custom MCP
-            server”.
+            Open {link('https://chatgpt.com/plugins', 'Plugins in ChatGPT', isPreview)}, press the plus and choose “Add
+            custom MCP server”.
           </>
         ),
       },

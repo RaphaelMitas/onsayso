@@ -4,17 +4,17 @@ import { useQuery } from 'convex/react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { useState } from 'react';
-import type { Client, Step } from '@/components/connect/clients';
+import type { Chosen, Client, Step } from '@/components/connect/clients';
 import {
   clients,
-  clientsThatWork,
   clientWith,
   FIRST_MESSAGE,
   guides,
   obstacleFor,
   placeOf,
+  previewOf,
 } from '@/components/connect/clients';
-import type { App } from '@/components/connect/Keys';
+import type { App, MadeKey } from '@/components/connect/Keys';
 import { MakeKey } from '@/components/connect/Keys';
 import { AgentAccess } from '@/components/settings/AgentAccess';
 import { useViewer } from '@/components/shell/viewer';
@@ -24,6 +24,7 @@ import { CopyBlock } from '@/components/ui/Copy';
 import { Fold } from '@/components/ui/Fold';
 import { Hint } from '@/components/ui/Message';
 import { Page, PageLoading, Section } from '@/components/ui/Page';
+import { Tag } from '@/components/ui/Rows';
 import { Status } from '@/components/ui/Status';
 import { api } from '@/convex/_generated/api';
 import { useNow } from '@/lib/useNow';
@@ -32,7 +33,6 @@ import { sinceWords } from '@/lib/words';
 const TITLE = 'Connect your AI app';
 
 type Connection = { address: string; hasSignIn: boolean; apps: App[] };
-type Chosen = (typeof clients)[number];
 
 export default function ConnectPage() {
   const { me } = useViewer();
@@ -59,10 +59,11 @@ export default function ConnectPage() {
 
 function Guide({ client, connection }: { client: Chosen; connection: Connection }) {
   const place = placeOf(connection);
-  const obstacle = obstacleFor(client.value, place);
-  const [made, setMade] = useState<{ key: string; name: string } | null>(null);
+  const { company } = useViewer();
+  const obstacle = obstacleFor(client, place, company.isDemo);
+  const [made, setMade] = useState<MadeKey | null>(null);
   const [needsKey, setNeedsKey] = useState(!connection.hasSignIn);
-  if (obstacle) return <Obstacle problem={obstacle} working={clientsThatWork(place)} />;
+  if (obstacle) return <Preview client={client} intro={obstacle} />;
 
   const isOther = client.value === 'other';
   const setup = { ...connection, ...place, hasSignIn: !needsKey, key: made?.key ?? null };
@@ -92,7 +93,7 @@ function Guide({ client, connection }: { client: Chosen; connection: Connection 
           </Fold>
         )}
         {isReady && note && <Hint>{note}</Hint>}
-        {isReady && <Connected name={name} apps={connection.apps} isNew={made !== null} />}
+        {isReady && <Connected name={name} apps={connection.apps} keyId={made?.keyId} />}
       </div>
     </Section>
   );
@@ -127,17 +128,20 @@ function Steps({ steps, first }: { steps: Step[]; first?: ReactNode }) {
   );
 }
 
-function Connected({ name, apps, isNew }: { name: string; apps: App[]; isNew: boolean }) {
+function Connected({ name, apps, keyId }: { name: string; apps: App[]; keyId?: App['keyId'] }) {
   const now = useNow();
-  const same = apps.filter((app) => app.name.toLowerCase().startsWith(name.toLowerCase()));
-  const lastUsedAt = (isNew ? same[0] : same.find((app) => app.lastUsedAt))?.lastUsedAt;
+  const [before] = useState(apps);
+  const isUsedSince = ({ id, lastUsedAt }: App) =>
+    lastUsedAt !== (before.find((app) => app.id === id)?.lastUsedAt ?? null);
+  const app = apps.find((each) => (keyId ? each.keyId === keyId && each.lastUsedAt : isUsedSince(each)));
+  const lastUsedAt = app?.lastUsedAt;
   return (
     <div
       role="status"
       className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3.5 transition-colors ${lastUsedAt ? 'border-ok' : 'border-line'}`}
     >
       <p>
-        <Status tone={lastUsedAt ? 'ok' : 'wait'}>{lastUsedAt ? `${name} is connected` : `Waiting for ${name}`}</Status>
+        <Status tone={lastUsedAt ? 'ok' : 'wait'}>{app ? `${app.name} is connected` : `Waiting for ${name}`}</Status>
         <span className="text-soft">
           {lastUsedAt
             ? `, last used ${sinceWords(lastUsedAt, now)}.`
@@ -149,23 +153,38 @@ function Connected({ name, apps, isNew }: { name: string; apps: App[]; isNew: bo
   );
 }
 
-function Obstacle({ problem, working }: { problem: string; working: Chosen[] }) {
+function Preview({ client, intro }: { client: Chosen; intro: string }) {
   const { company } = useViewer();
+  const { steps, note } = previewOf(client.value);
   return (
-    <div className="grid gap-3">
-      <p className="max-w-prose text-base">{problem}</p>
-      <div className="flex flex-wrap items-center gap-2">
+    <Section title={`Connect ${client.label}`}>
+      <div className="grid gap-4">
+        <p className="max-w-prose text-base">{intro}</p>
+        <div className="grid gap-4 rounded-xl border border-dashed border-edge p-4 text-soft sm:p-5">
+          <p>
+            <Tag>Only a preview</Tag>
+          </p>
+          <ol className="grid gap-3.5">
+            {[...steps, sayHello(client.label)].map(({ text, code }, index) => (
+              <li key={index} className="grid grid-cols-[1.75rem_minmax(0,1fr)]">
+                <span aria-hidden="true" className="font-semibold tabular-nums">
+                  {index + 1}.
+                </span>
+                <div className="grid max-w-prose gap-1">
+                  <p>{text}</p>
+                  {code && <p className="font-medium wrap-anywhere">{code.text}</p>}
+                </div>
+              </li>
+            ))}
+          </ol>
+          {note && <p className="max-w-prose">{note}</p>}
+        </div>
         {company.isDemo && (
-          <ButtonLink href="/watch" look="primary">
-            Watch it happen instead
+          <ButtonLink href="/watch" look="primary" className="justify-self-start">
+            Watch it happen
           </ButtonLink>
         )}
-        {working.map(({ value, label }) => (
-          <ButtonLink key={value} href={`/connect?app=${value}`} scroll={false}>
-            Use {label}
-          </ButtonLink>
-        ))}
       </div>
-    </div>
+    </Section>
   );
 }
