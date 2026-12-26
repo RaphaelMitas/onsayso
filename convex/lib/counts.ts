@@ -3,11 +3,14 @@ import { internal } from '../_generated/api';
 import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
 import type { callStatus, deed } from '../schema';
+import { groupsOf } from './access';
+import { loadSettings } from './settings';
 import { MIN_PEOPLE_FOR_DETAILS, monthOf } from './usage';
 
 const MINUTE = 60_000;
 const SETTLED_MS = 15 * MINUTE;
 const MAX_KEYS = 200;
+export const PILOT = 'pilot';
 
 export const endings = ['confirmed', 'direct', 'stopped', 'expired', 'refused'] as const;
 export type Ending = (typeof endings)[number];
@@ -33,12 +36,23 @@ export async function deedsIn(ctx: QueryCtx, month: string, personId: Id<'people
     .unique();
 }
 
-export async function countPerson(ctx: MutationCtx, { personId, door }: Pick<Doc<'calls'>, 'personId' | 'door'>) {
-  const did: Deed[] = door === 'agent' ? ['use', 'agent'] : ['use'];
-  const month = monthOf(Date.now());
-  const seen = await deedsIn(ctx, month, personId);
-  if (did.every((each) => seen?.did.includes(each))) return;
-  await ctx.scheduler.runAfter(0, internal.counting.add, { month, personId, did });
+type Counted = Pick<Doc<'calls'>, 'personId' | 'toolId'>;
+
+export async function periodsOf(ctx: QueryCtx, { personId, toolId }: Counted, at: number) {
+  const { pilot } = await loadSettings(ctx);
+  const isInPilot =
+    pilot?.toolIds.includes(toolId) && (await groupsOf(ctx, personId)).some(({ group }) => group._id === pilot.groupId);
+  return isInPilot ? [monthOf(at), PILOT] : [monthOf(at)];
+}
+
+export async function countPerson(ctx: MutationCtx, call: Counted & Pick<Doc<'calls'>, 'door'>) {
+  const { personId } = call;
+  const did: Deed[] = call.door === 'agent' ? ['use', 'agent'] : ['use'];
+  for (const month of await periodsOf(ctx, call, Date.now())) {
+    const seen = await deedsIn(ctx, month, personId);
+    if (did.every((each) => seen?.did.includes(each))) continue;
+    await ctx.scheduler.runAfter(0, internal.counting.add, { month, personId, did });
+  }
 }
 
 function endingOf(status: Infer<typeof callStatus>, confirmedAt?: number): Ending | null {
@@ -49,15 +63,21 @@ function endingOf(status: Infer<typeof callStatus>, confirmedAt?: number): Endin
 
 export async function countEnding(
   ctx: MutationCtx,
-  call: Pick<Doc<'calls'>, 'personId' | 'actionId' | 'door' | 'confirmedAt'>,
+  call: Counted & Pick<Doc<'calls'>, 'actionId' | 'door' | 'confirmedAt'>,
   status: Infer<typeof callStatus>,
 ) {
   const action = call.actionId && (await ctx.db.get('actions', call.actionId));
   const ending = endingOf(status, call.confirmedAt);
   if (!ending || call.door !== 'agent' || action?.level !== 'change') return;
   const { personId } = call;
-  const entry = { month: monthOf(Date.now()), personId, did: ['change' as const], key: `change.${ending}` };
-  await ctx.scheduler.runAfter(0, internal.counting.add, entry);
+  for (const month of await periodsOf(ctx, call, Date.now())) {
+    await ctx.scheduler.runAfter(0, internal.counting.add, {
+      month,
+      personId,
+      did: ['change'],
+      key: `change.${ending}`,
+    });
+  }
 }
 
 export async function countYes(ctx: MutationCtx, requestId: Id<'requests'>, decidedAt: number) {

@@ -118,7 +118,8 @@ export async function recordCall(
   },
 ) {
   const { tool, action, agent, input } = args;
-  if (args.status === 'refused') await countEnding(ctx, { ...args, actionId: action?._id }, 'refused');
+  if (args.status === 'refused')
+    await countEnding(ctx, { ...args, toolId: tool._id, actionId: action?._id }, 'refused');
   return await ctx.db.insert('calls', {
     personId: args.personId,
     toolId: tool._id,

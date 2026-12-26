@@ -38,7 +38,7 @@ test('what a paused person still runs is listed until someone takes it', async (
   await as('jonas').mutation(api.people.update, { personId: mira, status: 'suspended' });
   const { tools, groups } = await as('jonas').query(api.access.withoutOwner, {});
   expect(tools).toEqual([]);
-  expect(groups).toMatchObject([{ name: 'Dock help', was: 'Mira Adler', next: { name: 'Lena Okafor' } }]);
+  expect(groups).toMatchObject([{ name: 'Dock help', next: { name: 'Lena Okafor' } }]);
   const handover = { tools: [], groups: [{ id: groups[0].id, next: groups[0].next.id }] };
   await expect(as('lena').mutation(api.access.giveOwners, { handover })).rejects.toThrow('Only admins');
   await as('jonas').mutation(api.access.giveOwners, { handover });

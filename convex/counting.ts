@@ -2,8 +2,7 @@ import { v } from 'convex/values';
 import { internal } from './_generated/api';
 import type { MutationCtx } from './_generated/server';
 import { internalMutation } from './_generated/server';
-import { deedsIn, yesKeyFor } from './lib/counts';
-import { monthOf } from './lib/usage';
+import { deedsIn, periodsOf, yesKeyFor } from './lib/counts';
 import { deed } from './schema';
 
 async function increase(ctx: MutationCtx, month: string, key: string) {
@@ -34,11 +33,10 @@ export const yes = internalMutation({
     const request = await ctx.db.get('requests', requestId);
     const stillStands = request?.status === 'approved' && request.decidedAt === decidedAt;
     if (!stillStands || request.decidedBy === request.personId) return;
-    await ctx.scheduler.runAfter(0, internal.counting.add, {
-      month: monthOf(decidedAt),
-      personId: request.personId,
-      did: ['yes'],
-      key: yesKeyFor(decidedAt - request._creationTime),
-    });
+    const { personId } = request;
+    const key = yesKeyFor(decidedAt - request._creationTime);
+    for (const month of await periodsOf(ctx, request, decidedAt)) {
+      await ctx.scheduler.runAfter(0, internal.counting.add, { month, personId, did: ['yes'], key });
+    }
   },
 });

@@ -67,6 +67,7 @@ export function WhyPerson({ person }: { person: Person }) {
 
 export function ManagePerson({ person }: { person: Person }) {
   const { me } = useViewer();
+  const guardian = useQuery(api.settings.whatWeStore)?.guardian;
   const update = useMutation(api.people.update);
   const { run, pending, problem } = useRun();
   const [open, setOpen] = useState<'record' | 'admin' | 'pause' | 'group' | null>(null);
@@ -110,13 +111,15 @@ export function ManagePerson({ person }: { person: Person }) {
           meta={
             person.id === me.id
               ? 'What you and your agents did.'
-              : `What ${name} and their agents did. ${name} sees that you opened it, and why.`
+              : `What ${name} and their agents did. ${guardian ? `${guardian} has to agree first. ` : ''}${name} sees that you opened it, and why.`
           }
           aside={
             person.id === me.id ? (
               <ButtonLink href="/activity">Open your record</ButtonLink>
             ) : (
-              <Button onClick={() => setOpen('record')}>Open the record</Button>
+              <Button onClick={() => setOpen('record')}>
+                {guardian ? 'Ask to open the record' : 'Open the record'}
+              </Button>
             )
           }
         />
@@ -242,6 +245,7 @@ function PausePerson({ person, outsideNote, onClose }: PauseProps) {
 
 function OpenRecord({ person, onClose }: { person: Person; onClose: () => void }) {
   const openRecord = useMutation(api.activity.openRecord);
+  const guardian = useQuery(api.settings.whatWeStore)?.guardian;
   const { run, ...state } = useRun();
   const router = useRouter();
   const [reason, setReason] = useState('');
@@ -250,7 +254,7 @@ function OpenRecord({ person, onClose }: { person: Person; onClose: () => void }
   return (
     <ConfirmDialog
       title={`Open the record of ${person.name}`}
-      confirm="Open the record"
+      confirm={guardian ? `Ask ${guardian}` : 'Open the record'}
       disabled={!reason.trim()}
       onConfirm={() => void open()}
       onClose={onClose}
@@ -258,7 +262,11 @@ function OpenRecord({ person, onClose }: { person: Person; onClose: () => void }
     >
       <TextArea
         label="Why do you need to see it?"
-        hint={`${name} sees your name and this reason. The record stays open for 30 minutes.`}
+        hint={
+          guardian
+            ? `${guardian} has to agree first. ${guardian} and ${name} see your name and this reason.`
+            : `${name} sees your name and this reason. The record stays open for 30 minutes.`
+        }
         value={reason}
         onValueChange={setReason}
         maxLength={300}

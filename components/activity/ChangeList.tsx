@@ -1,10 +1,12 @@
 import Link from 'next/link';
+import { aboutWords } from './changeWords';
 import { DayList } from './Timeline';
 
 type Change = {
   id: string;
   at: number;
   actor: string | null;
+  person?: string | null;
   detail: string;
   tool?: { slug: string; name: string } | null;
   group?: string | null;
@@ -16,13 +18,13 @@ export function ChangeList({ changes }: { changes: Change[] }) {
   );
 }
 
-function Entry({ change: { actor, detail, tool, group } }: { change: Change }) {
-  const by = actor ?? 'The app';
+function Entry({ change: { actor, person, detail, tool, group } }: { change: Change }) {
+  const isOwn = actor !== null && detail.startsWith(actor);
   return (
     <p className="wrap-anywhere">
-      <span className="font-medium">{detail}</span>
+      <span className="font-medium">{aboutWords(detail, person && person !== actor ? person : null)}</span>
       <span className="text-soft">
-        {!detail.startsWith(by) && ` · ${by}`}
+        {!isOwn && `, by ${actor ?? 'the app'}`}
         {tool && (
           <>
             {' · '}

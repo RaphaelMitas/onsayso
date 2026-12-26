@@ -69,3 +69,12 @@ test('one wrong line keeps the whole list out, and directory groups stay as they
   await expect(invite([ada], [await groupId('Support')])).rejects.toThrow('can’t be changed here');
   expect(await as('jonas').query(api.people.known, { emails: [ada.email] })).toEqual([]);
 });
+
+test('a pasted list finds the people who are here, also for someone who runs a group, and says who is missing', async () => {
+  const { as, personId } = await newCompany();
+  await as('jonas').mutation(api.people.update, { personId: await personId('paul'), status: 'suspended' });
+  const entries = ['LENA@rackline.example', 'noor haddad', 'Noor', 'paul@rackline.example', 'ada@partner.example'];
+  const found = await as('mira').query(api.people.fromList, { entries });
+  expect(found.people.map(({ name }) => name)).toEqual(['Lena Okafor', 'Noor Haddad']);
+  expect(found.missing).toEqual(['Noor', 'paul@rackline.example', 'ada@partner.example']);
+});

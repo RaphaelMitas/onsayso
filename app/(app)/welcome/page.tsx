@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { CompanyForm } from '@/components/settings/CompanyForm';
 import { EveryoneTools } from '@/components/settings/EveryoneTools';
 import { InviteMessage } from '@/components/settings/InviteMessage';
+import { SecondPerson } from '@/components/settings/SecondPerson';
 import { Services } from '@/components/settings/Services';
 import { useViewer } from '@/components/shell/viewer';
 import { Button, ButtonLink } from '@/components/ui/Button';
@@ -15,6 +16,11 @@ import { useRun } from '@/lib/useRun';
 
 const steps = [
   { title: 'Set up your company', intro: 'Two questions, then your colleagues can come in.' },
+  {
+    title: 'Who has to agree before anyone looks at a named record?',
+    intro:
+      'What people do with their AI apps is recorded with their name. An admin can open a record with a reason, and the person sees that. You can add a second person, who has to say yes first.',
+  },
   {
     title: 'What does everyone get?',
     intro: 'Tools you open here work for the whole company from the first day. Everything else starts with a request.',
@@ -56,18 +62,19 @@ export default function WelcomePage() {
       }
     >
       {step === 0 && <CompanyForm settings={settings} submitLabel="Continue" onSaved={() => setStep(1)} />}
-      {step === 1 && (
+      {step === 1 && <SecondPerson guardian={settings.guardian} back={back} onDone={() => setStep(2)} />}
+      {step === 2 && (
         <>
           <EveryoneTools />
           <div className="flex gap-2">
-            <Button look="primary" onClick={() => setStep(2)}>
+            <Button look="primary" onClick={() => setStep(3)}>
               Continue
             </Button>
             {back}
           </div>
         </>
       )}
-      {step === 2 && (
+      {step === 3 && (
         <>
           <Services settings={settings} />
           <Problem>{problem}</Problem>

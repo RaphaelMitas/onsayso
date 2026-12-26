@@ -1,6 +1,6 @@
 'use client';
 
-import { useMutation } from 'convex/react';
+import { useMutation, useQuery } from 'convex/react';
 import type { FunctionArgs, FunctionReturnType } from 'convex/server';
 import { useState } from 'react';
 import { api } from '@/convex/_generated/api';
@@ -117,6 +117,7 @@ export function WithoutOwner({ found }: { found: Ownerless }) {
 
 function GiveOwners({ found, onClose }: { found: Ownerless; onClose: () => void }) {
   const giveOwners = useMutation(api.access.giveOwners);
+  const sendsEmail = useQuery(api.settings.whatWeStore)?.sendsEmail;
   const { run, ...state } = useRun();
   const [frozen] = useState(found);
   const { handover, ...choices } = useHandover(frozen);
@@ -134,8 +135,8 @@ function GiveOwners({ found, onClose }: { found: Ownerless; onClose: () => void 
       {...state}
     >
       <p>
-        Suggested is someone who knows it or is in the same team, otherwise you. They get a mail and decide who gets it
-        from now on.
+        Suggested is someone who knows it or is in the same team, otherwise you. They decide who gets it from now on
+        {sendsEmail ? ', and get a mail about it.' : '. No mail is sent, so tell them.'}
       </p>
       <HandOverList run={frozen} {...choices} />
     </ConfirmDialog>

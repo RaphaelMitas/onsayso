@@ -20,6 +20,7 @@ type PickerProps = {
   onText: (text: string) => void;
   options: PickerOption[] | undefined;
   empty: string;
+  autoFocus?: boolean;
 };
 
 export const countFound: ComponentProps<typeof Command>['announcement'] = (change) =>
@@ -48,7 +49,7 @@ export function PickerItem({ option }: { option: PickerOption }) {
   );
 }
 
-export function Picker({ label, text, onText, options, empty }: PickerProps) {
+export function Picker({ label, text, onText, options, empty, autoFocus }: PickerProps) {
   return (
     <Command
       query={text}
@@ -61,7 +62,7 @@ export function Picker({ label, text, onText, options, empty }: PickerProps) {
     >
       <div className="relative">
         <SearchMark />
-        <CommandInput aria-label={label} placeholder={label} className={searchClass} />
+        <CommandInput aria-label={label} placeholder={label} autoFocus={autoFocus} className={searchClass} />
       </div>
       <div className="h-72 overflow-hidden rounded-lg border border-line">
         {options && <CommandEmpty className="text-soft not-empty:p-3">{empty}</CommandEmpty>}

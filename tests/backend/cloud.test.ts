@@ -2,7 +2,7 @@ import type { FunctionArgs } from 'convex/server';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { api, internal } from '@/convex/_generated/api';
 import type { Id } from '@/convex/_generated/dataModel';
-import { summaryOf } from '@/convex/lib/actionAdvice';
+import { askWords, summaryOf } from '@/convex/lib/actionAdvice';
 import { plainTitle } from '@/convex/lib/composioApi';
 import { newCompany } from './company';
 import type { OutsideCall } from './outside';
@@ -206,6 +206,13 @@ describe('choosing a cloud app', () => {
       'Add labels, e.g. Urgent.',
     );
     expect(summaryOf('Finds issues')).toBe('Finds issues');
+    expect(summaryOf('Updates the `name` of a\n    group; use get_group first.')).toBe('Updates the name of a group');
+  });
+
+  test('an example request names no field', () => {
+    expect(askWords('Retrieve pipeline stage by id')).toBe('Retrieve pipeline stage');
+    expect(askWords('Partial update quote by quote id')).toBe('Partial update quote');
+    expect(askWords('Search issues')).toBe('Search issues');
   });
 
   test('titles read like plain words', () => {

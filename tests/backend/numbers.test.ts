@@ -36,7 +36,7 @@ const setCount = async ({ t }: Pick<Company, 't'>, key: string, count: number) =
   });
 
 const reportFor = async ({ as }: Pick<Company, 'as'>, key: string) =>
-  await as(key).query(api.report.quarter, { latest: month });
+  await as(key).query(api.report.quarter, { latest: month, now: Date.now() });
 
 describe('what is counted', () => {
   test('a person counts once a month, however often and through however many tools', async () => {
@@ -189,7 +189,7 @@ describe('the last three months', () => {
     const company = await newCompany();
     const { t, as, personId } = company;
     const next = async () => (await reportFor(company, 'jonas'))?.next;
-    expect(await next()).toContain('Open the next group');
+    expect(await next()).toContain('at least half of the people with an account here');
     await setCount(company, 'yes.later', 60);
     expect(await next()).toContain('answers for them when they are away');
     await setCount(company, 'yes.later', 0);
@@ -206,15 +206,22 @@ describe('the last three months', () => {
     expect(await next()).toContain('Start with one group');
   });
 
-  test('only an admin writes how long it took before, and the change is on record', async () => {
+  test('only an admin writes the company’s own statements, and the change is on record', async () => {
     const company = await newCompany();
     const { t, as } = company;
-    await expect(as('selin').mutation(api.report.saveBefore, { text: 'a week' })).rejects.toThrow('Only admins');
-    await as('jonas').mutation(api.report.saveBefore, { text: ' a week ' });
-    expect((await reportFor(company, 'jonas'))?.before).toBe('a week');
+    await expect(as('selin').mutation(api.report.saveStatement, { about: 'monthlyCost', text: '€90' })).rejects.toThrow(
+      'Only admins',
+    );
+    await as('jonas').mutation(api.report.saveStatement, { about: 'requestTimeBefore', text: ' a week ' });
+    await as('jonas').mutation(api.report.saveStatement, { about: 'monthlyCost', text: '€90' });
+    expect(await reportFor(company, 'jonas')).toMatchObject({
+      before: 'a week',
+      monthlyCost: '€90',
+      workStopped: null,
+    });
     const event = await t.run(async (ctx) => await ctx.db.query('events').order('desc').first());
     expect(event).toMatchObject({ kind: 'settings.changed' });
-    expect(event?.detail).toContain('now "a week"');
+    expect(event?.detail).toContain('What it costs us a month: "nothing", now "€90"');
   });
 });
 
@@ -262,6 +269,25 @@ describe('what AI apps can change', () => {
     expect(JSON.stringify(list)).not.toContain('Lena');
   });
 
+  test('says how many switched the question off, from five people on', async () => {
+    const { t, as, toolId } = await newCompany();
+    const dock = await toolId('dock');
+    const switchOff = async (from: number, to: number) =>
+      await t.run(async (ctx) => {
+        for (const { _id: personId } of (await ctx.db.query('people').take(to)).slice(from)) {
+          const setting = { personId, toolId: dock, key: 'restart_dock', choice: 'run' as const };
+          await ctx.db.insert('agentSettings', { ...setting, agent: 'Claude' });
+          await ctx.db.insert('agentSettings', { ...setting, agent: 'Cursor' });
+        }
+      });
+    const restart = async () =>
+      (await as('jonas').query(api.report.whatCanChange, {}))?.tools.find(({ slug }) => slug === 'dock')?.actions[0];
+    await switchOff(0, 4);
+    expect(await restart()).toMatchObject({ check: 'ask', switchedOff: null });
+    await switchOff(4, 6);
+    expect(await restart()).toMatchObject({ switchedOff: 6 });
+  });
+
   test('an owner sees their own tools, anyone else nothing', async () => {
     const { as } = await newCompany();
     const own = await as('selin').query(api.report.whatCanChange, {});
@@ -272,13 +298,16 @@ describe('what AI apps can change', () => {
 
 describe('this week', () => {
   const week = async ({ as }: Pick<Company, 'as'>, later = 0) =>
-    await as('jonas').query(api.overview.week, { now: Date.now() + later });
+    await as('jonas').query(api.overview.week, { now: Date.now() + later, since: Date.now() + later - 7 * DAY });
 
   test('is for admins, and only the demo wish waits at the start', async () => {
     const company = await newCompany();
-    await expect(company.as('selin').query(api.overview.week, { now: Date.now() })).rejects.toThrow('Only admins');
+    await expect(company.as('selin').query(api.overview.week, { now: Date.now(), since: 0 })).rejects.toThrow(
+      'Only admins',
+    );
     expect((await week(company)).needs).toEqual({
       stuckRequests: 0,
+      looping: [],
       tools: [],
       groups: [],
       invited: [],
@@ -312,6 +341,31 @@ describe('this week', () => {
     expect((await week(company, 4 * DAY)).needs.invited).toMatchObject([{ name: 'Ana Silva' }]);
   });
 
+  test('tells about an app that looped, for a day', async () => {
+    const company = await newCompany();
+    const personId = await company.personId('mira');
+    await company.t.run(async (ctx) => {
+      await ctx.db.insert('events', { kind: 'agent.looped', personId, detail: 'Claude made far too many calls' });
+    });
+    expect((await week(company)).needs.looping).toMatchObject([
+      { person: { name: 'Mira Adler' }, detail: 'Claude made far too many calls' },
+    ]);
+    expect((await week(company, 2 * DAY)).needs.looping).toEqual([]);
+  });
+
+  test('counts a paused tool without an active owner, on every page the same', async () => {
+    const company = await newCompany();
+    const { as, personId, toolId } = company;
+    await as('jonas').mutation(api.tools.update, { toolId: await toolId('billing'), status: 'paused' });
+    await as('jonas').mutation(api.people.update, { personId: await personId('selin'), status: 'suspended' });
+    const slugs = (tools: { slug: string }[]) => tools.map(({ slug }) => slug);
+    expect(slugs((await week(company)).needs.tools)).toEqual(['billing']);
+    expect(slugs((await as('jonas').query(api.access.withoutOwner, {})).tools)).toEqual(['billing']);
+    const report = await reportFor(company, 'jonas');
+    expect(report?.tools).toEqual({ open: 4, withOwner: 4 });
+    expect(report?.next).toContain('1 tool that has no active owner');
+  });
+
   test('sums up the last seven days, without saying whose record was opened', async () => {
     const company = await newCompany();
     const { as, personId } = company;
@@ -329,36 +383,5 @@ describe('this week', () => {
     await as('jonas').mutation(api.people.update, { personId: priya, status: 'suspended' });
     expect((await week(company)).changed[0]).toMatchObject({ topic: 'people', about: 'Priya Nair' });
     expect((await week(company, 8 * DAY)).changed).toEqual([]);
-  });
-});
-
-describe('a pilot', () => {
-  test('starts only with an open tool, at most three, by an admin, and shows numbers from ten people on', async () => {
-    const company = await newCompany();
-    const { t, as, groupId, toolId } = company;
-    const crew = await groupId('Dock help');
-    const [billing, dock] = [await toolId('billing'), await toolId('dock')];
-    const start = async (key: string, toolIds: (typeof billing)[]) =>
-      await as(key).mutation(api.overview.startPilot, { groupId: crew, toolIds });
-    await expect(start('selin', [dock])).rejects.toThrow('Only admins');
-    await expect(start('jonas', [])).rejects.toThrow('Choose one to 3');
-    await expect(start('jonas', [billing])).rejects.toThrow('Open these tools for Dock help first');
-    await start('jonas', [dock]);
-    const pilot = async () => (await as('jonas').query(api.overview.week, { now: Date.now() + 1000 })).pilot;
-    expect(await pilot()).toMatchObject({ day: 1, days: 30, connected: null, uses: null, group: { size: 4 } });
-
-    await t.run(async (ctx) => {
-      const people = await ctx.db.query('people').take(20);
-      for (const { _id } of await ctx.db.query('memberships').take(100)) await ctx.db.delete('memberships', _id);
-      for (const [index, { _id: personId }] of people.entries()) {
-        await ctx.db.insert('memberships', { groupId: crew, personId });
-        const lastUsedAt = index < 6 ? Date.now() : 0;
-        await ctx.db.insert('agentsSeen', { personId, agent: 'Claude', verified: true, lastUsedAt });
-      }
-    });
-    expect((await pilot())?.connected).toEqual({ count: 6, total: 12, isAtLeast: false });
-    await as('jonas').mutation(api.overview.endPilot, {});
-    expect(await pilot()).toBeNull();
-    expect(await company.levelOf('mira', 'dock')).toBe('look');
   });
 });

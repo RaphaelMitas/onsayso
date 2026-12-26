@@ -4,9 +4,10 @@ import { useQuery } from 'convex/react';
 import { useState } from 'react';
 import { BeforeYouSign } from '@/components/report/BeforeYouSign';
 import { ChangeEndings } from '@/components/report/ChangeEndings';
+import { changesFact } from '@/components/report/changesFact';
 import { MonthTrend } from '@/components/report/MonthTrend';
 import { rulesInShort } from '@/components/report/rules';
-import { TimeBefore } from '@/components/report/TimeBefore';
+import { InOurWords, Statements } from '@/components/report/Statements';
 import { ButtonLink } from '@/components/ui/Button';
 import { Numbers } from '@/components/ui/Numbers';
 import { Missing, Page, PageLoading, Section } from '@/components/ui/Page';
@@ -14,20 +15,19 @@ import { PrintButton } from '@/components/ui/PrintButton';
 import { currentMonth } from '@/components/usage/MonthPicker';
 import { monthName, reachedWords, shareWords, waitWords } from '@/components/usage/words';
 import { api } from '@/convex/_generated/api';
-import { monthWords } from '@/lib/words';
+import { fullDate, monthWords } from '@/lib/words';
 
 const title = 'The last three months';
-const day = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
 
 export default function ReportPage() {
   const [latest] = useState(currentMonth);
-  const [today] = useState(() => day.format(new Date()));
-  const report = useQuery(api.report.quarter, { latest });
+  const [now] = useState(Date.now);
+  const report = useQuery(api.report.quarter, { latest, now });
   if (report === undefined) return <PageLoading title={title} />;
   if (!report) {
     return (
       <Missing title="You can’t open this page">
-        It shows numbers for the whole company. An admin decides in the settings who can see them.
+        It shows numbers about everyone with an account here. An admin decides in the settings who can see them.
       </Missing>
     );
   }
@@ -41,7 +41,7 @@ export default function ReportPage() {
       title={title}
       intro={
         <>
-          {report.companyName}, 1 {monthWords(first)} to {today}. No names, no teams, no rankings.
+          {report.companyName}, 1 {monthWords(first)} to {fullDate(now)}. No names, no teams, no rankings.
           {since && since > first && ` Counting started in ${monthWords(since)}.`}
         </>
       }
@@ -70,14 +70,10 @@ export default function ReportPage() {
                 : undefined,
               missing: hidden,
             },
-            {
-              label: 'Changes a person confirmed before they happened',
-              value: changes && String(changes.confirmed),
-              note: changes && `${changes.stopped + changes.expired} did not happen because there was no yes.`,
-              missing: hidden,
-            },
+            changesFact(changes, hidden),
           ]}
         />
+        <InOurWords report={report} />
         <Section title="Month by month">
           <div className="grid gap-x-10 gap-y-4 sm:grid-cols-2 print:grid-cols-2">
             <MonthTrend
@@ -117,7 +113,7 @@ export default function ReportPage() {
             <li>Requests that were declined or are still open, in the time to a yes.</li>
           </ul>
         </Section>
-        {report.canEdit && <TimeBefore key={before} before={before} />}
+        {report.canEdit && <Statements saved={report} />}
         <BeforeYouSign>
           What it costs, who runs it, what happens when something is down, and how to leave:
         </BeforeYouSign>

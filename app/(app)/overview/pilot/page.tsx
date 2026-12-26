@@ -16,11 +16,11 @@ const back = { href: '/overview', label: 'This week' };
 export default function PilotPage() {
   const { me } = useViewer();
   const [now] = useState(Date.now);
-  const week = useQuery(api.overview.week, me.isAdmin ? { now } : 'skip');
+  const pilot = useQuery(api.pilots.running, me.isAdmin ? { now } : 'skip');
   if (!me.isAdmin)
     return <Missing title="An admin sets up a pilot">Ask an admin if your group wants to start.</Missing>;
-  if (!week) return <PageLoading title="Start small" />;
-  if (!week.pilot) {
+  if (pilot === undefined) return <PageLoading title="Start small" />;
+  if (!pilot) {
     return (
       <Page
         title="Start small"
@@ -31,19 +31,19 @@ export default function PilotPage() {
       </Page>
     );
   }
-  const { group, tools, days } = week.pilot;
+  const { groupName, tools } = pilot;
   return (
     <Page
       key="started"
-      title={`The pilot with ${group.name} is on`}
+      title={`The pilot with ${groupName} is on`}
       focusTitle
       back={back}
       intro={`${plural(tools.length, 'tool is', 'tools are')} open for them. Now send them this message.`}
     >
       <CopyBlock
         isProse
-        label={`Message to ${group.name}`}
-        text={pilotMessage({ origin: window.location.origin, tools: tools.map(({ name }) => name), days })}
+        label={`Message to ${groupName}`}
+        text={pilotMessage({ origin: window.location.origin, tools: tools.map(({ name }) => name) })}
       />
       <ButtonLink href="/overview" className="justify-self-start">
         See how it goes under This week

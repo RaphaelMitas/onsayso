@@ -4,9 +4,12 @@ import { activePeople, grantsOn, levelsWith, newRoster } from './access';
 import { needsAdmin } from './viewer';
 import { actionsOf, visibleTools } from '../tools';
 import { subjectCard } from './present';
+import { MIN_PEOPLE_FOR_DETAILS } from './usage';
+import { localGroups } from './successors';
 
 const MAX_REQUESTS = 500;
-const MAX_GROUPS = 1000;
+const MAX_TOOLS = 500;
+const MAX_CHOICES = 1000;
 
 export async function stuckRequests(ctx: QueryCtx) {
   const waiting = await ctx.db
@@ -24,13 +27,9 @@ export async function stuckRequests(ctx: QueryCtx) {
 
 export async function withoutOwner(ctx: QueryCtx) {
   const active = new Set((await activePeople(ctx)).map((person) => person._id));
-  const groups = await ctx.db
-    .query('groups')
-    .withIndex('by_status', (q) => q.eq('status', 'active'))
-    .take(MAX_GROUPS);
   return {
-    tools: (await visibleTools(ctx)).filter((tool) => !active.has(tool.ownerId)),
-    groups: groups.filter((group) => group.source === 'local' && !(group.managerId && active.has(group.managerId))),
+    tools: (await ctx.db.query('tools').take(MAX_TOOLS)).filter((tool) => !active.has(tool.ownerId)),
+    groups: (await localGroups(ctx)).filter(({ managerId }) => !(managerId && active.has(managerId))),
   };
 }
 
@@ -50,6 +49,16 @@ export async function changeRules(ctx: QueryCtx) {
     always: count('always'),
     people: count('people'),
   };
+}
+
+async function switchedOff(ctx: QueryCtx, { toolId, name, check }: Doc<'actions'>) {
+  if (check !== 'ask') return null;
+  const choices = await ctx.db
+    .query('agentSettings')
+    .withIndex('by_action', (q) => q.eq('toolId', toolId).eq('key', name).eq('choice', 'run'))
+    .take(MAX_CHOICES);
+  const people = new Set(choices.map(({ personId }) => personId)).size;
+  return people >= MIN_PEOPLE_FOR_DETAILS ? people : null;
 }
 
 export async function whoMayChange(ctx: QueryCtx, tools: Doc<'tools'>[]) {
@@ -76,7 +85,14 @@ export async function whoMayChange(ctx: QueryCtx, tools: Doc<'tools'>[]) {
         )
       ).size,
       groups: groups.sort((a, b) => b.size - a.size),
-      actions: actions.map(({ _id, title, check }) => ({ id: _id, title, check })),
+      actions: await Promise.all(
+        actions.map(async (action) => ({
+          id: action._id,
+          title: action.title,
+          check: action.check,
+          switchedOff: await switchedOff(ctx, action),
+        })),
+      ),
     };
   });
   return (await Promise.all(rows))

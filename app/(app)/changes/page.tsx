@@ -4,6 +4,7 @@ import { useConvex, useQuery } from 'convex/react';
 import { useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { ChangeList } from '@/components/activity/ChangeList';
+import { topics, topicWords } from '@/components/activity/topicWords';
 import { RetentionNote } from '@/components/settings/Retention';
 import { useViewer } from '@/components/shell/viewer';
 import { Button } from '@/components/ui/Button';
@@ -18,12 +19,13 @@ import { PersonPicker } from '@/components/ui/PersonPicker';
 import { Empty } from '@/components/ui/Rows';
 import { api } from '@/convex/_generated/api';
 import { plural } from '@/convex/lib/describe';
-import { downloadCsv } from '@/lib/csv';
+import type { Topic } from '@/convex/lib/topics';
+import { downloadCsv } from '@/lib/downloadCsv';
 import type { Days } from '@/lib/dates';
-import { dayOf, lastDays, timesOf } from '@/lib/dates';
+import { dayOf, lastDays, momentOf, timesOf } from '@/lib/dates';
 import { useNow } from '@/lib/useNow';
 import { useRun } from '@/lib/useRun';
-import { useSteady } from '@/lib/useSteady';
+import { useLatest } from '@/lib/useLatest';
 
 const ALL = 'all';
 const DEFAULT_DAYS = 30;
@@ -55,6 +57,7 @@ function Changes() {
   );
   const [own, setOwn] = useState<Days | null>(null);
   const [slug, setSlug] = useState(params.get('tool') ?? ALL);
+  const [kind, setKind] = useState<Topic | typeof ALL>(topics.find((topic) => topic === params.get('kind')) ?? ALL);
   const [person, setPerson] = useState<PickedPerson | null>(null);
   const [picking, setPicking] = useState(false);
   const [page, setPage] = useState(1);
@@ -64,9 +67,10 @@ function Changes() {
     words,
     toolId: tools?.find((tool) => tool.slug === slug)?.id,
     personId: person?.id,
+    topic: kind === ALL ? undefined : kind,
   };
   const isReady = slug === ALL || tools !== undefined;
-  const found = useSteady(useQuery(api.changes.list, isReady ? { ...filter, page } : 'skip'));
+  const found = useLatest(useQuery(api.changes.list, isReady ? { ...filter, page } : 'skip'));
 
   const narrow =
     <T,>(set: (value: T) => void) =>
@@ -77,10 +81,10 @@ function Changes() {
   const download = () =>
     void run(async () => {
       const { rows } = await convex.query(api.changes.list, { ...filter, page: 'all' });
-      downloadCsv(`changes-${dayOf(filter.from)}-to-${dayOf(filter.to - 1)}`, [
+      downloadCsv(`changes-${dayOf(filter.from)}-to-${dayOf(filter.to - 1)}.csv`, [
         ['When', 'Who', 'Change', 'About', 'Tool', 'Group'],
         ...rows.map(({ at, actor, detail, person: about, tool, group }) => [
-          new Date(at).toISOString(),
+          momentOf(at),
           actor ?? 'The app',
           detail,
           about ?? '',
@@ -106,6 +110,15 @@ function Changes() {
           <SearchField label="Search in changes" value={words} onValueChange={narrow(setWords)} />
           <div className="flex flex-wrap items-end gap-2">
             <Select label="When" value={period} options={periods} onChange={narrow(setPeriod)} />
+            <Select<Topic | typeof ALL>
+              label="Kind of change"
+              value={kind}
+              options={[
+                { value: ALL, label: 'All kinds' },
+                ...topics.map((topic) => ({ value: topic, label: topicWords[topic] })),
+              ]}
+              onChange={narrow(setKind)}
+            />
             <Select
               label="Tool"
               value={slug}
@@ -148,6 +161,7 @@ function Changes() {
           <p className="text-soft">What this person changed, and what was changed for them.</p>
           <PersonPicker
             label="Find a person"
+            withPaused
             onPick={(next) => {
               narrow(setPerson)(next);
               setPicking(false);

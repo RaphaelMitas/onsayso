@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { askWords } from '@/convex/lib/actionAdvice';
 import { useViewer } from '../shell/viewer';
 import { CopyButton } from '../ui/Copy';
 import { Section } from '../ui/Page';
@@ -12,7 +13,7 @@ export function TryIt({ tool }: { tool: ToolDetails }) {
   const { me } = useViewer();
   const fromActions = tool.actions
     .filter((action) => action.enabled && (action.level === 'look' || tool.level === 'change'))
-    .map((action) => `${action.title} in ${tool.name}.`);
+    .map((action) => `${askWords(action.title)} in ${tool.name}.`);
   const examples = (tool.examples.length > 0 ? tool.examples : fromActions).slice(0, MAX_EXAMPLES);
   if (examples.length === 0) return null;
   return (

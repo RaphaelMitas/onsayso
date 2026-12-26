@@ -142,6 +142,11 @@ export const get = query({
   },
 });
 
+async function askedBefore(ctx: QueryCtx, { requestId }: Doc<'grants'>) {
+  const request = requestId && (await ctx.db.get('requests', requestId));
+  return request ? { requestId, person: (await nameOf(ctx, request.personId)) ?? '', reason: request.reason } : null;
+}
+
 export const whoCanUse = query({
   args: { toolId: v.id('tools') },
   handler: async (ctx, { toolId }) => {
@@ -155,6 +160,7 @@ export const whoCanUse = query({
         openedBy: await nameOf(ctx, grant.openedBy),
         openedAt: grant._creationTime,
         selfApproved: grant.selfApproved === true,
+        asked: await askedBefore(ctx, grant),
         ...(await subjectCard(ctx, grant.subject, roster)),
       })),
     );

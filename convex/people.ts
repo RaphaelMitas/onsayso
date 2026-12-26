@@ -53,6 +53,25 @@ export const search = query({
   },
 });
 
+export const fromList = query({
+  args: { entries: v.array(v.string()) },
+  handler: async (ctx, { entries }) => {
+    await requirePerson(ctx);
+    if (entries.length > MAX_INVITED) refuse(`Add at most ${MAX_INVITED} people at once.`);
+    const lookUp = async (entry: string) => {
+      if (EMAIL.test(entry)) return await personWith(ctx, entry.toLowerCase());
+      const found = await findPeople(ctx, { text: entry, limit: SEARCH_LIMIT });
+      const exact = found.filter(({ name }) => name.toLowerCase() === entry.toLowerCase());
+      return exact.length === 1 ? exact[0] : null;
+    };
+    const rows = await Promise.all(entries.map(async (entry) => ({ entry, person: await lookUp(entry) })));
+    return {
+      people: rows.flatMap(({ person }) => (person?.status === 'active' ? [personCard(person)] : [])),
+      missing: rows.flatMap(({ entry, person }) => (person?.status === 'active' ? [] : [entry])),
+    };
+  },
+});
+
 function adminCard(person: Doc<'people'>) {
   return {
     ...personCard(person),

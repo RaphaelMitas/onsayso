@@ -96,9 +96,14 @@ function impact(
   };
 }
 
-type ReviewProps = { changes: AccessChange[]; onSaved: () => void; onClose: () => void };
+type ReviewProps = {
+  changes: AccessChange[];
+  save?: () => Promise<void>;
+  onSaved: () => void;
+  onClose: () => void;
+};
 
-export function ReviewChanges({ changes, onSaved, onClose }: ReviewProps) {
+export function ReviewChanges({ changes, save: saveTogether, onSaved, onClose }: ReviewProps) {
   const setGrant = useMutation(api.grants.set);
   const { run, pending, problem } = useRun();
   const [frozen, setFrozen] = useState<Record<string, Counts | Error | undefined> | null>(null);
@@ -128,7 +133,8 @@ export function ReviewChanges({ changes, onSaved, onClose }: ReviewProps) {
   const save = () =>
     run(async () => {
       setFrozen(live);
-      for (const { tool, subject, level } of changes) await setGrant({ toolId: tool.id, subject, level });
+      if (saveTogether) await saveTogether();
+      else for (const { tool, subject, level } of changes) await setGrant({ toolId: tool.id, subject, level });
       notify(changes.length === 1 ? `${changes[0].tool.name} updated` : `${changes.length} changes saved`);
       onSaved();
     });

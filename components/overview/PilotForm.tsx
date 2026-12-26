@@ -1,7 +1,6 @@
 'use client';
 
 import { useMutation, useQuery } from 'convex/react';
-import type { FunctionReturnType } from 'convex/server';
 import { useState } from 'react';
 import { api } from '@/convex/_generated/api';
 import type { Id } from '@/convex/_generated/dataModel';
@@ -10,21 +9,20 @@ import { covers } from '@/convex/lib/access';
 import { peopleWords } from '@/convex/lib/describe';
 import { useRun } from '@/lib/useRun';
 import { ReviewChanges } from '../access/ReviewChanges';
+import type { PickedGroup } from '../groups/GroupPicker';
+import { GroupPicker } from '../groups/GroupPicker';
 import { Button } from '../ui/Button';
 import { Checkbox, Choices } from '../ui/Choices';
-import { GroupMark, ToolMark } from '../ui/marks';
+import { ToolMark } from '../ui/marks';
 import { Problem } from '../ui/Message';
 import { RowsLoading } from '../ui/Page';
-import { Picker } from '../ui/Picker';
 import { Empty } from '../ui/Rows';
 
 const MAX_TOOLS = 3;
 const ENOUGH_PEOPLE = 10;
 
-type Group = FunctionReturnType<typeof api.groups.list>[number];
-
 export function PilotForm() {
-  const [group, setGroup] = useState<Group | null>(null);
+  const [group, setGroup] = useState<PickedGroup | null>(null);
   return group ? (
     <PilotTools key={group.id} group={group} onBack={() => setGroup(null)} />
   ) : (
@@ -32,39 +30,23 @@ export function PilotForm() {
   );
 }
 
-function PilotGroup({ onPick }: { onPick: (group: Group) => void }) {
-  const groups = useQuery(api.groups.list);
-  const [text, setText] = useState('');
+function PilotGroup({ onPick }: { onPick: (group: PickedGroup) => void }) {
   return (
     <div className="grid gap-3">
       <h2 className="text-[15px] font-semibold">1. Which group starts?</h2>
       <p className="max-w-prose text-soft">
-        Best are people who already share a tool and ask each other. With fewer than {ENOUGH_PEOPLE} people the page
-        “This week” can’t show how many joined in, because that could point at someone.
+        Best are people who already share a tool and ask each other. With fewer than {ENOUGH_PEOPLE} people the app
+        can’t show how many joined in, because that could point at someone. You can make a new group under Groups.
       </p>
-      <Picker
-        label="Find a group"
-        text={text}
-        onText={setText}
-        empty="No group with this name. You can make one under Groups."
-        options={groups
-          ?.filter(({ name }) => name.toLowerCase().includes(text.trim().toLowerCase()))
-          .map((group) => ({
-            key: group.id,
-            mark: <GroupMark />,
-            name: group.name,
-            meta: peopleWords(group.size),
-            onPick: () => onPick(group),
-          }))}
-      />
+      <GroupPicker onPick={onPick} />
     </div>
   );
 }
 
-function PilotTools({ group, onBack }: { group: Group; onBack: () => void }) {
+function PilotTools({ group, onBack }: { group: PickedGroup; onBack: () => void }) {
   const subject = { type: 'group' as const, id: group.id };
   const sheet = useQuery(api.access.sheet, { subject });
-  const start = useMutation(api.overview.startPilot);
+  const start = useMutation(api.pilots.start);
   const { run, pending, problem } = useRun();
   const [chosen, setChosen] = useState<Id<'tools'>[]>([]);
   const [level, setLevel] = useState<Level>('look');
@@ -73,7 +55,9 @@ function PilotTools({ group, onBack }: { group: Group; onBack: () => void }) {
   const missing = (tools ?? [])
     .filter((tool) => chosen.includes(tool.toolId) && !covers(tool.level, level))
     .map(({ toolId, slug, name }) => ({ tool: { id: toolId, slug, name }, subject, subjectName: group.name, level }));
-  const begin = () => void run(async () => void (await start({ groupId: group.id, toolIds: chosen })));
+  const begin = async () => {
+    await start({ groupId: group.id, toolIds: chosen, level });
+  };
 
   return (
     <div className="grid gap-6">
@@ -133,17 +117,15 @@ function PilotTools({ group, onBack }: { group: Group; onBack: () => void }) {
         className="justify-self-start"
         pending={pending}
         disabled={chosen.length === 0}
-        onClick={() => (missing.length > 0 ? setIsReviewing(true) : begin())}
+        onClick={() => (missing.length > 0 ? setIsReviewing(true) : void run(begin))}
       >
         Start the pilot
       </Button>
       {isReviewing && (
         <ReviewChanges
           changes={missing}
-          onSaved={() => {
-            setIsReviewing(false);
-            begin();
-          }}
+          save={begin}
+          onSaved={() => setIsReviewing(false)}
           onClose={() => setIsReviewing(false)}
         />
       )}

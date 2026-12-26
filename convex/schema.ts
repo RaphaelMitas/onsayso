@@ -19,6 +19,8 @@ export const door = v.union(v.literal('agent'), v.literal('browser'));
 
 export const usageVisibility = v.union(v.literal('admins'), v.literal('owners'), v.literal('everyone'));
 
+export const pilotDecision = v.union(v.literal('goOn'), v.literal('change'), v.literal('stop'));
+
 export const callStatus = v.union(
   v.literal('waiting'),
   v.literal('running'),
@@ -81,8 +83,44 @@ export default defineSchema({
     guardianEnd: v.optional(v.object({ by: v.id('people'), at: v.number() })),
     retentionCut: v.optional(v.object({ days: v.number(), at: v.number() })),
     requestTimeBefore: v.optional(v.string()),
-    pilot: v.optional(v.object({ groupId: v.id('groups'), toolIds: v.array(v.id('tools')), startedAt: v.number() })),
+    monthlyCost: v.optional(v.string()),
+    workStopped: v.optional(v.string()),
+    pilot: v.optional(
+      v.object({
+        groupId: v.id('groups'),
+        toolIds: v.array(v.id('tools')),
+        startedAt: v.number(),
+        opened: v.optional(
+          v.array(v.object({ grantId: v.id('grants'), toolId: v.id('tools'), before: v.union(level, v.null()) })),
+        ),
+      }),
+    ),
   }),
+
+  pilots: defineTable({
+    groupId: v.id('groups'),
+    groupName: v.string(),
+    people: v.number(),
+    tools: v.array(v.object({ slug: v.string(), name: v.string() })),
+    startedAt: v.number(),
+    endedAt: v.number(),
+    endedBy: v.id('people'),
+    decision: pilotDecision,
+    words: v.string(),
+    closed: v.array(v.string()),
+    joined: v.union(v.object({ count: v.number(), total: v.number(), isAtLeast: v.boolean() }), v.null()),
+    answered: v.union(v.object({ minutes: v.union(v.number(), v.null()), count: v.number() }), v.null()),
+    changes: v.union(
+      v.object({
+        confirmed: v.number(),
+        direct: v.number(),
+        stopped: v.number(),
+        expired: v.number(),
+        refused: v.number(),
+      }),
+      v.null(),
+    ),
+  }).index('by_end', ['endedAt']),
 
   people: defineTable({
     subject: v.optional(v.string()),
@@ -178,6 +216,7 @@ export default defineSchema({
     level,
     openedBy: v.id('people'),
     selfApproved: v.optional(v.boolean()),
+    requestId: v.optional(v.id('requests')),
   })
     .index('by_tool', ['toolId', 'subject'])
     .index('by_subject', ['subject', 'toolId']),

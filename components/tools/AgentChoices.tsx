@@ -5,6 +5,7 @@ import type { FunctionReturnType } from 'convex/server';
 import { useId } from 'react';
 import { api } from '@/convex/_generated/api';
 import { covers, modeOf } from '@/convex/lib/access';
+import { summaryOf } from '@/convex/lib/actionAdvice';
 import { useRun } from '@/lib/useRun';
 import { firstName } from '@/lib/words';
 import { useViewer } from '../shell/viewer';
@@ -78,7 +79,7 @@ function ActionChoice({ tool, action, apps }: ActionChoiceProps) {
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
         <div className="min-w-0 flex-1 basis-52">
           <div className="font-medium">{action.title}</div>
-          <div className="text-soft">{action.description}</div>
+          <div className="text-soft">{summaryOf(action.description)}</div>
         </div>
         <Segmented
           label={action.title}

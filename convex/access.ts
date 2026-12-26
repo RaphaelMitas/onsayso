@@ -14,14 +14,13 @@ import {
   newRoster,
   peopleIn,
 } from './lib/access';
+import { withoutOwner as ownerless } from './lib/oversight';
 import { nameOf, personCard, reason, subjectCard } from './lib/present';
 import { refuse } from './lib/refuse';
-import { handOver, handover, localGroups, successorFinder } from './lib/successors';
+import { handOver, handover, successorFinder } from './lib/successors';
 import { requireAdmin, requirePerson, requireToolRunner, runsTool } from './lib/viewer';
 import { subject } from './schema';
 import { visibleTools } from './tools';
-
-const MAX_TOOLS = 500;
 
 export const sheet = query({
   args: { subject },
@@ -165,20 +164,17 @@ export const withoutOwner = query({
   handler: async (ctx) => {
     const admin = await requireAdmin(ctx);
     const { forTool, forGroup } = await successorFinder(ctx, admin);
-    const tools = [];
-    for (const tool of await ctx.db.query('tools').take(MAX_TOOLS)) {
-      const owner = await ctx.db.get('people', tool.ownerId);
-      if (owner?.status !== 'active')
-        tools.push({ ...(await forTool(tool, owner)), was: await nameOf(ctx, tool.ownerId) });
-    }
-    const groups = [];
-    for (const group of await localGroups(ctx)) {
-      const manager = group.managerId ? await ctx.db.get('people', group.managerId) : null;
-      if (manager?.status !== 'active') {
-        groups.push({ ...(await forGroup(group, manager)), was: await nameOf(ctx, group.managerId) });
-      }
-    }
-    return { tools, groups };
+    const { tools, groups } = await ownerless(ctx);
+    return {
+      tools: await Promise.all(
+        tools.map(async (tool) => await forTool(tool, await ctx.db.get('people', tool.ownerId))),
+      ),
+      groups: await Promise.all(
+        groups.map(
+          async (group) => await forGroup(group, group.managerId ? await ctx.db.get('people', group.managerId) : null),
+        ),
+      ),
+    };
   },
 });
 

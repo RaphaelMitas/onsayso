@@ -27,6 +27,7 @@ const everyday: Record<string, string[]> = {
 
 const UNLIMITED = /(^|_)(RUN|EXECUTE)_(.*_)?(QUERY|SQL|GRAPHQL|CODE|SCRIPT)(_|$)/;
 const DESTROYS = /(^|_)(DELETES?|REMOVE|ARCHIVE|TRASH|PURGE|EMPTY|REVOKE|CANCEL|VOID)(_|$)/;
+const BY_FIELD = / by (\w+ )?(ids?|name|property)\b.*$/i;
 const PREAMBLE = /^(this (action|tool) (allows (you|users) to )?|tool to )/i;
 
 export function isEveryday(remoteName: string, toolkit: string) {
@@ -39,7 +40,10 @@ export function riskOf({ slug, tags }: { slug: string; tags: string[] }): Risk |
 }
 
 export function summaryOf(description: string) {
-  const [sentence] = description.trim().split(/(?<=[.;])(?<!e\.g\.|i\.e\.)\s+(?=[A-Z])/);
-  const plain = sentence.replace(PREAMBLE, '');
+  const text = description.trim().replace(/\s+/g, ' ');
+  const [sentence] = text.split(/;\s|(?<=\.)(?<!e\.g\.|i\.e\.)\s(?=[A-Z])/);
+  const plain = sentence.replace(PREAMBLE, '').replaceAll('`', '');
   return plain.charAt(0).toUpperCase() + plain.slice(1);
 }
+
+export const askWords = (title: string) => title.replace(BY_FIELD, '');

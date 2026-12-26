@@ -2,9 +2,12 @@ import type { FunctionReturnType } from 'convex/server';
 import type { api } from '@/convex/_generated/api';
 import { plural } from '@/convex/lib/describe';
 import { asSentence } from '@/lib/words';
+import { aboutWords } from '../activity/changeWords';
 import { Empty, Row, Rows } from '../ui/Rows';
 
 type Changed = FunctionReturnType<typeof api.overview.week>['changed'];
+
+export const WEEK_DAYS = 7;
 
 const words = {
   opened: 'Access was opened',
@@ -21,8 +24,7 @@ const words = {
 function latestWords({ count, latest, about }: Changed[number]) {
   const times = count === 1 ? 'Once' : plural(count, 'time', 'times');
   if (!latest) return times;
-  const place = about && !latest.includes(about) ? ` (${about})` : '';
-  return `${times}. ${count === 1 ? '' : 'Latest: '}${asSentence(`${latest}${place}`)}`;
+  return `${times}. ${count === 1 ? '' : 'Latest: '}${asSentence(aboutWords(latest, about))}`;
 }
 
 export function ChangedThisWeek({ changed }: { changed: Changed }) {
@@ -30,7 +32,12 @@ export function ChangedThisWeek({ changed }: { changed: Changed }) {
   return (
     <Rows label="Changed this week">
       {changed.map((each) => (
-        <Row key={each.topic} title={words[each.topic]} meta={latestWords(each)} href="/changes" />
+        <Row
+          key={each.topic}
+          title={words[each.topic]}
+          meta={latestWords(each)}
+          href={`/changes?days=${WEEK_DAYS}&kind=${each.topic}`}
+        />
       ))}
     </Rows>
   );

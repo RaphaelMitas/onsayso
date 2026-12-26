@@ -3,10 +3,11 @@
 import { useMutation, useQuery } from 'convex/react';
 import { useState } from 'react';
 import { api } from '@/convex/_generated/api';
-import type { Id } from '@/convex/_generated/dataModel';
 import { peopleWords, plural } from '@/convex/lib/describe';
 import { useRun } from '@/lib/useRun';
-
+import { joinWords } from '@/lib/words';
+import type { PickedGroup } from '../groups/GroupPicker';
+import { GroupPicker } from '../groups/GroupPicker';
 import { InviteMessage } from '../settings/InviteMessage';
 import { Button } from '../ui/Button';
 import { ConfirmDialog, Dialog } from '../ui/Dialog';
@@ -14,16 +15,15 @@ import { TextArea } from '../ui/Fields';
 import { CloseIcon, PlusIcon } from '../ui/icons';
 import { RowsLoading } from '../ui/Page';
 import { Tag } from '../ui/Rows';
-import { GroupPicker } from './AddToGroup';
 import { readPeople } from './readPeople';
 
 const MOST = 100;
 
-type PickedGroup = { id: Id<'groups'>; name: string };
+type Invited = { count: number; groups: string[] };
 
 export function InvitePeople() {
   const [open, setOpen] = useState(false);
-  const [invited, setInvited] = useState<number | null>(null);
+  const [invited, setInvited] = useState<Invited | null>(null);
   const close = () => setOpen(false);
   return (
     <>
@@ -40,13 +40,13 @@ export function InvitePeople() {
         (invited === null ? (
           <InviteDialog onInvited={setInvited} onClose={close} />
         ) : (
-          <SendMessage invited={invited} onClose={close} />
+          <SendMessage {...invited} onClose={close} />
         ))}
     </>
   );
 }
 
-function InviteDialog({ onInvited, onClose }: { onInvited: (count: number) => void; onClose: () => void }) {
+function InviteDialog({ onInvited, onClose }: { onInvited: (invited: Invited) => void; onClose: () => void }) {
   const inviteMany = useMutation(api.people.inviteMany);
   const { run, ...state } = useRun();
   const [text, setText] = useState('');
@@ -62,9 +62,9 @@ function InviteDialog({ onInvited, onClose }: { onInvited: (count: number) => vo
   const fresh = people.filter(({ email }) => !knownWith(email));
   const count = groups.length > 0 ? people.length : fresh.length;
 
-  const toggle = ({ id, name }: PickedGroup) => {
-    const others = groups.filter((group) => group.id !== id);
-    setGroups(others.length < groups.length ? others : [...groups, { id, name }]);
+  const toggle = (picked: PickedGroup) => {
+    const others = groups.filter((group) => group.id !== picked.id);
+    setGroups(others.length < groups.length ? others : [...groups, picked]);
   };
   const confirm = () =>
     run(async () => {
@@ -72,7 +72,7 @@ function InviteDialog({ onInvited, onClose }: { onInvited: (count: number) => vo
         people: people.map(({ email, name }) => ({ email, name })),
         groupIds: groups.map(({ id }) => id),
       });
-      onInvited(invited);
+      onInvited({ count: invited, groups: groups.map(({ name }) => name) });
     }).then(() => false);
 
   return (
@@ -160,6 +160,8 @@ function InviteDialog({ onInvited, onClose }: { onInvited: (count: number) => vo
         )}
         {picking ? (
           <GroupPicker
+            source="local"
+            autoFocus
             picked={groups.map(({ id }) => id)}
             onPick={(group) => {
               toggle(group);
@@ -177,15 +179,16 @@ function InviteDialog({ onInvited, onClose }: { onInvited: (count: number) => vo
   );
 }
 
-function SendMessage({ invited, onClose }: { invited: number; onClose: () => void }) {
+function SendMessage({ count, groups, onClose }: Invited & { onClose: () => void }) {
   const settings = useQuery(api.settings.get);
+  const isIn = groups.length > 0 ? `in ${joinWords(groups)}` : 'in no group yet';
   return (
-    <Dialog
-      title={invited > 0 ? `${peopleWords(invited)} can sign in now` : 'They are in the groups now'}
-      onClose={onClose}
-    >
-      {invited > 0 && (
+    <Dialog title={count > 0 ? `${peopleWords(count)} can sign in now` : `They are ${isIn} now`} onClose={onClose}>
+      {count > 0 && (
         <>
+          <p>
+            {count === 1 ? 'This person is' : 'They are'} {isIn}.
+          </p>
           <p>Nobody was sent an email. Send this yourself, it says all they need to know:</p>
           {settings ? <InviteMessage settings={settings} /> : <RowsLoading count={1} />}
           <p className="text-soft">They have to sign in with exactly the address you entered.</p>

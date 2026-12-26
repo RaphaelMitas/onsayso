@@ -2,9 +2,10 @@ import { v } from 'convex/values';
 import type { Doc, Id } from './_generated/dataModel';
 import type { QueryCtx } from './_generated/server';
 import { query } from './_generated/server';
+import { topic, topicOf } from './lib/topics';
 import { requireAdmin, requirePerson } from './lib/viewer';
 
-const MAX_SCANNED = 5000;
+export const MAX_SCANNED = 5000;
 const MAX_ABOUT_ME = 30;
 export const CHANGES_PER_PAGE = 50;
 
@@ -61,10 +62,11 @@ export const list = query({
     to: v.number(),
     personId: v.optional(v.id('people')),
     toolId: v.optional(v.id('tools')),
+    topic: v.optional(topic),
     words: v.string(),
     page: v.union(v.number(), v.literal('all')),
   },
-  handler: async (ctx, { from, to, personId, toolId, words, page }) => {
+  handler: async (ctx, { from, to, personId, toolId, words, page, ...filter }) => {
     await requireAdmin(ctx);
     const scanned = personId
       ? (await withPerson(ctx, personId, { from, to }, MAX_SCANNED)).filter(
@@ -85,6 +87,7 @@ export const list = query({
     const cardOf = newCards(ctx);
     const matches: Doc<'events'>[] = [];
     for (const event of scanned) {
+      if (filter.topic && topicOf[event.kind] !== filter.topic) continue;
       if (wanted.length > 0) {
         const { detail, actor, person, group, tool } = await cardOf(event);
         const text = [detail, actor, person, group, tool?.name].join(' ').toLowerCase();

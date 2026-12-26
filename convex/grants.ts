@@ -1,6 +1,7 @@
+import type { ObjectType } from 'convex/values';
 import { v } from 'convex/values';
 import { mutation, query } from './_generated/server';
-import type { QueryCtx } from './_generated/server';
+import type { MutationCtx, QueryCtx } from './_generated/server';
 import type { Doc } from './_generated/dataModel';
 import type { Level, Subject } from './lib/access';
 import { covers, grantsOn, levelsWith, newRoster, peopleIn, sameSubject } from './lib/access';
@@ -48,20 +49,26 @@ export const preview = query({
   },
 });
 
+export async function changeGrant(
+  ctx: MutationCtx,
+  { toolId, subject: who, level: wanted, why }: ObjectType<typeof change> & { why?: string },
+) {
+  const { person, tool } = await requireToolRunner(ctx, toolId);
+  if (wanted) await assertGrantable(ctx, tool, who);
+  await setGrant(ctx, { actor: person, toolId, who, level: wanted });
+  const { name } = await subjectCard(ctx, who, await newRoster(ctx));
+  const what = wanted ? `Opened for ${name}: ${levelWords[wanted]}` : `Closed for ${name}`;
+  await log(ctx, {
+    kind: wanted ? 'access.opened' : 'access.closed',
+    actorId: person._id,
+    toolId,
+    personId: who.type === 'person' ? who.id : undefined,
+    groupId: who.type === 'group' ? who.id : undefined,
+    detail: why ? `${what}, ${why}` : what,
+  });
+}
+
 export const set = mutation({
   args: change,
-  handler: async (ctx, { toolId, subject: who, level: wanted }) => {
-    const { person, tool } = await requireToolRunner(ctx, toolId);
-    if (wanted) await assertGrantable(ctx, tool, who);
-    await setGrant(ctx, { actor: person, toolId, who, level: wanted });
-    const { name } = await subjectCard(ctx, who, await newRoster(ctx));
-    await log(ctx, {
-      kind: wanted ? 'access.opened' : 'access.closed',
-      actorId: person._id,
-      toolId,
-      personId: who.type === 'person' ? who.id : undefined,
-      groupId: who.type === 'group' ? who.id : undefined,
-      detail: wanted ? `Opened for ${name}: ${levelWords[wanted]}` : `Closed for ${name}`,
-    });
-  },
+  handler: async (ctx, args) => await changeGrant(ctx, args),
 });

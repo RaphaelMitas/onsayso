@@ -1,5 +1,6 @@
 import type { FunctionArgs } from 'convex/server';
 import { afterEach, describe, expect, test, vi } from 'vitest';
+import { aboutWords } from '@/components/activity/changeWords';
 import { api } from '@/convex/_generated/api';
 import { newCompany } from './company';
 import { loosens } from '@/convex/lib/changeWords';
@@ -98,6 +99,21 @@ describe('the page with all changes', () => {
     expect((await list({ to: 1 })).total).toBe(0);
   });
 
+  test('names the person it is about, finds them by that name, and has a filter by kind', async () => {
+    const { as, details, list, personId } = await companyWithChanges();
+    const selin = await personId('selin');
+    await as('jonas').mutation(api.people.update, { personId: selin, isAdmin: true });
+    await as('jonas').mutation(api.groups.create, { name: 'Night shift' });
+    expect((await list({ words: 'made admin selin' })).rows).toMatchObject([
+      { detail: 'Made an admin', person: 'Selin Kaya', actor: 'Jonas Weil' },
+    ]);
+    expect(await details({ topic: 'people' })).toEqual(['Made an admin']);
+    expect(await details({ topic: 'groups' })).toEqual(['Made the group Night shift']);
+    const since = Date.now() - 60_000;
+    const { changed } = await as('jonas').query(api.overview.week, { now: Date.now(), since });
+    for (const { topic, count } of changed) expect((await list({ topic, from: since })).total).toBe(count);
+  });
+
   test('has pages of fifty and everything at once for the download', async () => {
     const { t, list } = await companyWithChanges();
     await t.run(async (ctx) => {
@@ -118,4 +134,13 @@ test('a rule gets looser when agents need to ask less, or when more people get a
   expect(loosens({ ...change, check: 'people' }, change)).toBe(true);
   expect(loosens(change, { ...change, level: 'look' })).toBe(true);
   expect(loosens({ ...change, check: 'run' }, change)).toBe(false);
+});
+
+test('a change says who it is about when its own words do not', () => {
+  expect(aboutWords('Made an admin', 'Selin Kaya')).toBe('Made an admin: Selin Kaya');
+  expect(aboutWords('Added Selin Kaya', 'Selin Kaya')).toBe('Added Selin Kaya');
+  expect(aboutWords('Took back a personal key: Cursor', 'Selin Kaya')).toBe(
+    'Took back a personal key: Cursor (Selin Kaya)',
+  );
+  expect(aboutWords('Ended the pilot.', null)).toBe('Ended the pilot');
 });

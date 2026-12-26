@@ -1,9 +1,11 @@
 import { v } from 'convex/values';
 import { mutation, query } from './_generated/server';
 import { activePeople } from './lib/access';
+import { changed } from './lib/changeWords';
 import { countsOf, endingsIn, enoughDid, halfAnsweredWithin, reached } from './lib/counts';
 import { monthBefore, showsNumbers, usageIn } from './lib/months';
 import { nextStep } from './lib/nextStep';
+import { finishedPilots, runningPilot } from './lib/pilot';
 import { changeRules, stuckRequests, whoMayChange, withoutOwner } from './lib/oversight';
 import { loadSettings, saveSettings } from './lib/settings';
 import { MIN_PEOPLE_FOR_DETAILS } from './lib/usage';
@@ -15,8 +17,8 @@ const MONTHS = 3;
 const MAX_STATEMENT = 120;
 
 export const quarter = query({
-  args: { latest: v.string() },
-  handler: async (ctx, { latest }) => {
+  args: { latest: v.string(), now: v.number() },
+  handler: async (ctx, { latest, now }) => {
     const person = await requirePerson(ctx);
     if (!(await seesAllNumbers(ctx, person))) return null;
     const settings = await loadSettings(ctx);
@@ -40,22 +42,39 @@ export const quarter = query({
     const changes = endingsIn(all);
     const { tools: ownerless } = await withoutOwner(ctx);
     const open = (await visibleTools(ctx)).length;
+    const ownerlessOpen = ownerless.filter(({ status }) => status === 'active').length;
+    const pilot = await runningPilot(ctx, now);
+    const [lastPilot] = await finishedPilots(ctx, Date.parse(`${names[0]}-01`));
     return {
       minPeople: MIN_PEOPLE_FOR_DETAILS,
       companyName: settings.companyName,
       since: counted.find(({ counts }) => counts.size > 0)?.month ?? null,
       months,
       people: headline.people && { month: headline.month, ...headline.people },
-      tools: { open, withOwner: open - ownerless.length },
+      tools: { open, withOwner: open - ownerlessOpen },
       answered,
       changes,
       canChange: await changeRules(ctx),
       before: settings.requestTimeBefore ?? null,
+      monthlyCost: settings.monthlyCost ?? null,
+      workStopped: settings.workStopped ?? null,
       canEdit: person.isAdmin,
+      pilot: pilot && { people: pilot.people, days: pilot.days },
+      lastPilot: lastPilot
+        ? {
+            id: person.isAdmin ? lastPilot.id : null,
+            people: lastPilot.people,
+            days: lastPilot.days,
+            endedAt: lastPilot.endedAt,
+            decision: lastPilot.decision,
+            words: lastPilot.words,
+          }
+        : null,
       next: nextStep({
-        people: headline.people,
-        answered,
-        changes,
+        ...(pilot
+          ? { people: pilot.joined, answered: pilot.answered, changes: pilot.changes }
+          : { people: headline.people, answered, changes }),
+        pilot,
         toolsWithoutOwner: ownerless.length,
         stuck: await stuckRequests(ctx),
         hasNumbers: all.some((counts) => counts.size > 0),
@@ -64,15 +83,24 @@ export const quarter = query({
   },
 });
 
-export const saveBefore = mutation({
-  args: { text: v.string() },
-  handler: async (ctx, args) => {
+const statements = {
+  requestTimeBefore: 'How long a request took before',
+  monthlyCost: 'What it costs us a month',
+  workStopped: 'What people stopped doing by hand',
+};
+
+export const saveStatement = mutation({
+  args: {
+    about: v.union(v.literal('requestTimeBefore'), v.literal('monthlyCost'), v.literal('workStopped')),
+    text: v.string(),
+  },
+  handler: async (ctx, { about, ...args }) => {
     const admin = await requireAdmin(ctx);
     const text = args.text.trim().slice(0, MAX_STATEMENT);
-    const { requestTimeBefore: was } = await loadSettings(ctx);
-    await saveSettings(ctx, { requestTimeBefore: text || undefined });
-    const detail = `How long a request took before: "${was ?? 'nothing'}", now "${text || 'nothing'}"`;
-    await log(ctx, { kind: 'settings.changed', actorId: admin._id, detail });
+    const was = (await loadSettings(ctx))[about];
+    await saveSettings(ctx, { [about]: text || undefined });
+    const [detail] = changed(statements[about], `"${was ?? 'nothing'}"`, `"${text || 'nothing'}"`);
+    if (detail) await log(ctx, { kind: 'settings.changed', actorId: admin._id, detail });
   },
 });
 
@@ -84,6 +112,7 @@ export const whatCanChange = query({
     if (!person.isAdmin && tools.length === 0) return null;
     return {
       companyName: (await loadSettings(ctx)).companyName,
+      minPeople: MIN_PEOPLE_FOR_DETAILS,
       isEverything: person.isAdmin,
       tools: await whoMayChange(ctx, tools),
     };

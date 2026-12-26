@@ -72,7 +72,7 @@ function guardianWords({ name, isActive, endAskedBy }: NonNullable<Settings['gua
   return `Only with a yes from ${name} can this be changed or switched off.`;
 }
 
-function NameGuardian({ onClose }: { onClose: () => void }) {
+export function NameGuardian({ onClose }: { onClose: () => void }) {
   const { me } = useViewer();
   const name = useMutation(api.settings.nameGuardian);
   const { run, ...state } = useRun();

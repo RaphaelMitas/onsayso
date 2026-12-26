@@ -65,6 +65,7 @@ const format = (options: Intl.DateTimeFormatOptions) => {
 };
 
 export const dayMonth = format({ day: 'numeric', month: 'long' });
+export const fullDate = format({ day: 'numeric', month: 'long', year: 'numeric' });
 export const clock = format({ hour: '2-digit', minute: '2-digit' });
 const fullDay = format({ weekday: 'long', day: 'numeric', month: 'long' });
 const dayFormatter = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long' });

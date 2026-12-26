@@ -1,11 +1,12 @@
 import type { FunctionReturnType } from 'convex/server';
 import type { api } from '@/convex/_generated/api';
 import { peopleWords, plural } from '@/convex/lib/describe';
-import { joinWords } from '@/lib/words';
+import { firstName, joinWords } from '@/lib/words';
 import { ButtonLink } from '../ui/Button';
 import { Row, Rows } from '../ui/Rows';
 
 type Needs = FunctionReturnType<typeof api.overview.week>['needs'];
+type Waiting = { requests: number; checks: number; agreements: number };
 type Task = { key: string; title: string; detail?: string; button: string; href: string };
 
 const SHOWN = 5;
@@ -20,7 +21,7 @@ function namesIn(people: Needs['invited']) {
   return joinWords(people.length > SHOWN ? [...names, `${people.length - SHOWN} more`] : names);
 }
 
-function tasksIn(needs: Needs): Task[] {
+function tasksIn(needs: Needs, waiting: Waiting): Task[] {
   return [
     ...(needs.agentsPaused
       ? [
@@ -44,14 +45,53 @@ function tasksIn(needs: Needs): Task[] {
           },
         ]
       : []),
-    ...(needs.stuckRequests > 0
+    ...needs.looping.map(({ id, person, detail }) => ({
+      key: id,
+      title: `${person.name}: ${detail}`,
+      detail: 'It looked stuck. Ask what it was doing. If it happens again, disconnect it.',
+      button: `See ${firstName(person.name)}`,
+      href: `/access?who=${person.id}`,
+    })),
+    ...(waiting.requests > 0
       ? [
           {
             key: 'requests',
-            title: plural(needs.stuckRequests, 'request is stuck', 'requests are stuck'),
-            detail: 'The owner is away or has not answered for a working day.',
+            title: plural(waiting.requests, 'request waits for you', 'requests wait for you'),
+            detail:
+              needs.stuckRequests > 0
+                ? `${needs.stuckRequests} without an answer from the owner for a working day, or without an active owner.`
+                : undefined,
             button: 'Answer',
             href: '/requests',
+          },
+        ]
+      : needs.stuckRequests > 0
+        ? [
+            {
+              key: 'requests',
+              title: `${plural(needs.stuckRequests, 'request is', 'requests are')} stuck, and another admin has to answer`,
+              button: 'See requests',
+              href: '/requests',
+            },
+          ]
+        : []),
+    ...(waiting.checks > 0
+      ? [
+          {
+            key: 'checks',
+            title: `Your AI app wants to change something, ${waiting.checks} waiting for your OK`,
+            button: 'Look',
+            href: '/checks',
+          },
+        ]
+      : []),
+    ...(waiting.agreements > 0
+      ? [
+          {
+            key: 'agreements',
+            title: `${plural(waiting.agreements, 'question waits', 'questions wait')} for your agreement`,
+            button: 'Look',
+            href: '/agree',
           },
         ]
       : []),
@@ -110,15 +150,15 @@ function tasksIn(needs: Needs): Task[] {
   ];
 }
 
-export function NeedsYou({ needs }: { needs: Needs }) {
-  const tasks = tasksIn(needs);
+export function NeedsYou({ needs, waiting }: { needs: Needs; waiting: Waiting }) {
+  const tasks = tasksIn(needs, waiting);
   if (tasks.length === 0) {
     return (
       <p className="border-y border-line py-5">
         <span className="font-medium">Nothing needs you right now.</span>{' '}
         <span className="text-soft">
-          No stuck requests, every tool and group has someone active, and nobody you invited has been missing for more
-          than three days.
+          No requests are waiting, every tool and group has someone active, and nobody you invited has been missing for
+          more than three days.
         </span>
       </p>
     );

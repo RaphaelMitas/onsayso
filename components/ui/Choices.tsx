@@ -55,7 +55,7 @@ export function Segmented<T extends string>({
 
 type Choice<T> = { value: T; label: string; detail?: string; mark?: ReactNode; autoFocus?: boolean };
 
-type ChoicesProps<T> = { legend: string; options: Choice<T>[]; value: T; onChange: (value: T) => void };
+type ChoicesProps<T> = { legend: string; options: Choice<T>[]; value: T | null; onChange: (value: T) => void };
 
 export function Choices<T extends string>({ legend, options, value, onChange }: ChoicesProps<T>) {
   return (
@@ -90,9 +90,7 @@ export function Choices<T extends string>({ legend, options, value, onChange }: 
   );
 }
 
-type TilesProps<T> = Pick<ChoicesProps<T>, 'legend' | 'options' | 'onChange'> & { value: T | null };
-
-export function Tiles<T extends string>({ legend, options, value, onChange }: TilesProps<T>) {
+export function Tiles<T extends string>({ legend, options, value, onChange }: ChoicesProps<T>) {
   return (
     <Field className="min-w-0">
       <FieldLabel className="mb-2.5 block text-[15px] font-semibold">{legend}</FieldLabel>
