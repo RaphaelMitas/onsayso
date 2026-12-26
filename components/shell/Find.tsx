@@ -271,14 +271,21 @@ function useSections(pages: Page[], text: string, onGo: () => void) {
 
 function Finder({ pages, onClose }: { pages: Page[]; onClose: () => void }) {
   const [text, setText] = useState('');
+  const [moved, setMoved] = useState<{ list: string; value: string | null } | null>(null);
   const { sections, isLoading } = useSections(pages, text, onClose);
+  const list = `${isLoading} ${text}`;
+  const first = text === '' ? null : (sections[0]?.options[0]?.key ?? null);
   return (
     <Dialog title="Search" opensKeyboard onClose={onClose}>
       <Command
         query={text}
         onQueryChange={(next) => setText(next)}
         filter={false}
-        autoHighlight={text !== ''}
+        autoHighlight={false}
+        value={moved?.list === list ? moved.value : first}
+        onValueChange={(value, { reason }) => {
+          if (reason === 'list-navigation' || reason === 'item-hover') setMoved({ list, value });
+        }}
         status={isLoading ? 'loading' : 'idle'}
         announcement={countFound}
         className="grid gap-2"

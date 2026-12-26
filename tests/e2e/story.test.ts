@@ -109,6 +109,10 @@ test('several changes wait in one place, with their exact values and one yes for
     'is now jule@new.example',
   );
   await expect(mira).toHaveTitle(/^\(1\) /);
+  await mira.getByRole('button', { name: 'Show it' }).click();
+  await mira.getByRole('button', { name: /^Don’t: .*late@new\.example/ }).click();
+  await expect(mira.getByText('Nothing happened. Claude knows that you said no.')).toBeVisible();
+  await expect(mira.getByText('You said yes to 2.')).toHaveCount(0);
 });
 
 test('an intranet tool answers through the connector', async ({ demo }) => {

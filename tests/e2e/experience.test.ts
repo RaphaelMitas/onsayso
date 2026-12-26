@@ -19,8 +19,15 @@ test('the search finds a tool by what it is for, and asks for it with the keyboa
   await expect(noor.getByRole('option', { name: /Choose who can use/ })).toHaveCount(0);
   await noor.keyboard.press('ArrowDown');
   await noor.keyboard.press('Enter');
-  await expect(noor.getByRole('heading', { name: 'Ask for Billing admin' })).toBeVisible();
-  await expect(noor.getByRole('textbox', { name: 'What do you need it for?' })).toBeFocused();
+  const asking = noor.getByRole('dialog', { name: 'Ask for Billing admin' });
+  await expect(asking.getByRole('textbox', { name: 'What do you need it for?' })).toBeFocused();
+  await noor.keyboard.press('Escape');
+  await expect(asking).toHaveCount(0);
+  await noor.keyboard.press('ControlOrMeta+k');
+  await noor.keyboard.type('ask for billing');
+  await expect(noor.getByRole('option').first()).toContainText('Ask for Billing admin');
+  await noor.keyboard.press('Enter');
+  await expect(asking).toBeVisible();
 });
 
 test('a new page is named and focused by its real title, never a placeholder', async ({ demo }) => {
@@ -94,6 +101,7 @@ test('a change that needs an OK is announced once, and never covers a page about
   await expect(news).toBeVisible();
   await go('Tools');
   await expect(news).toHaveCount(0);
+  await go('Groups');
   await claude.call('rider_edit_rider_email', { ...edit, rider: 'Amir Sadeghi' });
   await news.getByRole('link', { name: 'Check it' }).click();
   await expect(mira.getByRole('img', { name: /is waiting for your OK/ })).toBeVisible();
