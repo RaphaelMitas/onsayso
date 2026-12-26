@@ -32,6 +32,24 @@ test('the answer reaches everyone who asked, and nobody else', async () => {
   await expect(as('jonas').mutation(api.wishes.decide, added)).rejects.toThrow('already answered');
 });
 
+test('the answer is news on every page until each person has seen it', async () => {
+  const { as, wishId } = await companyWithWish();
+  const news = async (key: string) => await as(key).query(api.wishes.news, {});
+  await as('lena').mutation(api.wishes.join, { wishId });
+  await as('jonas').mutation(api.wishes.join, { wishId });
+  expect(await news('mira')).toEqual([]);
+  const answer = { type: 'declined' as const, note: 'The dock console shows this.' };
+  await as('jonas').mutation(api.wishes.decide, { wishId, answer });
+  const told = [{ id: wishId, tool: null, note: 'The dock console shows this.', answeredBy: 'Jonas Weil' }];
+  expect(await news('mira')).toMatchObject(told);
+  expect(await news('noor')).toEqual([]);
+  expect(await news('jonas')).toEqual([]);
+  await as('noor').mutation(api.wishes.seen, { wishId });
+  await as('mira').mutation(api.wishes.seen, { wishId });
+  expect(await news('mira')).toEqual([]);
+  expect(await news('lena')).toMatchObject(told);
+});
+
 test('a no needs a reason', async () => {
   const { as, wishId, seenBy } = await companyWithWish();
   const decline = async (note: string) =>

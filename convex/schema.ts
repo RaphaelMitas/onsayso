@@ -238,6 +238,15 @@ export default defineSchema({
     openedFor: v.optional(subject),
     openedOnce: v.optional(v.boolean()),
     heldBefore: v.optional(v.union(level, v.null())),
+    grantBefore: v.optional(
+      v.object({
+        openedBy: v.id('people'),
+        selfApproved: v.optional(v.boolean()),
+        requestId: v.optional(v.id('requests')),
+      }),
+    ),
+    forAsker: v.optional(v.boolean()),
+    takenBack: v.optional(v.object({ by: v.id('people'), at: v.number() })),
     seenAt: v.optional(v.number()),
     attempt: v.optional(v.object({ actionId: v.id('actions'), input: v.string(), label: v.string() })),
     earlier: v.optional(
@@ -478,7 +487,11 @@ export default defineSchema({
     note: v.optional(v.string()),
     toolId: v.optional(v.id('tools')),
     answeredBy: v.optional(v.id('people')),
-  }).index('by_status', ['status']),
+    answeredAt: v.optional(v.number()),
+    seenBy: v.optional(v.array(v.id('people'))),
+  })
+    .index('by_status', ['status'])
+    .index('by_answer', ['answeredAt']),
 
   counts: defineTable({
     month: v.string(),

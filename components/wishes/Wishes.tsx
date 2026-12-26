@@ -10,6 +10,8 @@ import { peopleWords } from '@/convex/lib/describe';
 import { matches } from '@/convex/lib/matching';
 import { useRun } from '@/lib/useRun';
 import { firstName, joinWords } from '@/lib/words';
+import { mailWords } from '../requests/waitWords';
+import { useViewer } from '../shell/viewer';
 import { Button, ButtonLink } from '../ui/Button';
 import { ConfirmDialog, Dialog } from '../ui/Dialog';
 import { TextArea } from '../ui/Fields';
@@ -24,6 +26,7 @@ import { Status } from '../ui/Status';
 type Wish = FunctionReturnType<typeof api.wishes.list>['waiting'][number];
 
 export function MyWishes() {
+  const { company } = useViewer();
   const wishes = useQuery(api.wishes.list);
   const mine = wishes?.waiting.filter((wish) => wish.isMine) ?? [];
   const others = wishes?.waiting.filter((wish) => !wish.isMine) ?? [];
@@ -33,7 +36,7 @@ export function MyWishes() {
       <NewWish />
       {!wishes && <RowsLoading count={2} />}
       {mine.length + answered.length > 0 && (
-        <Section title="What you asked for">
+        <Section title="What you asked for" note={mine.length > 0 && mailWords(company.sendsMail)}>
           <Rows>
             {mine.map((wish) => (
               <WishRow key={wish.id} wish={wish} aside={<TakeBack wish={wish} />}>

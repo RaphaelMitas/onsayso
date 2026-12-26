@@ -12,6 +12,7 @@ import { CloseIcon } from '../ui/icons';
 
 type Check = FunctionReturnType<typeof api.checks.waiting>[number];
 type Answer = FunctionReturnType<typeof api.requests.news>[number];
+type WishAnswer = FunctionReturnType<typeof api.wishes.news>[number];
 type Item = {
   key: string;
   title: string;
@@ -58,6 +59,21 @@ function answerItem(answer: Answer, onOver: () => void): Item {
   return { ...item, toolPage, title: `${by} opened ${tool.name}`, action: 'Open', href: agent ? page : toolPage };
 }
 
+function wishItem({ id, tool, note, text, answeredBy }: WishAnswer, onOver: () => void): Item {
+  const by = firstName(answeredBy ?? 'An admin');
+  const page = tool ? `/tools/${tool.slug}` : '/wishes';
+  return {
+    key: `wish ${id}`,
+    title: tool ? `${by} says ${tool.name} does what you asked for` : `${by} said no to your wish for a tool`,
+    text: note ? `“${note}”` : `You asked for: “${text}”`,
+    action: 'See it',
+    href: page,
+    ownPages: [],
+    toolPage: page,
+    onOver,
+  };
+}
+
 const isQuiet = (path: string) => path === '/watch' || path === '/checks' || path.startsWith('/checks/');
 
 function Card({ item, isHere, onFinish }: { item: Item; isHere: boolean; onFinish: () => void }) {
@@ -91,6 +107,8 @@ export function News() {
   const seen = useMutation(api.requests.seen);
   const checks = useQuery(api.checks.waiting) ?? [];
   const answers = useQuery(api.requests.news) ?? [];
+  const wishes = useQuery(api.wishes.news) ?? [];
+  const seenWish = useMutation(api.wishes.seen);
   const [shown, setShown] = useState<Record<string, string[]>>({});
 
   const pagesOf = (key: string) =>
@@ -107,6 +125,7 @@ export function News() {
   const items = [
     ...checks.map(checkItem),
     ...answers.map((answer) => answerItem(answer, () => void seen({ requestId: answer.id }))),
+    ...wishes.map((wish) => wishItem(wish, () => void seenWish({ wishId: wish.id }))),
   ].filter(({ key }) => !pagesOf(key).includes(CLOSED));
   const isOver = ({ key, ownPages, toolPage }: Item) => {
     const pages = pagesOf(key);
@@ -122,7 +141,7 @@ export function News() {
 
   return (
     <>
-      <div role="status" className="z-20 empty:hidden max-md:sticky max-md:top-0 print:hidden">
+      <div role="status" className="z-20 max-md:sticky max-md:top-0 print:hidden">
         {item && (
           <div key={item.key} ref={noteShown}>
             {item.isOnHome && path === '/' ? (

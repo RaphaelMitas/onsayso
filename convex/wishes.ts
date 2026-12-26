@@ -12,6 +12,7 @@ const MAX_TEXT = 300;
 const MAX_WAITING = 200;
 const MAX_ANSWERED = 100;
 const MAX_PER_PERSON = 5;
+const NEWS_MS = 3 * 24 * 60 * 60_000;
 
 const everyoneOf = (wish: Doc<'wishes'>) => [wish.personId, ...wish.supporters];
 
@@ -53,6 +54,45 @@ export const list = query({
       waiting: await Promise.all(waiting.map(card)),
       answered: (await Promise.all(answered.map(card))).sort((a, b) => b.askedAt - a.askedAt),
     };
+  },
+});
+
+export const news = query({
+  args: {},
+  handler: async (ctx) => {
+    const person = await requirePerson(ctx);
+    const answered = await ctx.db
+      .query('wishes')
+      .withIndex('by_answer', (q) => q.gt('answeredAt', Date.now() - NEWS_MS))
+      .order('desc')
+      .take(MAX_ANSWERED);
+    const unseen = answered.filter(
+      (wish) =>
+        everyoneOf(wish).includes(person._id) && wish.answeredBy !== person._id && !wish.seenBy?.includes(person._id),
+    );
+    return await Promise.all(
+      unseen.map(async (wish) => {
+        const tool = wish.toolId && (await ctx.db.get('tools', wish.toolId));
+        return {
+          id: wish._id,
+          text: wish.text,
+          note: wish.note ?? null,
+          tool: tool ? { slug: tool.slug, name: tool.name } : null,
+          answeredBy: await nameOf(ctx, wish.answeredBy),
+        };
+      }),
+    );
+  },
+});
+
+export const seen = mutation({
+  args: { wishId: v.id('wishes') },
+  handler: async (ctx, { wishId }) => {
+    const person = await requirePerson(ctx);
+    const wish = await ctx.db.get('wishes', wishId);
+    const seenBy = wish?.seenBy ?? [];
+    if (!wish || !everyoneOf(wish).includes(person._id) || seenBy.includes(person._id)) return;
+    await ctx.db.patch('wishes', wishId, { seenBy: [...seenBy, person._id] });
   },
 });
 
@@ -143,7 +183,7 @@ export const decide = mutation({
     if (given.type === 'declined' && !note) refuse('Say why not, or what to use instead.');
     const tool = given.type === 'added' ? await ctx.db.get('tools', given.toolId) : null;
     if (given.type === 'added' && tool?.status !== 'active') refuse('Choose a tool that is on.');
-    const change = { status: given.type, note, toolId: tool?._id, answeredBy: admin._id };
+    const change = { status: given.type, note, toolId: tool?._id, answeredBy: admin._id, answeredAt: Date.now() };
     await ctx.db.patch('wishes', wishId, change);
     await log(ctx, {
       kind: 'wish.answered',
