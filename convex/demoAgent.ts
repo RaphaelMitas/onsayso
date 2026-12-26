@@ -22,6 +22,7 @@ const agent = { name: SCRIPTED_AGENT, verified: false };
 const RECENT_CALLS = 50;
 const WAIT_MS = 5 * 60_000;
 const refund = { ride: '88213', rider: 'Jule Peters', amount: '14.20' };
+const why = 'The dock never locked on this ride.';
 const wish = `Refund ride ${refund.ride}, the dock never locked.`;
 
 async function latestScripted(ctx: QueryCtx, personId: Id<'people'>) {
@@ -78,7 +79,7 @@ async function tryRefund(ctx: MutationCtx, person: Doc<'people'>, tool: Doc<'too
       await ctx.db.delete('sampleRecords', _id);
     }
   }
-  const input = JSON.stringify(refund);
+  const input = JSON.stringify({ ...refund, why });
   return await startAction(ctx, { personId: person._id, agent, name: 'billing_create_refund', input });
 }
 

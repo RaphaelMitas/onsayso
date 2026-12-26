@@ -14,7 +14,10 @@ type DemoAction = {
   level: Level;
   check: Infer<typeof actionCheck>;
   confirmLabel?: string;
-  input: { properties: Record<string, { type: 'string' | 'number'; description: string }>; required: string[] };
+  input: {
+    properties: Record<string, { type: 'string' | 'number'; description: string; format?: 'email'; pattern?: string }>;
+    required: string[];
+  };
 };
 
 type DemoTool = {
@@ -122,9 +125,9 @@ export const demoTools: DemoTool[] = [
         description: 'Change the email address of a rider.',
         level: 'change',
         check: 'ask',
-        confirmLabel: 'Change the email of {rider}',
+        confirmLabel: 'Change the email of {rider} to {email}',
         input: {
-          properties: { rider: text('Full name'), email: text('New email address') },
+          properties: { rider: text('Full name'), email: { ...text('New email address'), format: 'email' as const } },
           required: ['rider', 'email'],
         },
       },
@@ -162,7 +165,7 @@ export const demoTools: DemoTool[] = [
           properties: {
             ride: text('Ride number'),
             rider: text('Name of the rider'),
-            amount: text('Amount in euros, for example 14.20'),
+            amount: { ...text('Amount in euros, for example 14.20'), pattern: '^\\d+([.,]\\d{1,2})?$' },
           },
           required: ['ride', 'rider', 'amount'],
         },

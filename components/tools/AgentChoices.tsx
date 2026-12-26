@@ -1,6 +1,6 @@
 'use client';
 
-import { useMutation } from 'convex/react';
+import { useMutation, useQuery } from 'convex/react';
 import type { FunctionReturnType } from 'convex/server';
 import { useId } from 'react';
 import { api } from '@/convex/_generated/api';
@@ -8,19 +8,27 @@ import { covers, modeOf } from '@/convex/lib/access';
 import { useRun } from '@/lib/useRun';
 import { firstName } from '@/lib/words';
 import { useViewer } from '../shell/viewer';
+import { Button } from '../ui/Button';
 import { Segmented } from '../ui/Choices';
 import { Problem } from '../ui/Message';
 import type { ToolDetails } from './WhyChain';
 
 type Action = ToolDetails['actions'][number];
+type AppChoice = FunctionReturnType<typeof api.agentSettings.apps>[number];
 
 export function AgentChoices({ tool }: { tool: ToolDetails }) {
+  const apps = useQuery(api.agentSettings.apps, { toolId: tool.id }) ?? [];
   const actions = tool.actions.filter((action) => action.enabled);
   return (
     <ul className="divide-y divide-line border-y border-line">
       {actions.map((action) =>
         covers(tool.level, action.level) ? (
-          <ActionChoice key={action.id} tool={tool} action={action} />
+          <ActionChoice
+            key={action.id}
+            tool={tool}
+            action={action}
+            apps={apps.filter((each) => each.action === action.name)}
+          />
         ) : (
           <li key={action.id} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 py-3 text-soft">
             <span>{action.title}</span>
@@ -32,7 +40,25 @@ export function AgentChoices({ tool }: { tool: ToolDetails }) {
   );
 }
 
-function ActionChoice({ tool, action }: { tool: ToolDetails; action: Action }) {
+function AppGoesAhead({ choice }: { choice: AppChoice }) {
+  const askAgain = useMutation(api.agentSettings.askAgain);
+  const { run, pending, problem } = useRun();
+  return (
+    <div className="mt-1.5 flex flex-wrap items-center gap-x-3">
+      <p>
+        <strong className="font-semibold">{choice.app}</strong> goes ahead without asking.
+      </p>
+      <Button pending={pending} onClick={() => void run(async () => void (await askAgain({ settingId: choice.id })))}>
+        Ask me again
+      </Button>
+      <Problem>{problem}</Problem>
+    </div>
+  );
+}
+
+type ActionChoiceProps = { tool: ToolDetails; action: Action; apps: AppChoice[] };
+
+function ActionChoice({ tool, action, apps }: ActionChoiceProps) {
   const save = useMutation(api.agentSettings.set).withOptimisticUpdate((store, { action: name, choice }) => {
     const current: FunctionReturnType<typeof api.tools.get> | undefined = store.getQuery(api.tools.get, {
       slug: tool.slug,
@@ -70,14 +96,15 @@ function ActionChoice({ tool, action }: { tool: ToolDetails; action: Action }) {
       </div>
       {always && (
         <p id={noteId} className="mt-1.5 text-soft">
-          {owner} {isYours ? 'want' : 'wants'} a check every time, so agents can’t just go ahead.
+          {owner} {isYours ? 'want' : 'wants'} a check every time, so AI apps can’t just go ahead.
         </p>
       )}
       {isForPeople && (
         <p id={noteId} className="mt-1.5 text-soft">
-          {owner} {isYours ? 'keep' : 'keeps'} this for people. Agents can’t do it.
+          {owner} {isYours ? 'keep' : 'keeps'} this for people. AI apps can’t do it.
         </p>
       )}
+      {!always && !isForPeople && apps.map((choice) => <AppGoesAhead key={choice.id} choice={choice} />)}
       <Problem>{problem}</Problem>
     </li>
   );

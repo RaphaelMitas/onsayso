@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { focusNewPage, focusOnMount } from '@/lib/focusOnMount';
-import { productName } from '@/lib/product';
+import { PageTitle } from '../checks/Waiting';
 import { ButtonLink } from './Button';
 import { BackIcon } from './icons';
 
@@ -19,7 +19,7 @@ type PageProps = {
 export function Page({ title, mark, intro, actions, back, wide = false, focusTitle = false, children }: PageProps) {
   return (
     <div className={`mx-auto px-4 pt-6 pb-16 md:px-8 md:pt-9 ${wide ? 'max-w-6xl' : 'max-w-3xl'}`}>
-      <title>{`${title} · ${productName}`}</title>
+      <PageTitle title={title} />
       {back && <BackLink {...back} />}
       <header className="mb-7 flex flex-wrap items-start gap-x-4 gap-y-4">
         {mark}

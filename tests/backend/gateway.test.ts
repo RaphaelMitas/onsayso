@@ -93,7 +93,7 @@ describe('who is calling', () => {
 
 describe('running an action', () => {
   test('a look up runs, is recorded and counted', async () => {
-    const { t, agentOf, lastCalls, toolId } = await newCompanyWithAgents();
+    const { t, agentOf, lastCalls, toolId, runScheduled } = await newCompanyWithAgents();
     const { call } = await agentOf('mira', 'Claude on my laptop');
     expect((await call('rider_find_ride', { ride: '88213' })).text).toContain('The dock never locked');
     const [recorded] = await lastCalls();
@@ -106,6 +106,7 @@ describe('running an action', () => {
     });
     expect(JSON.stringify(recorded)).not.toContain('The dock never locked');
     const rider = await toolId('rider');
+    await runScheduled();
     const usage = await t.run(async (ctx) =>
       (await ctx.db.query('usage').take(20)).find((row) => row.toolId === rider),
     );
@@ -113,9 +114,10 @@ describe('running an action', () => {
   });
 
   test('a personal key name never reaches the usage numbers', async () => {
-    const { t, agentOf } = await newCompanyWithAgents();
+    const { t, agentOf, runScheduled } = await newCompanyWithAgents();
     const { call } = await agentOf('mira', '$Müllers Helfer');
     expect((await call('tickets_find_tickets')).failed).toBe(false);
+    await runScheduled();
     const agents = await t.run(async (ctx) =>
       (await ctx.db.query('usage').take(20)).flatMap((row) => Object.keys(row.agents)),
     );
@@ -391,10 +393,11 @@ describe('what is kept', () => {
   });
 
   test('old records, checks and tickets are deleted after their time', async () => {
-    const { t, as, toolId, agentOf } = await newCompanyWithAgents();
+    const { t, as, toolId, agentOf, runScheduled } = await newCompanyWithAgents();
     const { call } = await agentOf('mira');
     await call('rider_edit_rider_email', email);
     await as('mira').action(api.tickets.open, { toolId: await toolId('rider') });
+    await runScheduled();
     const left = () =>
       t.run(async (ctx) => {
         const rows = [

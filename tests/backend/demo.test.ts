@@ -47,11 +47,10 @@ test('the scripted agent can run again after it finished', async () => {
   expect(await runOnce()).toBe('done');
   expect(await runOnce()).toBe('done');
   const { call } = await agentOf('selin');
-  await call('billing_create_refund', { ride: '88213', rider: 'Jule Peters', amount: '14.20' });
-  const { id } = await waitingCheck('selin');
-  await as('selin').mutation(api.checks.decide, { checkId: id, go: true, remember: false });
-  await runScheduled();
-  expect((await call('wait_for', { id })).text).toContain('Ride 88213 was already refunded in full.');
+  const again = await call('billing_create_refund', { ride: '88213', rider: 'Jule Peters', amount: '14.20' });
+  expect(again).toMatchObject({ failed: true });
+  expect(again.text).toContain('Ride 88213 was already refunded by Selin Kaya just now');
+  expect(await waitingCheck('selin')).toBeUndefined();
 });
 
 describe('the scripted agent while it waits', () => {

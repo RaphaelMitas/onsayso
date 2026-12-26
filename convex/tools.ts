@@ -7,7 +7,7 @@ import { cloudAccountOf } from './lib/cloudAccount';
 import { levelWords } from './lib/describe';
 import { closeAnswered, passSelfGain, waitingOn } from './lib/openAccess';
 import { nameOf, reason, subjectCard } from './lib/present';
-import { askAgainAsChange } from './lib/becomeChange';
+import { askAgainAsChange, forgetGoAheads, isStricter } from './lib/becomeChange';
 import { refuse } from './lib/refuse';
 import { log, needsAdmin, requireAdmin, requirePerson, requireToolRunner, runsTool } from './lib/viewer';
 import { actionCheck, level } from './schema';
@@ -122,7 +122,9 @@ export const get = query({
       words: tool.words ?? '',
       examples: tool.examples ?? [],
       account: tool.account ? { type: tool.account, connected: account?.status === 'active' } : null,
-      choices: Object.fromEntries(choices.map((choice) => [choice.key, choice.choice])),
+      choices: Object.fromEntries(
+        choices.filter(({ agent }) => agent === undefined).map((choice) => [choice.key, choice.choice]),
+      ),
       actions: actions
         .filter((action) => action.enabled || runsTool(person, tool))
         .map((action) => ({
@@ -229,6 +231,7 @@ export const updateAction = mutation({
     if (change.title !== undefined && !change.title.trim()) refuse('Enter a name.');
     const { toolId } = action;
     await ctx.db.patch('actions', actionId, change);
+    if (change.check && isStricter(change.check, action.check)) await forgetGoAheads(ctx, action);
     if (change.level === undefined || change.level === action.level) {
       await log(ctx, { kind: 'tool.changed', actorId: person._id, toolId, detail: `Changed "${action.title}"` });
       return;

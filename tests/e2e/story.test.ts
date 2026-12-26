@@ -81,6 +81,29 @@ test('one approval opens the browser too, and closing shuts both doors', async (
   expect(await claude.call('billing_find_payment', { ride: '88213' })).toContain('Selin Kaya');
 });
 
+test('several changes wait in one place, with their exact values and one yes for all', async ({ demo }) => {
+  const mira = await demo.as('Mira Adler');
+  const claude = await demo.connectAgent(mira, 'Claude');
+  const why = 'Jule wrote in about it.';
+  const first = await claude.call('rider_edit_rider_email', { rider: 'Jule Peters', email: 'jule@new.example', why });
+  const second = await claude.call('rider_edit_rider_email', { rider: 'Amir Sadeghi', email: 'amir@new.example' });
+  expect(second).toMatch(/2 changes need your OK: http:\S+\/checks$/m);
+  await expect(mira.getByRole('link', { name: /For your OK.*2/ })).toBeVisible();
+  await expect(mira).toHaveTitle(/^\(2\) /);
+  await mira.getByRole('link', { name: /For your OK/ }).click();
+  await expect(mira.getByText('jule@new.example', { exact: true })).toBeVisible();
+  await expect(mira.getByText('amir@new.example', { exact: true })).toBeVisible();
+  await expect(mira.getByText(`Claude says: “${why}”`)).toBeVisible();
+  await claude.call('rider_edit_rider_email', { rider: 'Jule Peters', email: 'late@new.example' });
+  await expect(mira.getByRole('button', { name: 'Show it' })).toBeVisible();
+  await mira.getByRole('button', { name: 'Yes to all 2' }).click();
+  await expect(mira.getByText('You said yes to 2.')).toBeFocused();
+  expect(await claude.call('wait_for', { id: idIn(linkIn(first, 'checks')), personHasLink: true })).toContain(
+    'is now jule@new.example',
+  );
+  await expect(mira).toHaveTitle(/^\(1\) /);
+});
+
 test('an intranet tool answers through the connector', async ({ demo }) => {
   const mira = await demo.as('Mira Adler');
   const claude = await demo.connectAgent(mira, 'Claude');

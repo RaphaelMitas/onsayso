@@ -45,6 +45,8 @@ function maskFields(fields: object) {
   );
 }
 
+export const maskedText = (text: string) => (looksSecret(text) ? HIDDEN : text);
+
 export function maskedInputs(input: ActionInput) {
   return JSON.stringify(maskFields(input)).slice(0, MAX_LENGTH);
 }

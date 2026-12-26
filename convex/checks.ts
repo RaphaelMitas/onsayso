@@ -4,9 +4,11 @@ import { internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
 import type { MutationCtx, QueryCtx } from './_generated/server';
 import { internalMutation, mutation, query } from './_generated/server';
-import { saveChoice } from './agentSettings';
+import { letAppRun } from './agentSettings';
+import { appOf, UNKNOWN_AGENT } from './lib/agentChoice';
 import type { Agent } from './lib/gateway';
 import { endCall, recordCall, ruleOn, startCall } from './lib/gateway';
+import { appLink } from './lib/links';
 import { factsOf, fillLabel, inputProblem, readInput } from './lib/input';
 import { refuse } from './lib/refuse';
 import { requirePerson } from './lib/viewer';
@@ -20,8 +22,10 @@ type CheckCard = {
   tool: { id: Id<'tools'>; slug: string; name: string };
   title: string;
   confirmLabel: string;
+  yesLabel: string;
   facts: { label: string; value: string }[];
   agent: string;
+  why: string | null;
   problem: string | null;
   canRemember: boolean;
   createdAt: number;
@@ -32,15 +36,36 @@ const CHECK_MS = 15 * 60_000;
 const MAX_WAITING = 20;
 const GONE = 'This check no longer exists.';
 
-const labelOf = (action: Doc<'actions'>, input: string) =>
-  action.confirmLabel ? fillLabel(action.confirmLabel, readInput(input)) : action.title;
+const MAX_IN_LABEL = 60;
+const VALUES_IN_LABEL = 2;
 
-async function waitingChecks(ctx: QueryCtx, personId: Id<'people'>) {
+export function labelOf({ confirmLabel, title, inputSchema }: Doc<'actions'>, sent: string) {
+  const input = readInput(sent);
+  if (confirmLabel) return fillLabel(confirmLabel, input);
+  const values = factsOf(inputSchema, input)
+    .map(({ value }) => value)
+    .filter((value) => value !== '' && value.length <= MAX_IN_LABEL)
+    .slice(0, VALUES_IN_LABEL);
+  return values.length > 0 ? `${title}: ${values.join(', ')}` : title;
+}
+
+export async function waitingChecks(ctx: QueryCtx, personId: Id<'people'>) {
   return await ctx.db
     .query('checks')
     .withIndex('by_person', (q) => q.eq('personId', personId).eq('status', 'waiting'))
     .order('desc')
     .take(MAX_WAITING);
+}
+
+export async function messageFor(
+  ctx: QueryCtx,
+  { _id, personId }: Pick<Doc<'checks'>, '_id' | 'personId'>,
+  label: string,
+) {
+  const { length } = await waitingChecks(ctx, personId);
+  return length > 1
+    ? `${length} changes need your OK: ${appLink('/checks')}`
+    : `${label} needs your OK: ${appLink(`/checks/${_id}`)}`;
 }
 
 export async function openCheck(
@@ -52,13 +77,14 @@ export async function openCheck(
     agent: Agent;
     door: 'agent';
     input: string;
+    why?: string;
   },
 ) {
   const { personId, action, input } = args;
   const confirmLabel = labelOf(action, input);
   const waiting = await waitingChecks(ctx, personId);
   const same = waiting.find((check) => check.actionId === action._id && check.input === input);
-  if (same) return { checkId: same._id, confirmLabel };
+  if (same) return { checkId: same._id, confirmLabel, message: await messageFor(ctx, same, confirmLabel) };
   if (waiting.length === MAX_WAITING) refuse('Too many actions are waiting for an OK. Decide those first.');
   const callId = await recordCall(ctx, { ...args, status: 'waiting' });
   const expiresAt = Date.now() + CHECK_MS;
@@ -71,7 +97,7 @@ export async function openCheck(
     expiresAt,
   });
   await ctx.scheduler.runAt(expiresAt, internal.checks.expire, { checkId });
-  return { checkId, confirmLabel };
+  return { checkId, confirmLabel, message: await messageFor(ctx, { _id: checkId, personId }, confirmLabel) };
 }
 
 async function checkCard(ctx: QueryCtx, check: Doc<'checks'>): Promise<CheckCard | null> {
@@ -79,16 +105,19 @@ async function checkCard(ctx: QueryCtx, check: Doc<'checks'>): Promise<CheckCard
   const action = await ctx.db.get('actions', check.actionId);
   const tool = action && (await ctx.db.get('tools', action.toolId));
   if (!call || !tool) return null;
+  const label = check.input === undefined ? (call.label ?? action.title) : labelOf(action, check.input);
   return {
     id: check._id,
     status: check.status,
     tool: { id: tool._id, slug: tool.slug, name: tool.name },
     title: action.title,
-    confirmLabel: check.input === undefined ? action.title : labelOf(action, check.input),
+    confirmLabel: label,
+    yesLabel: action.confirmLabel ? label : action.title,
     facts: check.input === undefined ? [] : factsOf(action.inputSchema, readInput(check.input)),
     agent: call.agent,
+    why: call.why ?? null,
     problem: call.problem ?? null,
-    canRemember: action.check !== 'always',
+    canRemember: action.check !== 'always' && call.agent !== UNKNOWN_AGENT,
     createdAt: check._creationTime,
     expiresAt: check.expiresAt,
   };
@@ -113,34 +142,67 @@ export const get = query({
   },
 });
 
+const hasRunOut = ({ status, expiresAt }: Doc<'checks'>) =>
+  status === 'expired' || (status === 'waiting' && expiresAt <= Date.now());
+
 export const decide = mutation({
   args: { checkId: v.id('checks'), go: v.boolean(), remember: v.boolean() },
   handler: async (ctx, { checkId, go, remember }): Promise<void> => {
     const person = await requirePerson(ctx);
     const check = await ctx.db.get('checks', checkId);
     if (check?.personId !== person._id) refuse(GONE);
-    const action = (await ctx.db.get('actions', check.actionId)) ?? refuse(GONE);
-    if (check.status === 'expired' || (check.status === 'waiting' && check.expiresAt <= Date.now())) {
-      refuse('This took longer than 15 minutes. Ask your agent to try again.');
-    }
+    if (hasRunOut(check)) refuse('This took longer than 15 minutes. Ask your AI app to try again.');
     if (check.status !== 'waiting' || check.input === undefined) refuse('You already decided this.');
     if (!go) return await endCall(ctx, check.callId, { status: 'stopped' });
-    if (remember && action.check === 'always') refuse('The owner wants a check every time.');
-    await ctx.db.patch('calls', check.callId, { confirmedAt: Date.now() });
-
-    const rule = await ruleOn(ctx, { personId: person._id, actionId: action._id, door: 'agent' });
-    if (!rule.allowed) return await endCall(ctx, check.callId, { status: 'refused', problem: rule.problem });
-    const problem = inputProblem(action.inputSchema, check.input);
-    if (problem) return await endCall(ctx, check.callId, { status: 'failed', problem });
-
-    if (remember) {
-      await saveChoice(ctx, { personId: person._id, toolId: action.toolId, key: action.name, choice: 'run' });
-    }
-    await ctx.db.patch('checks', checkId, { status: 'running' });
-    await startCall(ctx, check.callId);
-    await ctx.scheduler.runAfter(0, internal.calls.runApproved, { callId: check.callId });
+    if (remember) await assertCanRemember(ctx, check);
+    if ((await goAhead(ctx, check)) && remember) await rememberFor(ctx, check);
   },
 });
+
+export const decideAll = mutation({
+  args: { checkIds: v.array(v.id('checks')) },
+  handler: async (ctx, { checkIds }): Promise<void> => {
+    const person = await requirePerson(ctx);
+    for (const checkId of new Set(checkIds)) {
+      const check = await ctx.db.get('checks', checkId);
+      if (check?.personId === person._id && check.status === 'waiting' && !hasRunOut(check)) await goAhead(ctx, check);
+    }
+  },
+});
+
+async function askedBy(ctx: QueryCtx, { actionId, callId }: Doc<'checks'>) {
+  const action = (await ctx.db.get('actions', actionId)) ?? refuse(GONE);
+  const call = (await ctx.db.get('calls', callId)) ?? refuse(GONE);
+  return { action, call };
+}
+
+async function assertCanRemember(ctx: QueryCtx, check: Doc<'checks'>) {
+  const { action, call } = await askedBy(ctx, check);
+  if (action.check === 'always') refuse('The owner wants a check every time.');
+  if (call.agent === UNKNOWN_AGENT) refuse('This app did not say who it is, so it has to ask every time.');
+}
+
+async function rememberFor(ctx: MutationCtx, check: Doc<'checks'>) {
+  const { action, call } = await askedBy(ctx, check);
+  const app = appOf({ name: call.agent, keyId: call.keyId });
+  await letAppRun(ctx, { personId: check.personId, toolId: action.toolId, key: action.name, app });
+}
+
+async function goAhead(ctx: MutationCtx, check: Doc<'checks'>): Promise<boolean> {
+  const { _id, callId, personId, actionId, input = '{}' } = check;
+  const { action } = await askedBy(ctx, check);
+  await ctx.db.patch('calls', callId, { confirmedAt: Date.now() });
+  const rule = await ruleOn(ctx, { personId, actionId, door: 'agent' });
+  const problem = rule.allowed ? inputProblem(action.inputSchema, input) : rule.problem;
+  if (problem) {
+    await endCall(ctx, callId, { status: rule.allowed ? 'failed' : 'refused', problem });
+    return false;
+  }
+  await ctx.db.patch('checks', _id, { status: 'running' });
+  await startCall(ctx, callId);
+  await ctx.scheduler.runAfter(0, internal.calls.runApproved, { callId });
+  return true;
+}
 
 export const expire = internalMutation({
   args: { checkId: v.id('checks') },

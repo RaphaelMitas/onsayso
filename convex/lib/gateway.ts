@@ -2,17 +2,18 @@ import type { Infer } from 'convex/values';
 import { internal } from '../_generated/api';
 import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
-import type { callStatus, door } from '../schema';
+import type { agent, callStatus, door } from '../schema';
 import { accessOf, levelIn, ruleFor } from './access';
+import { choiceFor } from './agentChoice';
 import { inputProblem, readInput } from './input';
-import { maskedInputs, maskedLabel } from './mask';
+import { appLink } from './links';
+import { maskedInputs, maskedLabel, maskedText } from './mask';
 import { nameOf } from './present';
-import { refuse } from './refuse';
 import { countUse } from './usage';
 
 type Door = Infer<typeof door>;
 type Status = Infer<typeof callStatus>;
-export type Agent = { name: string; verified: boolean };
+export type Agent = Infer<typeof agent>;
 export type Ending = {
   status: Exclude<Status, 'waiting' | 'running'>;
   problem?: string;
@@ -23,6 +24,7 @@ const MINUTE = 60_000;
 export const RESULT_KEPT_MS = 15 * MINUTE;
 const GIVE_UP_MS = 10 * MINUTE;
 const MAX_PROBLEM = 500;
+const MAX_APPS = 200;
 const KNOWN_AGENTS = ['Claude', 'ChatGPT', 'Cursor', 'Codex', 'Copilot', 'Gemini', 'Windsurf', 'Zed'];
 
 export const browser: Agent = { name: 'Browser', verified: true };
@@ -35,7 +37,7 @@ function usageLabel(call: Doc<'calls'>) {
 
 export async function ruleOn(
   ctx: QueryCtx,
-  args: { personId: Id<'people'>; actionId: Id<'actions'>; door: Door },
+  args: { personId: Id<'people'>; actionId: Id<'actions'>; door: Door; agent?: Agent },
 ): Promise<{ allowed: true; mode: 'run' | 'ask' } | { allowed: false; locked: boolean; problem: string }> {
   const no = (problem: string, locked = false) => ({ allowed: false as const, locked, problem });
   const person = await ctx.db.get('people', args.personId);
@@ -44,30 +46,34 @@ export async function ruleOn(
   if (person?.status !== 'active') return no('Your access is paused. Ask an admin.');
   if (!tool) return no('This tool no longer exists.');
   const held = levelIn((await accessOf(ctx, person)).get(tool._id));
-  const setting =
+  const choices =
     args.door === 'browser'
-      ? null
+      ? []
       : await ctx.db
           .query('agentSettings')
           .withIndex('by_person', (q) => q.eq('personId', person._id).eq('toolId', tool._id).eq('key', action.name))
-          .unique();
+          .take(MAX_APPS);
   const isForPeople = action.check === 'people';
   const rule = ruleFor({
     tool,
     action: isForPeople && args.door === 'browser' ? { ...action, check: 'run' } : action,
     held,
-    choice: setting?.choice,
+    choice: choiceFor(choices, args.agent),
   });
   if (rule === 'unavailable') return no(`${tool.name} is not available right now.`);
-  if (rule === 'disabled') return no(`"${action.title}" is turned off.`);
+  const owner = await nameOf(ctx, tool.ownerId);
+  if (rule === 'disabled') {
+    return no(`"${action.title}" is turned off in ${tool.name}. ${owner}, who runs it, can turn it on.`);
+  }
   if (rule === 'never' && isForPeople) {
     return no(`"${action.title}" in ${tool.name} is for people only, not for agents.`);
   }
   if (rule === 'never') {
-    return no(`${person.name} turned "${action.title}" off for agents. Only ${person.name} can turn it on again.`);
+    return no(
+      `${person.name} turned "${action.title}" off for AI apps. Only ${person.name} can turn it on again: ${appLink(`/tools/${tool.slug}`)}`,
+    );
   }
   if (rule === 'locked') {
-    const owner = await nameOf(ctx, tool.ownerId);
     return no(`"${action.title}" in ${tool.name} is locked for ${person.name}. ${owner} decides who can use it.`, true);
   }
   return { allowed: true, mode: rule };
@@ -91,6 +97,7 @@ export async function recordCall(
     agent: Agent;
     door: Door;
     input?: string;
+    why?: string;
     status: Status;
     problem?: string;
   },
@@ -104,22 +111,29 @@ export async function recordCall(
     actionTitle: action?.title ?? args.title ?? '',
     agent: agent.name,
     agentVerified: agent.verified,
+    keyId: agent.keyId,
     door: args.door,
     account: tool.account ?? 'none',
     ...keptInput(tool, action, input),
+    why: args.why && maskedText(args.why),
     status: args.status,
     problem: args.problem,
   });
 }
 
 export async function countCall(ctx: MutationCtx, callId: Id<'calls'>) {
-  const call = (await ctx.db.get('calls', callId)) ?? refuse('This action is no longer in the record.');
+  const call = await ctx.db.get('calls', callId);
+  if (!call) return;
   await countUse(ctx, { toolId: call.toolId, personId: call.personId, through: usageLabel(call) });
+}
+
+export async function countSoon(ctx: MutationCtx, callId: Id<'calls'>) {
+  await ctx.scheduler.runAfter(0, internal.calls.count, { callId });
 }
 
 export async function startCall(ctx: MutationCtx, callId: Id<'calls'>) {
   await ctx.db.patch('calls', callId, { status: 'running' });
-  await countCall(ctx, callId);
+  await countSoon(ctx, callId);
   await ctx.scheduler.runAfter(GIVE_UP_MS, internal.calls.giveUp, { callId });
 }
 
@@ -140,7 +154,9 @@ export async function jobOf(ctx: QueryCtx, callId: Id<'calls'>) {
 export async function endCall(ctx: MutationCtx, callId: Id<'calls'>, { status, problem, result }: Ending) {
   const call = await ctx.db.get('calls', callId);
   if (call?.status !== 'waiting' && call?.status !== 'running') return;
-  await ctx.db.patch('calls', callId, { status, problem: problem?.slice(0, MAX_PROBLEM) });
+  const tool = await ctx.db.get('tools', call.toolId);
+  const why = tool?.logInputs ? call.why : undefined;
+  await ctx.db.patch('calls', callId, { status, problem: problem?.slice(0, MAX_PROBLEM), why });
   const job = await jobOf(ctx, callId);
   if (job) await ctx.db.delete('jobs', job._id);
   const check = await checkOf(ctx, callId);
