@@ -5,7 +5,8 @@ import type { FormEvent } from 'react';
 import { useState } from 'react';
 import { api } from '@/convex/_generated/api';
 import { useRun } from '@/lib/useRun';
-import { firstName, joinWords } from '@/lib/words';
+import { firstName } from '@/lib/words';
+import { useViewer } from '../shell/viewer';
 import { Button } from '../ui/Button';
 import { TextArea } from '../ui/Fields';
 import { Problem } from '../ui/Message';
@@ -13,25 +14,15 @@ import { notify } from '../ui/Notice';
 import { Section } from '../ui/Page';
 import { Status } from '../ui/Status';
 import type { RequestDetails } from './RequestReason';
+import { deciderName, waitWords } from './waitWords';
 
 export function MyRequest({ request }: { request: RequestDetails }) {
   const withdraw = useMutation(api.requests.withdraw);
   const { run, pending, problem } = useRun();
-  const { question, decider, agent, tool, admins } = request;
-  const admin = admins.length > 0 ? joinWords(admins.slice(0, 2).map(firstName)) : 'an admin';
-  const decides = decider ? firstName(decider.name) : admin;
+  const { company } = useViewer();
+  const { question, agent, tool } = request;
   const steps = [
-    decider?.standsInFor
-      ? `${decides} decides, because ${firstName(decider.standsInFor)} is away.`
-      : `${decider ? decides : `An admin decides: ${admin}`}${decider ? ' decides.' : '.'}`,
-    request.sendsMail
-      ? 'You get an email with the answer. You also see it on every page here.'
-      : 'You see the answer on every page here as soon as it is there.',
-    decider &&
-      admins.some((each) => each !== decider.name) &&
-      (request.escalated
-        ? `${admin} can decide too, because this has waited for more than a working day.`
-        : `If there is no answer after one working day, ${admin} can decide too.`),
+    ...waitWords(request, company.sendsMail),
     agent && `${agent} hears the answer while it waits. Later, this page shows what to tell it.`,
     tool.account === 'personal' && `You will also need your own account in ${tool.name}.`,
   ].filter(Boolean);
@@ -42,7 +33,7 @@ export function MyRequest({ request }: { request: RequestDetails }) {
       ) : (
         <Section title="What happens next">
           <p className="mb-2 text-base" role="status">
-            <Status tone="wait">Waiting for {decides}</Status>
+            <Status tone="wait">Waiting for {deciderName(request)}</Status>
           </p>
           <ul className="grid max-w-prose list-disc gap-1 pl-4.5 marker:text-soft">
             {steps.map((step) => (

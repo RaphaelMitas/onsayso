@@ -13,6 +13,7 @@ const passStates = { ready: 'open', used: 'done', gone: 'locked' } satisfies Rec
 export function RequestChain({ request }: { request: RequestDetails }) {
   const { me } = useViewer();
   const { person, tool, agent, status, once } = request;
+  const state = status === 'approved' && !once && !request.openNow ? 'locked' : states[status];
   return (
     <Chain
       person={person.name}
@@ -20,7 +21,7 @@ export function RequestChain({ request }: { request: RequestDetails }) {
       agent={agent ?? YOUR_APP}
       tool={tool}
       owner={request.decidedBy ?? request.decider?.name ?? 'The owner'}
-      state={once ? passStates[once] : states[status]}
+      state={once ? passStates[once] : state}
       note={once === 'ready' ? 'Once' : undefined}
     />
   );

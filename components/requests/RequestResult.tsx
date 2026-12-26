@@ -3,7 +3,7 @@
 import { useMutation, useQuery } from 'convex/react';
 import { useSearchParams } from 'next/navigation';
 import type { ReactNode } from 'react';
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import { api } from '@/convex/_generated/api';
 import { peopleWords } from '@/convex/lib/describe';
 import { ownSignIn } from '@/lib/doors';
@@ -11,6 +11,7 @@ import { useNow } from '@/lib/useNow';
 import { useRun } from '@/lib/useRun';
 import { doingWords, firstName, momentWords } from '@/lib/words';
 import { useViewer } from '../shell/viewer';
+import { ReviewChanges } from '../access/ReviewChanges';
 import { BackToWatching } from '../watch/BackToWatching';
 import { Button, ButtonLink } from '../ui/Button';
 import { CopyBlock } from '../ui/Copy';
@@ -35,22 +36,34 @@ const onceStates = {
   gone: { tone: 'off', word: 'Taken back', text: 'It was taken back before it was used.' },
 } as const;
 
+const isClosed = ({ status, once, openNow }: RequestDetails) => status === 'approved' && !once && !openNow;
+
 function resultOf(request: RequestDetails, decider: string) {
   const { tool, person, isMine, openedFor, once } = request;
   const name = firstName(person.name);
-  const level = request.openedLevel ?? request.level;
+  const level = request.openNow ?? request.openedLevel ?? request.level;
+  const who = openedFor && openedFor.subject.type !== 'person' ? openedFor.name : isMine ? 'you' : name;
   const doing = doingWords(level === 'change' ? [...request.can.look, ...request.can.change] : request.can.look, level);
   const isGroup = openedFor?.subject.type === 'group';
   const nothing = 'Nothing was opened.';
+  const isStillThere = openedFor?.subject.type === 'person' && !request.isGrantOpen;
   if (once) {
     return { ...onceStates[once], title: `${decider} allowed this once${isMine ? '' : ` for ${name}`}` };
+  }
+  if (isClosed(request)) {
+    return {
+      tone: 'off' as const,
+      word: 'Closed since',
+      title: `${tool.name} was opened for ${who}, closed since`,
+      text: `${who === 'you' ? 'You' : who} can’t use it now.`,
+    };
   }
   return {
     approved: {
       tone: 'ok' as const,
       word: 'Open',
-      title: `${tool.name} is open for ${isGroup ? openedFor.name : isMine ? 'you' : name}`,
-      text: `${isMine ? 'You' : isGroup ? `${peopleWords(openedFor.size)}` : name} can now ${doing} ${tool.browser === 'linked' ? 'in the browser and through' : 'through'} ${isMine ? 'your' : 'their'} agents.${tool.browser === 'own' ? ` ${ownSignIn(tool.name)}` : ''}`,
+      title: `${tool.name} is open for ${who}`,
+      text: `${isMine ? 'You' : isGroup ? `${peopleWords(openedFor.size)}` : name} can now ${doing} ${tool.browser === 'linked' ? 'in the browser and through' : 'through'} ${isMine ? 'your' : 'their'} agents.${tool.browser === 'own' ? ` ${ownSignIn(tool.name)}` : ''}${isStillThere ? ' This answer was closed again, but it is still open another way, for example through a group.' : ''}`,
     },
     declined: {
       tone: 'no' as const,
@@ -83,11 +96,16 @@ export function RequestResult({ request, mark, back, focus }: ResultProps) {
       focusTitle={focus}
       intro={
         <>
-          <Status tone={result.tone}>{result.word}</Status>
+          {!isClosed(request) && <Status tone={result.tone}>{result.word}</Status>}
           {request.decidedAt && request.status !== 'withdrawn' && (
             <>
-              {' '}
-              by {decider === 'You' ? 'you' : decider} {momentWords(request.decidedAt, now)}
+              {isClosed(request) ? 'Opened' : ''} by {decider === 'You' ? 'you' : decider}{' '}
+              {momentWords(request.decidedAt, now)}
+            </>
+          )}
+          {isClosed(request) && (
+            <>
+              . <Status tone={result.tone}>{result.word}</Status>
             </>
           )}
         </>
@@ -143,13 +161,15 @@ function AskerSteps({ request }: { request: RequestDetails }) {
 }
 
 function DeciderSteps({ request, now }: { request: RequestDetails; now: number }) {
-  const { tool, person, undoUntil, once } = request;
+  const { tool, person, undoUntil, once, openedFor } = request;
   const isWatching = useSearchParams().get('from') === 'watch';
   const inbox = useQuery(api.requests.inbox);
   const waiting = inbox?.yours ?? [];
   const undo = useMutation(api.requests.undo);
   const takeBack = useMutation(api.passes.takeBack);
   const { run, pending, problem } = useRun();
+  const [isClosing, setIsClosing] = useState(false);
+  const canClose = request.canManage && request.isGrantOpen && openedFor?.subject.type !== 'everyone';
   const canUndo = undoUntil !== null && now < undoUntil;
   const [next] = waiting;
   return (
@@ -180,10 +200,22 @@ function DeciderSteps({ request, now }: { request: RequestDetails; now: number }
             Take it back
           </Button>
         )}
+        {canClose && openedFor && (
+          <Button look="danger" onClick={() => setIsClosing(true)}>
+            Close for {openedFor.subject.type === 'person' ? firstName(openedFor.name) : openedFor.name}
+          </Button>
+        )}
         {request.canManage && request.status === 'approved' && (
           <ButtonLink href={`/tools/${tool.slug}?tab=people`}>See who can use {tool.name}</ButtonLink>
         )}
       </div>
+      {isClosing && openedFor && (
+        <ReviewChanges
+          changes={[{ tool, subject: openedFor.subject, subjectName: openedFor.name, level: null }]}
+          onSaved={() => setIsClosing(false)}
+          onClose={() => setIsClosing(false)}
+        />
+      )}
     </>
   );
 }

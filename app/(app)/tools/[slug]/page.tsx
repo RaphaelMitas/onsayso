@@ -6,6 +6,7 @@ import { useParams, useSearchParams } from 'next/navigation';
 import type { ComponentType } from 'react';
 import { useState } from 'react';
 import { useViewer } from '@/components/shell/viewer';
+import { deciderName, decidesWords, waitWords } from '@/components/requests/waitWords';
 import { ActionsTab } from '@/components/tools/ActionsTab';
 import { AgentChoices } from '@/components/tools/AgentChoices';
 import { HistoryTab } from '@/components/tools/HistoryTab';
@@ -14,7 +15,7 @@ import { OwnAccount } from '@/components/tools/OwnAccount';
 import { PeopleTab } from '@/components/tools/PeopleTab';
 import { RequestDialog } from '@/components/tools/RequestDialog';
 import { SettingsTab } from '@/components/tools/SettingsTab';
-import { TurnOnButton, waitingFor } from '@/components/tools/ToolRows';
+import { TurnOnButton } from '@/components/tools/ToolRows';
 import { TryIt } from '@/components/tools/TryIt';
 import { UsageTab } from '@/components/tools/UsageTab';
 import type { ToolDetails } from '@/components/tools/WhyChain';
@@ -66,8 +67,8 @@ export default function ToolPage() {
       title={tool.name}
       intro={
         <>
-          {asSentence(tool.description)} {tool.owner.id === me.id ? 'You decide' : `${tool.owner.name} decides`} who
-          gets it.
+          {asSentence(tool.description)}{' '}
+          {tool.owner.id === me.id ? 'You decide who gets it.' : decidesWords(tool.deciders, ' who gets it')}
         </>
       }
       actions={tool.level && <OpenInBrowser tool={tool} label="Open in browser" look="primary" />}
@@ -137,13 +138,12 @@ function ForYou({ tool }: { tool: ToolDetails }) {
 }
 
 function Locked({ tool }: { tool: ToolDetails }) {
-  const { me } = useViewer();
+  const { me, company } = useViewer();
   const titles = (level: Level) =>
     tool.actions.filter((action) => action.enabled && action.level === level).map((action) => action.title);
   const all = [...titles('look'), ...titles('change')];
   if (tool.status !== 'active') return null;
   const isWaiting = tool.request?.status === 'waiting';
-  const decider = tool.owner.id === me.id || tool.request?.escalated ? 'An admin' : (tool.owner.name ?? 'The owner');
   return (
     <Section title="Not open to you">
       <div className="grid gap-3 border-y border-line py-4">
@@ -153,7 +153,7 @@ function Locked({ tool }: { tool: ToolDetails }) {
             viewer={me.name}
             agent={YOUR_APP}
             tool={tool}
-            owner={decider}
+            owner={tool.deciders.decider?.name ?? 'An admin'}
             state={isWaiting ? 'waiting' : 'locked'}
           />
         </div>
@@ -169,11 +169,11 @@ function Locked({ tool }: { tool: ToolDetails }) {
         )}
         {all.length > 0 && <p className="max-w-prose">People use it to {doingWords(all, 'change')}.</p>}
         <p className="max-w-prose text-soft">
-          {isWaiting
-            ? `You asked for it. This page changes as soon as ${decider === 'An admin' ? 'an admin' : firstName(decider)} answers.`
+          {tool.request && isWaiting
+            ? `You asked for it. ${waitWords({ ...tool.deciders, escalated: tool.request.escalated }, company.sendsMail).join(' ')}`
             : tool.owner.id === me.id
               ? `You run this tool, but you can’t open it for yourself. ${me.isAdmin ? 'Another' : 'An'} admin has to open it for you.`
-              : `Say what you need it for and ${firstName(tool.owner.name ?? 'the owner')} decides.`}{' '}
+              : `Say what you need it for. ${decidesWords(tool.deciders)}`}{' '}
           {youGetWords(tool)}
         </p>
         {isWaiting ? (
@@ -189,15 +189,11 @@ function Locked({ tool }: { tool: ToolDetails }) {
 }
 
 function AskButton({ tool, label }: { tool: ToolDetails; label: string }) {
-  const { me } = useViewer();
-  const isOwner = tool.owner.id === me.id;
   const [asking, setAsking] = useState(useSearchParams().get('ask') === 'yes');
   if (tool.request?.status === 'waiting') {
     return (
       <div className="flex flex-wrap items-center gap-3">
-        <Status tone="wait">
-          {waitingFor({ owner: tool.owner.name, isOwner, escalated: tool.request.escalated })}
-        </Status>
+        <Status tone="wait">Waiting for {deciderName(tool.deciders)}</Status>
         <ButtonLink href={`/requests/${tool.request.id}`}>See your request</ButtonLink>
       </div>
     );
@@ -211,13 +207,7 @@ function AskButton({ tool, label }: { tool: ToolDetails; label: string }) {
       >
         {label}
       </Button>
-      {asking && (
-        <RequestDialog
-          tool={tool}
-          decider={isOwner ? 'An admin' : firstName(tool.owner.name ?? 'The owner')}
-          onClose={() => setAsking(false)}
-        />
-      )}
+      {asking && <RequestDialog tool={tool} onClose={() => setAsking(false)} />}
     </>
   );
 }

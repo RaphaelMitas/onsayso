@@ -5,6 +5,7 @@ import type { Level } from '@/convex/lib/access';
 import { peopleWords } from '@/convex/lib/describe';
 import { useNow } from '@/lib/useNow';
 import { firstName, joinWords, whenWords } from '@/lib/words';
+import { ForAsker } from './ForAsker';
 import type { RequestDetails } from './RequestReason';
 
 type Facts = NonNullable<RequestDetails['facts']>;
@@ -61,6 +62,11 @@ export function DecideFacts({ request, facts, level, isGroup }: DecideFactsProps
   const protection = level && protectionWords(request.checks, level, isGroup ? 'each person’s' : `${name}’s`);
   return (
     <ul aria-label="Good to know" className="grid list-disc gap-1 pl-4.5 marker:text-soft">
+      {facts.isForAsker && (
+        <li>
+          <ForAsker person={request.person.name} />
+        </li>
+      )}
       <li className="wrap-anywhere">{beforeWords(facts.before, name, me.name, now)}</li>
       <li>{othersWords(facts)}</li>
       {protection && <li>{protection}</li>}

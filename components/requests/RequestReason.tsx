@@ -4,6 +4,7 @@ import type { FunctionReturnType } from 'convex/server';
 import type { api } from '@/convex/_generated/api';
 import { useNow } from '@/lib/useNow';
 import { momentWords } from '@/lib/words';
+import { Status } from '../ui/Status';
 
 export type RequestDetails = NonNullable<FunctionReturnType<typeof api.requests.get>>;
 
@@ -44,6 +45,12 @@ export function RequestReason({ request }: { request: RequestDetails }) {
           <p>
             {request.agent ?? 'The agent'} wanted to: <span className="font-semibold">{attempt.label}</span>
           </p>
+          {attempt.before && (
+            <p>
+              <Status tone="wait">{attempt.before === attempt.label ? 'The details changed' : 'This changed'}</Status>
+              {attempt.before === attempt.label ? ' since the first time.' : `. Before: ${attempt.before}`}
+            </p>
+          )}
           {facts.length > 0 && (
             <dl className="flex flex-wrap gap-x-4 text-soft">
               {facts.map(({ label, value }) => (

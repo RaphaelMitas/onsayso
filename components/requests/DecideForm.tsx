@@ -8,7 +8,6 @@ import { api } from '@/convex/_generated/api';
 import type { Level } from '@/convex/lib/access';
 import { peopleWords } from '@/convex/lib/describe';
 import { agentsOnly, doorWords } from '@/lib/doors';
-import { useIsWide } from '@/lib/useIsWide';
 import { useRun } from '@/lib/useRun';
 import { doingWords, firstName, upperFirst } from '@/lib/words';
 import { Button } from '../ui/Button';
@@ -36,7 +35,6 @@ type DecideFormProps = {
 
 export function DecideForm({ request, heading, news, onRead, onDecided }: DecideFormProps) {
   const { me } = useViewer();
-  const isWide = useIsWide();
   const decide = useMutation(api.requests.decide);
   const askBack = useMutation(api.requests.askBack);
   const { run, pending, problem } = useRun();
@@ -44,13 +42,15 @@ export function DecideForm({ request, heading, news, onRead, onDecided }: Decide
   const [showGroups, setShowGroups] = useState(false);
   const [showChoices, setShowChoices] = useState(false);
   const [level, setLevel] = useState<Level>(request.level);
-  const [lasting, setLasting] = useState<'always' | 'once'>('always');
+  const [lasting, setLasting] = useState<'always' | 'once'>(request.facts?.startsOnce ? 'once' : 'always');
   const [note, setNote] = useState('');
   const [writing, setWriting] = useState<'decline' | 'question' | null>(null);
 
   const { person, tool, can, attempt, question } = request;
   const name = firstName(person.name);
   const isOnce = lasting === 'once';
+  const owner = firstName(tool.owner ?? 'the owner');
+  const canGiveMore = request.canManage || request.level === 'change';
   const isLess = level === 'look' && request.level === 'change';
   const group = request.groups.find(({ subject }) => subject.type === 'group' && subject.id === scope);
 
@@ -110,15 +110,20 @@ export function DecideForm({ request, heading, news, onRead, onDecided }: Decide
         )}
         {group && <GroupMembers group={group} team={person.team} />}
       </div>
-      <Choices<Level>
-        legend={group ? 'What can they do?' : `What can ${name} do?`}
-        value={level}
-        onChange={setLevel}
-        options={[
-          { value: 'look', label: upperFirst(doingWords(can.look, 'look')) },
-          { value: 'change', label: upperFirst(doingWords([...can.look, ...can.change], 'change')) },
-        ]}
-      />
+      {canGiveMore && (
+        <Choices<Level>
+          legend={group ? 'What can they do?' : `What can ${name} do?`}
+          value={level}
+          onChange={setLevel}
+          options={[
+            { value: 'look', label: upperFirst(doingWords(can.look, 'look')) },
+            { value: 'change', label: upperFirst(doingWords([...can.look, ...can.change], 'change')) },
+          ]}
+        />
+      )}
+      {!request.canManage && (
+        <p className="text-soft">{`You decide for ${owner}, so only ${name} can get it, and not more than was asked for.`}</p>
+      )}
       {isLess && (
         <TextField
           label="Why only this?"
@@ -131,15 +136,15 @@ export function DecideForm({ request, heading, news, onRead, onDecided }: Decide
     </div>
   );
 
-  const canChoose = isWide || showChoices;
   const doing = doingWords(level === 'change' ? [...can.look, ...can.change] : can.look, level);
   const who = group ? `For all ${peopleWords(group.size)} in ${group.name}` : `For ${name} only`;
   const doors = tool.browser === 'own' ? 'through agents' : doorWords(tool.browser);
-  const always = `${who}, until you close it: ${doing}, ${doors}.`;
+  const until = request.canManage ? 'until you close it' : `until ${owner} closes it`;
+  const always = `${who}, ${until}: ${doing}, ${doors}.`;
   const once = `${request.agent ?? 'The agent'} may do exactly what is written above, one time. Nothing else opens, also not in the browser.${attempt?.needsOk ? ` ${name} still has to say yes first.` : ''}`;
 
   return (
-    <div className="grid gap-6 max-md:gap-4">
+    <div className="grid gap-4">
       {heading && <Hint>{heading}</Hint>}
       {attempt?.canOnce && (
         <Segmented<'always' | 'once'>
@@ -147,16 +152,16 @@ export function DecideForm({ request, heading, news, onRead, onDecided }: Decide
           value={lasting}
           onChange={setLasting}
           options={[
-            { value: 'always', label: 'From now on' },
             { value: 'once', label: 'Only this once' },
+            { value: 'always', label: 'From now on' },
           ]}
         />
       )}
-      {canChoose && !isOnce && choices}
+      {showChoices && !isOnce && choices}
       <div className="grid gap-1">
         <p className="max-w-prose">
           {isOnce ? once : always}{' '}
-          {!canChoose && !isOnce && (
+          {!showChoices && !isOnce && (
             <Button look="quiet" className="-my-2.5 px-1! text-accent" onClick={() => setShowChoices(true)}>
               Change
             </Button>

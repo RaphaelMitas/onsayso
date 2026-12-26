@@ -60,6 +60,7 @@ test('one approval opens the browser too, and closing shuts both doors', async (
   const selin = await demo.as('Selin Kaya');
   await selin.goto('/requests');
   await selin.getByRole('link', { name: /Mira Adler/ }).click();
+  await selin.getByRole('button', { name: 'Change', exact: true }).click();
   await selin.getByRole('button', { name: 'Open for more people' }).click();
   await selin.getByText('Dock help, 4 people').click();
   await expect(selin.getByText('Mira can add anyone without asking you.')).toBeVisible();
@@ -123,6 +124,8 @@ test('declining tells Mira what to do instead', async ({ demo }) => {
   await mira.goto('/tools/billing');
   await mira.getByRole('button', { name: 'Request access' }).click();
   await mira.getByRole('dialog').getByRole('textbox').fill('Refund ride 88213, the dock never locked.');
+  await expect(mira.getByRole('button', { name: 'Send request' })).toBeDisabled();
+  await mira.getByRole('dialog').getByText('Look up and change', { exact: true }).click();
   await mira.getByRole('dialog').locator('button[type=submit]').click();
   await expect(mira.getByRole('img', { name: /is waiting for Selin/ })).toBeVisible();
   const selin = await demo.as('Selin Kaya');
@@ -141,6 +144,7 @@ async function watchUntilDone(page: Page) {
   await page.getByRole('button', { name: 'Send' }).click();
   await expect(page.getByText(/I asked Selin, who decides/)).toBeVisible();
   await page.getByRole('button', { name: 'Be Selin and decide' }).click();
+  await page.getByText('From now on').click();
   await page.getByRole('button', { name: 'Open for Mira' }).click();
   await page.getByRole('button', { name: 'Be Mira and see what happens' }).click();
   await page.getByRole('link', { name: 'Look at it' }).click();
@@ -156,6 +160,8 @@ test('a yes to less than the agent needs leaves a way on', async ({ demo }) => {
   await page.goto('/watch');
   await page.getByRole('button', { name: 'Send' }).click();
   await page.getByRole('button', { name: 'Be Selin and decide' }).click();
+  await page.getByText('From now on').click();
+  await page.getByRole('button', { name: 'Change', exact: true }).click();
   await page.getByText('Look up payments', { exact: true }).click();
   await page.getByRole('button', { name: 'Open for Mira' }).click();
   await page.getByRole('button', { name: 'Be Mira and see what happens' }).click();
@@ -261,15 +267,45 @@ test('closing the second step of a dialog puts the keyboard back where it starte
   await expect(start).toBeFocused();
 });
 
-test('on a phone a clear request takes two taps and no scrolling', async ({ demo }) => {
+for (const size of [
+  { width: 390, height: 844 },
+  { width: 1280, height: 800 },
+]) {
+  test(`at ${size.width} a clear request takes two taps and no scrolling`, async ({ demo }) => {
+    const selin = await demo.as('Selin Kaya');
+    await selin.setViewportSize(size);
+    await expect(selin.getByText('Refund €4.80 to Amir Sadeghi')).toBeVisible();
+    await selin.getByRole('link', { name: /^Decide/ }).click();
+    await expect(selin.getByRole('list', { name: 'Good to know' })).toBeInViewport({ ratio: 1 });
+    await expect(selin.getByRole('button', { name: 'Allow this once' })).toBeInViewport({ ratio: 1 });
+    await selin.getByRole('button', { name: 'Allow this once' }).click();
+    await selin.getByRole('button', { name: 'Undo' }).click();
+    await expect(selin.getByRole('button', { name: 'Allow this once' })).toBeVisible();
+  });
+}
+
+test('several are declined with one note and one undo, and a closed access is not called open', async ({ demo }) => {
+  const mira = await demo.as('Mira Adler');
+  const claude = await demo.connectAgent(mira, 'Claude');
+  const tried = { tool: 'billing', level: 'change', action: 'billing_create_refund', input: refund };
+  await claude.call('request_access', { ...tried, reason: 'Refund ride 88213.' });
   const selin = await demo.as('Selin Kaya');
-  await selin.setViewportSize({ width: 390, height: 844 });
-  await selin.getByRole('link', { name: /^Decide/ }).click();
-  await expect(selin.getByRole('list', { name: 'Good to know' })).toBeInViewport({ ratio: 1 });
-  await expect(selin.getByRole('navigation', { name: 'Main' })).toBeHidden();
-  await selin.getByRole('button', { name: 'Open for Lena' }).click();
-  await selin.getByRole('button', { name: 'Undo' }).click();
-  await expect(selin.getByRole('button', { name: 'Open for Lena' })).toBeVisible();
+  await selin.goto('/requests');
+  await selin.getByRole('checkbox', { name: 'Choose the request of Mira Adler' }).click();
+  await selin.getByRole('checkbox', { name: 'Choose the request of Lena Okafor' }).click();
+  await expect(selin.getByRole('button', { name: 'Only this once' })).toBeVisible();
+  await selin.getByRole('button', { name: 'Decline all' }).click();
+  await selin.getByLabel('What should they do instead?').fill('Ask Greta.');
+  await selin.getByRole('button', { name: 'Decline and send' }).click();
+  await expect(selin.getByText('Nobody is waiting for you.')).toBeVisible();
+  await expect(selin.getByRole('heading', { name: 'Requests' })).toBeFocused();
+  await selin.getByRole('region', { name: 'Notifications' }).getByRole('button', { name: 'Undo' }).click();
+  await selin.getByRole('link', { name: /Mira Adler/ }).click();
+  await selin.getByText('From now on').click();
+  await selin.getByRole('button', { name: 'Open for Mira' }).click();
+  await selin.getByRole('button', { name: 'Close for Mira' }).click();
+  await selin.getByRole('alertdialog').getByRole('button', { name: 'Close for Mira' }).click();
+  await expect(selin.getByRole('heading', { name: 'Billing admin was opened for Mira, closed since' })).toBeVisible();
 });
 
 test('a request that grows is read again, and one action can be allowed once', async ({ demo }) => {
@@ -285,7 +321,6 @@ test('a request that grows is read again, and one action can be allowed once', a
   await expect(selin.getByText('Mira now also wants to issue refunds.')).toBeVisible();
   await expect(selin.getByRole('button', { name: 'Open for Mira' })).toHaveCount(0);
   await selin.getByRole('button', { name: 'Read it and decide' }).click();
-  await selin.getByText('Only this once').click();
   await selin.getByRole('button', { name: 'Allow this once' }).click();
   await expect(selin.getByRole('heading', { name: 'You allowed this once for Mira' })).toBeVisible();
 

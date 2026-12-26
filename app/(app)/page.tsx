@@ -9,6 +9,7 @@ import { useViewer } from '@/components/shell/viewer';
 import { LockedToolRow, OpenToolRow, SleepingToolRow, WaitingToolRow } from '@/components/tools/ToolRows';
 import { useAddLabel } from '@/components/tools/useAddLabel';
 import { WaitingForYou } from '@/components/tools/WaitingForYou';
+import { WhileAway } from '@/components/tools/WhileAway';
 import { ButtonLink } from '@/components/ui/Button';
 import { SearchField } from '@/components/ui/Fields';
 import { PlusIcon } from '@/components/ui/icons';
@@ -55,6 +56,7 @@ export default function ToolsPage() {
         )
       }
     >
+      {!wanted && <WhileAway />}
       {!wanted && <WaitingForYou />}
 
       {all.length >= SEARCH_FROM && (
