@@ -22,10 +22,6 @@ export const asSentence = (text: string) => (/[^.!?…]$/.test(text) ? `${text}.
 
 export const joinWords = (words: string[]) => list.format(words);
 
-const choice = new Intl.ListFormat('en-GB', { type: 'disjunction' });
-
-export const orWords = (words: string[]) => choice.format(words);
-
 export const agentName = (name: string, verified: boolean) => (verified ? name : `${name} (name not verified)`);
 
 const MAX_TITLES = 3;

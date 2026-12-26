@@ -7,7 +7,7 @@ import { useState } from 'react';
 import { ConnectOffer } from '@/components/connect/ConnectOffer';
 import { useViewer } from '@/components/shell/viewer';
 import { LockedToolRow, OpenToolRow, SleepingToolRow, WaitingToolRow } from '@/components/tools/ToolRows';
-import { useAddLabel } from '@/components/tools/useAddLabel';
+import { useAdding } from '@/components/tools/useAdding';
 import { WaitingForYou } from '@/components/tools/WaitingForYou';
 import { ButtonLink } from '@/components/ui/Button';
 import { SearchField } from '@/components/ui/Fields';
@@ -20,16 +20,25 @@ import { useLatest } from '@/lib/useLatest';
 
 const SEARCH_FROM = 8;
 
+function useIsReady(isDemo: boolean) {
+  const checks = useQuery(api.checks.waiting);
+  const requests = useQuery(api.requests.inbox);
+  const scene = useQuery(api.demoAgent.scene, isDemo ? {} : 'skip');
+  const personas = useQuery(api.demo.personas, isDemo ? {} : 'skip');
+  return checks && requests && (!isDemo || (scene !== undefined && personas));
+}
+
 export default function ToolsPage() {
   const { me, company } = useViewer();
   const all = useQuery(api.tools.home);
-  const addLabel = useAddLabel();
+  const adding = useAdding();
+  const isReady = useIsReady(company.isDemo);
   const [text, setText] = useState('');
   const wanted = text.trim();
   const found = useLatest(useQuery(api.find.tools, wanted ? { text: wanted } : 'skip'));
 
   if (me.isAdmin && !company.setupDone) redirect('/welcome');
-  if (!all) return <PageLoading title="Tools" />;
+  if (!all || !adding || !isReady) return <PageLoading title="Tools" />;
 
   const isSearching = wanted !== '' && found !== undefined;
   const hasMatch = isSearching && found.length > 0;
@@ -47,10 +56,10 @@ export default function ToolsPage() {
       title="Tools"
       intro="Your work tools. Open them here, or let your AI app use them for you."
       actions={
-        addLabel === 'Add a tool' && (
+        adding.canAdd && (
           <ButtonLink href="/tools/new">
             <PlusIcon className="size-4" />
-            {addLabel}
+            Add a tool
           </ButtonLink>
         )
       }

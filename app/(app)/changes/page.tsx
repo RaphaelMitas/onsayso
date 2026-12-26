@@ -18,12 +18,12 @@ import { PersonPicker } from '@/components/ui/PersonPicker';
 import { Empty } from '@/components/ui/Rows';
 import { api } from '@/convex/_generated/api';
 import { plural } from '@/convex/lib/describe';
-import { downloadCsv } from '@/lib/csv';
+import { downloadCsv } from '@/lib/downloadCsv';
 import type { Days } from '@/lib/dates';
-import { dayOf, lastDays, timesOf } from '@/lib/dates';
+import { dayOf, lastDays, momentOf, timesOf } from '@/lib/dates';
 import { useNow } from '@/lib/useNow';
 import { useRun } from '@/lib/useRun';
-import { useSteady } from '@/lib/useSteady';
+import { useLatest } from '@/lib/useLatest';
 
 const ALL = 'all';
 const DEFAULT_DAYS = 30;
@@ -66,7 +66,7 @@ function Changes() {
     personId: person?.id,
   };
   const isReady = slug === ALL || tools !== undefined;
-  const found = useSteady(useQuery(api.changes.list, isReady ? { ...filter, page } : 'skip'));
+  const found = useLatest(useQuery(api.changes.list, isReady ? { ...filter, page } : 'skip'));
 
   const narrow =
     <T,>(set: (value: T) => void) =>
@@ -77,10 +77,10 @@ function Changes() {
   const download = () =>
     void run(async () => {
       const { rows } = await convex.query(api.changes.list, { ...filter, page: 'all' });
-      downloadCsv(`changes-${dayOf(filter.from)}-to-${dayOf(filter.to - 1)}`, [
+      downloadCsv(`changes-${dayOf(filter.from)}-to-${dayOf(filter.to - 1)}.csv`, [
         ['When', 'Who', 'Change', 'About', 'Tool', 'Group'],
         ...rows.map(({ at, actor, detail, person: about, tool, group }) => [
-          new Date(at).toISOString(),
+          momentOf(at),
           actor ?? 'The app',
           detail,
           about ?? '',

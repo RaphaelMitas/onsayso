@@ -9,6 +9,7 @@ import { api } from '@/convex/_generated/api';
 import type { Level, Subject } from '@/convex/lib/access';
 import { peopleWords } from '@/convex/lib/describe';
 import { matches } from '@/convex/lib/matching';
+import { dayOf } from '@/lib/dates';
 import { downloadCsv } from '@/lib/downloadCsv';
 import { useRun } from '@/lib/useRun';
 import { dayMonth, joinWords, levelLabel } from '@/lib/words';
@@ -197,15 +198,13 @@ function Names({ grantId }: Pick<AccessRow, 'grantId'>) {
   );
 }
 
-const isoDay = (time: number) => new Date(time).toISOString().slice(0, 10);
-
 function DownloadList({ tool }: { tool: ToolDetails }) {
   const convex = useConvex();
   const { run, pending, problem } = useRun();
   const download = () =>
     run(async () => {
       const rows = await convex.query(api.access.everyPath, { toolId: tool.id });
-      downloadCsv(`${tool.slug}-access-${isoDay(Date.now())}.csv`, [
+      downloadCsv(`${tool.slug}-access-${dayOf(Date.now())}.csv`, [
         ['Person', 'Email', 'Team', 'Can', 'Through', 'Since'],
         ...rows.map(({ name, email, team, level, through, since }) => [
           name,
@@ -213,7 +212,7 @@ function DownloadList({ tool }: { tool: ToolDetails }) {
           team ?? '',
           levelLabel[level],
           through ?? 'Opened personally',
-          isoDay(since),
+          dayOf(since),
         ]),
       ]);
     });

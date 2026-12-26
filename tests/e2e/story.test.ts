@@ -124,7 +124,7 @@ test('declining tells Mira what to do instead', async ({ demo }) => {
   await mira.getByRole('button', { name: 'Request access' }).click();
   await mira.getByRole('dialog').getByRole('textbox').fill('Refund ride 88213, the dock never locked.');
   await mira.getByRole('dialog').locator('button[type=submit]').click();
-  await expect(mira.getByRole('img', { name: /is waiting for Selin/ })).toBeVisible();
+  await expect(mira.getByRole('img', { name: /You asked for Billing admin and are waiting for Selin/ })).toBeVisible();
   const selin = await demo.as('Selin Kaya');
   await selin.goto('/requests');
   await selin.getByRole('link', { name: /Mira Adler/ }).click();
@@ -133,6 +133,7 @@ test('declining tells Mira what to do instead', async ({ demo }) => {
   await selin.getByRole('button', { name: 'Decline and send' }).click();
   await expect(mira.getByText('Selin did not open Billing admin')).toBeVisible();
   await expect(mira.getByText(/Selin declined.*Send refunds to me for now/)).toBeVisible();
+  await expect(mira.getByRole('img', { name: /is broken for you: Selin declined/ })).toBeVisible();
   await expect(mira.getByRole('dialog')).toHaveCount(0);
 });
 

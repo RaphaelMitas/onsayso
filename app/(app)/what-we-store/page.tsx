@@ -3,11 +3,12 @@
 import { useQuery } from 'convex/react';
 import type { ReactNode } from 'react';
 import { RetentionNote } from '@/components/settings/Retention';
-import { Button } from '@/components/ui/Button';
 import { Page, PageLoading, Section } from '@/components/ui/Page';
+import { PrintButton } from '@/components/ui/PrintButton';
 import { api } from '@/convex/_generated/api';
 import { plural } from '@/convex/lib/describe';
 import { visibilityWords } from '@/lib/visibility';
+import { whoSeesMe } from '@/lib/whoSees';
 import { joinWords } from '@/lib/words';
 
 export default function WhatWeStorePage() {
@@ -48,11 +49,7 @@ export default function WhatWeStorePage() {
     <Page
       title="What we store"
       intro={`What this app keeps about people at ${facts.companyName}, and who can see it.`}
-      actions={
-        <Button className="print:hidden" onClick={() => window.print()}>
-          Print
-        </Button>
-      }
+      actions={<PrintButton />}
     >
       <RetentionNote />
       <Section title="What is recorded">
@@ -101,12 +98,11 @@ export default function WhatWeStorePage() {
       </Section>
       <Section title="Who can see it">
         <Points>
-          <li>You see your own record.</li>
+          <li>{whoSeesMe}</li>
           <li>
-            Admins can open it, but have to give a reason. You see who it was, when, and the reason.{' '}
-            {facts.admins.length === 1 ? 'The only admin is' : 'The admins are'} {admins}.
+            Admins can open your whole record. {facts.admins.length === 1 ? 'The only admin is' : 'The admins are'}{' '}
+            {admins}.
           </li>
-          <li>Being someone’s manager opens nothing. A manager who is not an admin can’t see what you do here.</li>
           <li>
             When something went wrong in a tool, its owner or an admin can look for it by words, for at most 7 days,
             with a reason. They see who did what fits, for 30 minutes. If you are among them, you find it in My
