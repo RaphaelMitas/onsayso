@@ -7,6 +7,7 @@ import { activePeople } from './lib/access';
 import { countsOf, endingsIn, enoughDid, halfAnsweredWithin, reached } from './lib/counts';
 import { showsNumbers, usageIn } from './lib/months';
 import { stuckRequests, withoutOwner } from './lib/oversight';
+import { neverSignedIn } from './lib/people';
 import { nameOf } from './lib/present';
 import { finishedPilots, runningPilot } from './lib/pilot';
 import { loadSettings } from './lib/settings';
@@ -15,18 +16,7 @@ import { topicOf } from './lib/topics';
 import { MIN_PEOPLE_FOR_DETAILS, monthOf } from './lib/usage';
 import { requireAdmin } from './lib/viewer';
 
-const DAY = 24 * 60 * 60_000;
-const INVITED_LONG_AGO = 3 * DAY;
-const MAX_ROWS = 1000;
 const MAX_WISHES = 200;
-
-async function invitedButAbsent(ctx: QueryCtx, now: number) {
-  const people = await ctx.db
-    .query('people')
-    .withIndex('by_subject', (q) => q.eq('subject', undefined).lt('_creationTime', now - INVITED_LONG_AGO))
-    .take(MAX_ROWS);
-  return people.filter((person) => person.status === 'active' && person.directoryUserId === undefined);
-}
 
 async function eventsSince(ctx: QueryCtx, since: number) {
   return await ctx.db
@@ -49,6 +39,7 @@ async function changesIn(ctx: QueryCtx, events: Doc<'events'>[]) {
       count,
       latest: topic === 'records' ? null : latest.detail,
       tool: (latest.toolId && (await ctx.db.get('tools', latest.toolId))?.name) ?? null,
+      group: (latest.groupId && (await ctx.db.get('groups', latest.groupId))?.name) ?? null,
       person: topic === 'people' ? await nameOf(ctx, latest.personId) : null,
     })),
   );
@@ -60,7 +51,7 @@ export const week = query({
     await requireAdmin(ctx);
     const settings = await loadSettings(ctx);
     const ownerless = await withoutOwner(ctx);
-    const invited = await invitedButAbsent(ctx, now);
+    const invited = await neverSignedIn(ctx, now);
     const wishes = await ctx.db
       .query('wishes')
       .withIndex('by_status', (q) => q.eq('status', 'waiting'))

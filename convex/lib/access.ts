@@ -26,7 +26,7 @@ export function covers(held: Level | null, needed: Level) {
   return held !== null && rank[held] >= rank[needed];
 }
 
-export function highest(levels: Level[]): Level | null {
+function highest(levels: Level[]): Level | null {
   if (levels.includes('change')) return 'change';
   return levels.length > 0 ? 'look' : null;
 }

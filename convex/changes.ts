@@ -11,25 +11,24 @@ export const CHANGES_PER_PAGE = 50;
 
 type Period = { from: number; to: number };
 
-async function eventsOf(
-  ctx: QueryCtx,
-  index: 'by_person' | 'by_actor',
-  personId: Id<'people'>,
-  { from, to }: Period,
-  max: number,
-) {
-  const events = ctx.db.query('events');
-  const found =
-    index === 'by_person'
-      ? events.withIndex(index, (q) => q.eq('personId', personId).gte('_creationTime', from).lt('_creationTime', to))
-      : events.withIndex(index, (q) => q.eq('actorId', personId).gte('_creationTime', from).lt('_creationTime', to));
-  return await found.order('desc').take(max);
-}
-
-async function withPerson(ctx: QueryCtx, personId: Id<'people'>, period: Period, max: number) {
-  const about = await eventsOf(ctx, 'by_person', personId, period, max);
-  const by = (await eventsOf(ctx, 'by_actor', personId, period, max)).filter((event) => event.personId !== personId);
-  return [...about, ...by].sort((a, b) => b._creationTime - a._creationTime).slice(0, max);
+async function withPerson(ctx: QueryCtx, personId: Id<'people'>, { from, to }: Period, max: number) {
+  const events = () => ctx.db.query('events');
+  const found = await Promise.all([
+    events()
+      .withIndex('by_person', (q) => q.eq('personId', personId).gte('_creationTime', from).lt('_creationTime', to))
+      .order('desc')
+      .take(max),
+    events()
+      .withIndex('by_former', (q) => q.eq('formerId', personId).gte('_creationTime', from).lt('_creationTime', to))
+      .order('desc')
+      .take(max),
+    events()
+      .withIndex('by_actor', (q) => q.eq('actorId', personId).gte('_creationTime', from).lt('_creationTime', to))
+      .order('desc')
+      .take(max),
+  ]);
+  const unique = new Map(found.flat().map((event) => [event._id, event]));
+  return [...unique.values()].sort((a, b) => b._creationTime - a._creationTime).slice(0, max);
 }
 
 function newCards(ctx: QueryCtx) {

@@ -177,6 +177,32 @@ describe('the page with all changes', () => {
     for (const { topic, count } of changed) expect((await list({ topic, from: since })).total).toBe(count);
   });
 
+  test('finds a handover for the one who got it and for the one who had it, once', async () => {
+    const { as, details, list, stock, personId, groupId } = await companyWithChanges();
+    const [mira, tomasz, priya] = await Promise.all(['mira', 'tomasz', 'priya'].map(personId));
+    await as('jonas').mutation(api.tools.update, { toolId: stock, ownerId: priya });
+    await as('mira').mutation(api.groups.update, { groupId: await groupId('Dock help'), managerId: priya });
+    const [tool, group] = ['Owner: Tomasz Brandt, now Priya Nair', 'Run by Mira Adler, now Priya Nair'];
+    expect(await details({ personId: tomasz })).toEqual([tool]);
+    expect((await details({ personId: priya })).slice(0, 2)).toEqual([group, tool]);
+    expect((await details({ personId: mira })).filter((detail) => detail === group)).toHaveLength(1);
+    expect((await list({ personId: tomasz })).rows[0]).toMatchObject({ actor: 'Jonas Weil', person: 'Priya Nair' });
+    expect((await as('tomasz').query(api.changes.aboutMe, {})).map(({ detail }) => detail)).toEqual([tool]);
+  });
+
+  test('names the group people were added to or removed from, also in this week', async () => {
+    const { as, details, personId, groupId } = await companyWithChanges();
+    const member = { groupId: await groupId('Dock help'), personId: await personId('paul') };
+    await as('mira').mutation(api.groups.addMember, member);
+    const { changed } = await as('jonas').query(api.overview.week, { now: Date.now(), since: 0 });
+    expect(changed.find(({ topic }) => topic === 'groups')).toMatchObject({
+      latest: 'Added Paul Ziegler to Dock help',
+      group: 'Dock help',
+    });
+    await as('mira').mutation(api.groups.removeMember, member);
+    expect((await details())[0]).toBe('Removed Paul Ziegler from Dock help');
+  });
+
   test('has pages of fifty and everything at once for the download', async () => {
     const { t, list } = await companyWithChanges();
     await t.run(async (ctx) => {

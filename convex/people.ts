@@ -7,7 +7,7 @@ import { shutOut } from './agentKeys';
 import { connectedApps } from './lib/connectedApps';
 import { joinGroup } from './lib/membership';
 import { closeAnswered, waitingOf } from './lib/openAccess';
-import { findPeople } from './lib/people';
+import { findPeople, neverSignedIn } from './lib/people';
 import { personCard } from './lib/present';
 import { refuse } from './lib/refuse';
 import { handOver, handover, localGroups, ownedTools, successorFinder } from './lib/successors';
@@ -104,6 +104,17 @@ export const page = query({
   },
 });
 
+export const notSignedIn = query({
+  args: { now: v.number() },
+  handler: async (ctx, { now }) => {
+    await requireAdmin(ctx);
+    const people = await neverSignedIn(ctx, now);
+    return people
+      .map((person) => ({ ...personCard(person), invitedAt: person._creationTime }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  },
+});
+
 export const get = query({
   args: { personId: v.string() },
   handler: async (ctx, args) => {
@@ -148,20 +159,22 @@ export const inviteMany = mutation({
   handler: async (ctx, args) => {
     const admin = await requireAdmin(ctx);
     if (args.people.length > MAX_INVITED) refuse(`Invite at most ${MAX_INVITED} people at once.`);
-    const ids = new Set<Id<'people'>>();
-    let invited = 0;
+    const invited = new Set<Id<'people'>>();
+    const wereHere = new Set<Id<'people'>>();
     for (const entry of args.people) {
       const existing = await personWith(ctx, entry.email.trim().toLowerCase());
-      if (!existing) invited += 1;
-      if (existing?.status !== 'suspended') ids.add(existing?._id ?? (await admitByHand(ctx, admin, entry)));
+      if (!existing) invited.add(await admitByHand(ctx, admin, entry));
+      else if (existing.status === 'active' && !invited.has(existing._id)) wereHere.add(existing._id);
     }
-    const people = (await Promise.all([...ids].map((id) => ctx.db.get('people', id)))).filter((each) => each !== null);
+    const found = await Promise.all([...invited, ...wereHere].map((id) => ctx.db.get('people', id)));
+    const people = found.filter((each) => each !== null);
+    const joined = new Set<Id<'people'>>();
     for (const groupId of args.groupIds) {
       const group = await ctx.db.get('groups', groupId);
       if (group?.status !== 'active' || group.source !== 'local') refuse('One of these groups can’t be changed here.');
-      await joinGroup(ctx, { actor: admin, group, people });
+      for (const { _id } of await joinGroup(ctx, { actor: admin, group, people })) joined.add(_id);
     }
-    return { invited };
+    return { invited: invited.size, added: [...wereHere].filter((id) => joined.has(id)).length };
   },
 });
 

@@ -72,7 +72,8 @@ export async function handOver(ctx: MutationCtx, actor: Doc<'people'>, { tools, 
     if (tool.ownerId === ownerId) continue;
     const detail = `Owner: ${await nameOf(ctx, tool.ownerId)}, now ${await give(ownerId, tool.name)}`;
     await ctx.db.patch('tools', toolId, { ownerId });
-    await log(ctx, { kind: 'tool.changed', actorId: actor._id, toolId, detail });
+    const between = { personId: ownerId, formerId: tool.ownerId };
+    await log(ctx, { kind: 'tool.changed', actorId: actor._id, ...between, toolId, detail });
   }
   for (const { id: groupId, next: managerId } of groups) {
     const group = await ctx.db.get('groups', groupId);
@@ -80,7 +81,8 @@ export async function handOver(ctx: MutationCtx, actor: Doc<'people'>, { tools, 
     if (group.managerId === managerId) continue;
     const detail = `Run by ${(await nameOf(ctx, group.managerId)) ?? 'nobody'}, now ${await give(managerId, group.name)}`;
     await ctx.db.patch('groups', groupId, { managerId });
-    await log(ctx, { kind: 'group.changed', actorId: actor._id, groupId, detail });
+    const between = { personId: managerId, formerId: group.managerId };
+    await log(ctx, { kind: 'group.changed', actorId: actor._id, ...between, groupId, detail });
   }
   for (const [id, names] of given) {
     const person = await ctx.db.get('people', id);

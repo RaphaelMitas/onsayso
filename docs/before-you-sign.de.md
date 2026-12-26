@@ -61,18 +61,18 @@ Bei 900 Personen sollten Sie das Firmenverzeichnis anbinden. Ausgeschiedene von 
 
 ## Wer wofür verantwortlich ist
 
-| Wer                                                | Wofür                                                                                                   |
-| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| Geschäftsführung                                   | Die Entscheidung, die Verträge mit den Diensten und die Vereinbarung mit dem Betriebsrat                |
-| Admins, mindestens zwei                            | Personen, Gruppen, Einstellungen, Updates, Sicherungen und Anfragen, die niemand beantwortet            |
-| Verantwortliche für ein Werkzeug                   | Wer es nutzen darf, welche Aktionen KI-Apps ausführen dürfen und welche immer eine Bestätigung brauchen |
-| Jede Person                                        | Was die eigene KI-App mit den eigenen Zugängen macht, und jede Änderung, die sie bestätigt hat          |
-| Convex, WorkOS, Composio, Resend und Ihr Webhoster | Den Betrieb des eigenen Dienstes, soweit Ihr Vertrag das zusagt                                         |
-| Wer diese Software geschrieben hat                 | Nichts, worauf Sie sich vertraglich berufen könnten. Siehe „Wer hilft“                                  |
+| Wer                                                | Wofür                                                                                                                                          |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Geschäftsführung                                   | Die Entscheidung, die Verträge mit den Diensten und die Vereinbarung mit dem Betriebsrat                                                       |
+| Admins, mindestens zwei                            | Personen, Gruppen, Einstellungen, Updates, Sicherungen und Anfragen, die niemand beantwortet                                                   |
+| Verantwortliche für ein Werkzeug                   | Wer es nutzen darf, welche Aktionen KI-Apps ausführen dürfen, welche immer eine Bestätigung brauchen und ob aufgezeichnet wird, was sie senden |
+| Jede Person                                        | Was die eigene KI-App mit den eigenen Zugängen macht, und jede Änderung, die sie bestätigt hat                                                 |
+| Convex, WorkOS, Composio, Resend und Ihr Webhoster | Den Betrieb des eigenen Dienstes, soweit Ihr Vertrag das zusagt                                                                                |
+| Wer diese Software geschrieben hat                 | Nichts, worauf Sie sich vertraglich berufen könnten. Siehe „Wer hilft“                                                                         |
 
 Schließen Sie mit jedem Dienst einen Vertrag zur Auftragsverarbeitung, bevor echte Namen in die App kommen. Welcher Dienst was erhält, steht in der App auf der Seite „What we store“. Sie können sie ausdrucken, auf Deutsch und auf Englisch.
 
-Was Personen tun, wird mit ihrem Namen aufgezeichnet. Der Betriebsrat hat dabei in der Regel mitzubestimmen (§ 87 Abs. 1 Nr. 6 BetrVG). Diese Seite ist keine Rechtsberatung.
+Was Personen tun, wird mit ihrem Namen aufgezeichnet. Dazu gehört auch, was eine KI-App genau gesendet hat, zum Beispiel der Name einer Kundin. Bei internen Werkzeugen können die Verantwortlichen das abschalten, bei einer Cloud-App entscheiden Sie es beim Hinzufügen. Der Betriebsrat hat dabei in der Regel mitzubestimmen (§ 87 Abs. 1 Nr. 6 BetrVG). Diese Seite ist keine Rechtsberatung.
 
 ## Was nicht getestet wurde
 
@@ -140,21 +140,21 @@ Es gibt keinen Bereitschaftsdienst. Die Software ist quelloffen: Sie können ein
 
 ## Ein Pilotbetrieb von 30 Tagen
 
-Eine Gruppe, drei Werkzeuge, eine Seite mit Zahlen. Unter „This week“ öffnet die Schaltfläche „Set up a pilot“ die Werkzeuge und gibt Ihnen die Nachricht zum Verschicken. „End the pilot“ zeigt das Ergebnis auf einer Seite zum Ausdrucken. Dort halten Sie auch die Entscheidung fest.
+Eine Gruppe, drei Werkzeuge, eine Seite mit Zahlen. Unter „This week“ öffnet die Schaltfläche „Set up a pilot“ die Werkzeuge und gibt Ihnen die Nachricht zum Verschicken. Was die Gruppe schon vorher durfte, schränkt der Pilotbetrieb nicht ein. Die App weist Sie darauf hin. „End the pilot“ zeigt das Ergebnis auf einer Seite zum Ausdrucken. Dort halten Sie auch die Entscheidung fest.
 
-| Wann    | Was                                                                                                                                                                                                                                                                                                                                                     |
-| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Vorher  | Wählen Sie eine Gruppe von mindestens zehn Personen, die schon mit denselben Werkzeugen arbeiten. Nehmen Sie ein Werkzeug, in dem sie täglich nachschlagen, eines, in dem sie Kleinigkeiten ändern, und eines, für das sie anfragen müssen. Sprechen Sie mit dem Betriebsrat. Schreiben Sie auf, wie lange eine Anfrage nach einem Zugang heute dauert. |
-| Tag 1   | Öffnen Sie die Werkzeuge nur zum Nachschlagen. Verschicken Sie die Nachricht. Setzen Sie sich zu zwei Personen, während sie ihre KI-App verbinden.                                                                                                                                                                                                      |
-| Woche 1 | Beantworten Sie jede Anfrage am selben Tag. Fragen Sie, was nicht geklappt hat.                                                                                                                                                                                                                                                                         |
-| Woche 2 | Erlauben Sie Änderungen in einem Werkzeug. Behalten Sie die Bestätigung für alles, was Geld kostet oder was Kundinnen und Kunden sehen.                                                                                                                                                                                                                 |
-| Woche 3 | Sehen Sie sich „The last three months“ und „What AI apps can change here“ mit den Verantwortlichen der Werkzeuge an.                                                                                                                                                                                                                                    |
-| Tag 30  | Drucken Sie die Seite hinter „End the pilot“ aus. Entscheiden Sie: weitermachen, etwas ändern oder aufhören. Wenn Sie aufhören, kann die App schließen, was der Pilotbetrieb geöffnet hat, und nur das.                                                                                                                                                 |
+| Wann    | Was                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Vorher  | Wählen Sie eine Gruppe von mindestens zehn Personen, die schon mit denselben Werkzeugen arbeiten. Nehmen Sie ein Werkzeug, in dem sie täglich nachschlagen, eines, in dem sie Kleinigkeiten ändern, und eines, für das sie anfragen müssen. Sprechen Sie mit dem Betriebsrat. Tragen Sie unter „The last three months“ ein, wie lange eine Anfrage nach einem Zugang heute dauert. Die Seite zum Pilotbetrieb zeigt das neben der neuen Zahl. |
+| Tag 1   | Öffnen Sie die Werkzeuge nur zum Nachschlagen. Verschicken Sie die Nachricht. Setzen Sie sich zu zwei Personen, während sie ihre KI-App verbinden.                                                                                                                                                                                                                                                                                            |
+| Woche 1 | Beantworten Sie jede Anfrage am selben Tag. Braucht jemand etwas nur ein Mal, erlauben Sie nur das. Fragen Sie, was nicht geklappt hat.                                                                                                                                                                                                                                                                                                       |
+| Woche 2 | Erlauben Sie Änderungen in einem Werkzeug. Behalten Sie die Bestätigung für alles, was Geld kostet oder was Kundinnen und Kunden sehen.                                                                                                                                                                                                                                                                                                       |
+| Woche 3 | Sehen Sie sich „The last three months“ und „What AI apps can change here“ mit den Verantwortlichen der Werkzeuge an.                                                                                                                                                                                                                                                                                                                          |
+| Tag 30  | Drucken Sie die Seite hinter „End the pilot“ aus. Entscheiden Sie: weitermachen, etwas ändern oder aufhören. Wenn Sie aufhören, kann die App schließen, was der Pilotbetrieb geöffnet hat. Was seitdem jemand geändert hat, zum Beispiel in Woche 2, bleibt offen, bis Sie es selbst schließen.                                                                                                                                               |
 
 Was Sie messen, und wo:
 
 - Wie viele aus der Gruppe mitgemacht haben. „This week“ zeigt das bei Gruppen ab zehn Personen, sobald fünf dabei sind, damit niemand herausgelesen werden kann.
-- Wie lange jemand auf ein Ja gewartet hat, verglichen mit dem, was Sie vorher aufgeschrieben haben.
+- Wie lange jemand auf ein Ja gewartet hat, verglichen mit dem, was Sie vorher eingetragen haben. Die Seite zeigt das, sobald fünf Personen ein Ja bekommen haben.
 - Wie viele Änderungen bestätigt und wie viele abgelehnt wurden. Wird jede vierte abgelehnt, finden Sie heraus, warum, bevor Sie mehr öffnen.
 - Fragen Sie fünf Personen: Welche Aufgabe erledigen Sie nicht mehr von Hand? Das kann die App nicht wissen.
 

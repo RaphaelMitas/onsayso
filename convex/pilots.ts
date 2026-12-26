@@ -1,37 +1,34 @@
-import type { Infer } from 'convex/values';
 import { v } from 'convex/values';
 import type { Id } from './_generated/dataModel';
 import type { MutationCtx, QueryCtx } from './_generated/server';
 import { mutation, query } from './_generated/server';
 import { changeGrant } from './grants';
-import type { Level } from './lib/access';
-import { covers, grantsFor, grantsOn, levelsWith, newRoster } from './lib/access';
+import type { Level, Subject } from './lib/access';
+import { covers, grantsFor, grantsOn, levelsWith, newRoster, peopleIn, sameSubject } from './lib/access';
 import { PILOT } from './lib/counts';
-import { plural } from './lib/describe';
+import { decisionWords, plural } from './lib/describe';
 import { finishedCard, PILOT_TOOLS, pilotFacts, runningPilot } from './lib/pilot';
+import { nameOf } from './lib/present';
 import { refuse } from './lib/refuse';
 import type { Settings } from './lib/settings';
 import { loadSettings, saveSettings } from './lib/settings';
 import { log, requireAdmin } from './lib/viewer';
 import { level, pilotDecision } from './schema';
+import { visibleTools } from './tools';
 
 const MAX_WORDS = 300;
 const MAX_COUNTED = 5000;
 
-const decisionWords = {
-  goOn: 'go on',
-  change: 'change something',
-  stop: 'stop',
-} satisfies Record<Infer<typeof pilotDecision>, string>;
-
 type Opened = NonNullable<NonNullable<Settings['pilot']>['opened']>;
 
-async function stillOpen(ctx: QueryCtx, opened: Opened) {
+async function untouched(ctx: QueryCtx, opened: Opened) {
   const found = await Promise.all(
-    opened.map(async ({ grantId, toolId, before }) => {
+    opened.map(async ({ grantId, toolId, before, set }) => {
       const grant = await ctx.db.get('grants', grantId);
       const tool = await ctx.db.get('tools', toolId);
-      return grant && tool && !covers(before, grant.level) ? { grant, tool, before } : null;
+      if (!grant || !tool || covers(before, grant.level)) return null;
+      const isAsSet = !set || (grant.level === set.level && grant.openedBy === set.by);
+      return isAsSet ? { grant, tool, before } : null;
     }),
   );
   return found.filter((each) => each !== null);
@@ -40,7 +37,7 @@ async function stillOpen(ctx: QueryCtx, opened: Opened) {
 async function wouldClose(ctx: QueryCtx, opened: Opened) {
   const roster = await newRoster(ctx);
   return await Promise.all(
-    (await stillOpen(ctx, opened)).map(async ({ grant, tool, before }) => {
+    (await untouched(ctx, opened)).map(async ({ grant, tool, before }) => {
       const grants = await grantsOn(ctx, tool._id);
       const others = grants.filter(({ _id }) => _id !== grant._id);
       const after = await levelsWith(ctx, before ? [...others, { ...grant, level: before }] : others, roster);
@@ -71,13 +68,52 @@ export const finished = query({
   },
 });
 
-async function openFor(ctx: MutationCtx, groupId: Id<'groups'>, toolIds: Id<'tools'>[], wanted: Level) {
+export const choices = query({
+  args: { groupId: v.id('groups') },
+  handler: async (ctx, { groupId }) => {
+    await requireAdmin(ctx);
+    const group: Subject = { type: 'group', id: groupId };
+    const roster = await newRoster(ctx);
+    const members = [...(await peopleIn(ctx, group, roster))];
+    const rows = (await visibleTools(ctx))
+      .filter((tool) => tool.allowGroups)
+      .map(async (tool) => {
+        const grants = await grantsOn(ctx, tool._id);
+        const levels = await levelsWith(ctx, grants, roster);
+        const levelFor = (who: Subject) => grants.find((grant) => sameSubject(grant.subject, who))?.level ?? null;
+        const count = (held: Level) => members.filter((id) => levels.get(id) === held).length;
+        return {
+          id: tool._id,
+          slug: tool.slug,
+          name: tool.name,
+          owner: await nameOf(ctx, tool.ownerId),
+          everyone: levelFor({ type: 'everyone' }),
+          group: levelFor(group),
+          change: count('change'),
+          look: count('look'),
+        };
+      });
+    return (await Promise.all(rows)).sort((a, b) => a.name.localeCompare(b.name));
+  },
+});
+
+async function levelsFor(ctx: QueryCtx, who: Subject) {
+  return new Map((await grantsFor(ctx, who)).map((grant) => [grant.toolId, grant.level]));
+}
+
+async function openFor(
+  ctx: MutationCtx,
+  { by, groupId, toolIds, wanted }: { by: Id<'people'>; groupId: Id<'groups'>; toolIds: Id<'tools'>[]; wanted: Level },
+) {
   const subject = { type: 'group' as const, id: groupId };
-  const held = new Map((await grantsFor(ctx, subject)).map((grant) => [grant.toolId, grant.level]));
-  const missing = toolIds.filter((toolId) => !covers(held.get(toolId) ?? null, wanted));
+  const held = await levelsFor(ctx, subject);
+  const everyones = await levelsFor(ctx, { type: 'everyone' });
+  const missing = toolIds.filter(
+    (toolId) => ![held, everyones].some((levels) => covers(levels.get(toolId) ?? null, wanted)),
+  );
   for (const toolId of missing) await changeGrant(ctx, { toolId, subject, level: wanted });
   return (await grantsFor(ctx, subject)).flatMap(({ _id: grantId, toolId }) =>
-    missing.includes(toolId) ? [{ grantId, toolId, before: held.get(toolId) ?? null }] : [],
+    missing.includes(toolId) ? [{ grantId, toolId, before: held.get(toolId) ?? null, set: { level: wanted, by } }] : [],
   );
 }
 
@@ -103,7 +139,7 @@ export const start = mutation({
     if (group?.status !== 'active') refuse('Choose a group.');
     const chosen = [...new Set(toolIds)];
     if (chosen.length === 0 || chosen.length > PILOT_TOOLS) refuse(`Choose one to ${PILOT_TOOLS} tools.`);
-    const opened = await openFor(ctx, groupId, chosen, wanted);
+    const opened = await openFor(ctx, { by: admin._id, groupId, toolIds: chosen, wanted });
     await forgetCounts(ctx);
     await saveSettings(ctx, { pilot: { groupId, toolIds: chosen, startedAt: Date.now(), opened } });
     const detail = `Started a pilot with ${group.name} and ${plural(chosen.length, 'tool', 'tools')}`;
@@ -119,7 +155,7 @@ export const end = mutation({
     if (!pilot) refuse('This pilot has already ended.');
     const words = args.words.trim().slice(0, MAX_WORDS) || refuse('Say why, in one sentence.');
     const facts = await pilotFacts(ctx, pilot);
-    const closing = decision === 'stop' && close ? await stillOpen(ctx, pilot.opened ?? []) : [];
+    const closing = decision === 'stop' && close ? await untouched(ctx, pilot.opened ?? []) : [];
     for (const { grant, before } of closing) {
       const { toolId, subject } = grant;
       await changeGrant(ctx, { toolId, subject, level: before, why: 'as before the pilot' });

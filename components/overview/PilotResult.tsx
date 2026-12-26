@@ -21,7 +21,7 @@ type PilotResultProps = {
 
 export function PilotResult({ pilot, endedAt, title, children }: PilotResultProps) {
   const { company } = useViewer();
-  const { groupName, people, tools, startedAt, days, joined, answered, changes } = pilot;
+  const { groupName, people, tools, startedAt, days, joined, answered, before, changes } = pilot;
   return (
     <Page
       title={title}
@@ -41,7 +41,7 @@ export function PilotResult({ pilot, endedAt, title, children }: PilotResultProp
             },
           ]}
         />
-        <PilotNumbers joined={joined} answered={answered} />
+        <PilotNumbers joined={joined} answered={answered} before={before} />
         <PilotChanges changes={changes} />
         <Section title="The decision">{children}</Section>
       </div>

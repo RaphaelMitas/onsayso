@@ -1,12 +1,11 @@
 import type { FunctionReturnType } from 'convex/server';
 import type { api } from '@/convex/_generated/api';
-import { peopleWords, plural } from '@/convex/lib/describe';
+import { decisionWords, peopleWords, plural } from '@/convex/lib/describe';
 import { joinWords } from '@/lib/words';
 import { BeforeYouSign } from '../report/BeforeYouSign';
 import { ButtonLink } from '../ui/Button';
 import { Section } from '../ui/Page';
 import { Row, Rows } from '../ui/Rows';
-import { decisionWords } from './decisionWords';
 import { PilotNumbers } from './PilotNumbers';
 
 type Week = FunctionReturnType<typeof api.overview.week>;
@@ -41,7 +40,7 @@ export function FinishedPilots({ pilots }: { pilots: Week['finished'] }) {
         <Row
           key={id}
           href={`/overview/pilot/${id}`}
-          title={`${groupName}, ${plural(days, 'day', 'days')}: ${decisionWords[decision].toLowerCase()}`}
+          title={`${groupName}, ${plural(days, 'day', 'days')}: ${decisionWords[decision]}`}
           meta={`“${words}”`}
         />
       ))}

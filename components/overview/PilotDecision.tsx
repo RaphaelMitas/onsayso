@@ -6,15 +6,14 @@ import { useRouter } from 'next/navigation';
 import type { FormEvent } from 'react';
 import { useState } from 'react';
 import { api } from '@/convex/_generated/api';
-import { peopleWords } from '@/convex/lib/describe';
+import type { Decision } from '@/convex/lib/describe';
+import { decisionWords, peopleWords } from '@/convex/lib/describe';
 import { useRun } from '@/lib/useRun';
-import { joinWords } from '@/lib/words';
+import { joinWords, upperFirst } from '@/lib/words';
 import { Button } from '../ui/Button';
 import { Checkbox, Choices } from '../ui/Choices';
 import { TextArea } from '../ui/Fields';
 import { Problem } from '../ui/Message';
-import type { Decision } from './decisionWords';
-import { decisionWords } from './decisionWords';
 
 type Running = NonNullable<FunctionReturnType<typeof api.pilots.running>>;
 
@@ -43,13 +42,13 @@ export function PilotDecision({ pilot: { groupName, wouldClose } }: { pilot: Run
         value={decision}
         onChange={setDecision}
         options={[
-          { value: 'goOn', label: decisionWords.goOn, detail: 'The tools stay open for this group.' },
+          { value: 'goOn', label: upperFirst(decisionWords.goOn), detail: 'The tools stay open for this group.' },
           {
             value: 'change',
-            label: decisionWords.change,
+            label: upperFirst(decisionWords.change),
             detail: 'The tools stay open. You can start another pilot right away.',
           },
-          { value: 'stop', label: decisionWords.stop, detail: 'You can close what the pilot opened.' },
+          { value: 'stop', label: upperFirst(decisionWords.stop), detail: 'You can close what the pilot opened.' },
         ]}
       />
       {decision === 'stop' &&
@@ -59,12 +58,13 @@ export function PilotDecision({ pilot: { groupName, wouldClose } }: { pilot: Run
             <span>
               <span className="block font-medium">Close what the pilot opened for {groupName}</span>
               <span className="block text-soft">
-                Then {joinWords(wouldClose.map(closeWords))}. Everything else stays as it is.
+                Then {joinWords(wouldClose.map(closeWords))}. Everything else stays as it is, also what someone changed
+                since.
               </span>
             </span>
           </label>
         ) : (
-          <p className="text-soft">The pilot opened nothing that is still open, so there is nothing to close.</p>
+          <p className="text-soft">There is nothing to close. The pilot opened nothing, or someone changed it since.</p>
         ))}
       <TextArea
         label="Why, in one sentence?"

@@ -1,6 +1,6 @@
 import type { FunctionReturnType } from 'convex/server';
 import type { api } from '@/convex/_generated/api';
-import { monthWords } from '@/lib/words';
+import { asSentence, monthWords } from '@/lib/words';
 
 type Report = NonNullable<FunctionReturnType<typeof api.report.quarter>>;
 type Reached = Omit<NonNullable<Report['people']>, 'month'>;
@@ -30,3 +30,6 @@ export const waitWords = ({ minutes }: NonNullable<Report['answered']>) =>
   waits[String(minutes)] ?? 'After more than a week';
 
 export const monthName = (month: string) => monthWords(month).split(' ')[0];
+
+export const beforeWords = (before: string, company: string) =>
+  `Before: ${asSentence(before)} ${company} says so, it was not counted.`;

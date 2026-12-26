@@ -1,9 +1,19 @@
+import type { Infer } from 'convex/values';
+import type { pilotDecision } from '../schema';
 import type { Level } from './access';
 
 export const levelWords = {
   look: 'look things up',
   change: 'look up and change things',
 } satisfies Record<Level, string>;
+
+export type Decision = Infer<typeof pilotDecision>;
+
+export const decisionWords = {
+  goOn: 'go on',
+  change: 'change something',
+  stop: 'stop',
+} satisfies Record<Decision, string>;
 
 export function plural(count: number, one: string, many: string) {
   return `${count} ${count === 1 ? one : many}`;

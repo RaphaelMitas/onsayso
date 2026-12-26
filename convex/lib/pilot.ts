@@ -33,10 +33,10 @@ export async function pilotFacts(ctx: QueryCtx, { groupId, toolIds, startedAt }:
 }
 
 export async function runningPilot(ctx: QueryCtx, now: number) {
-  const { pilot } = await loadSettings(ctx);
+  const { pilot, requestTimeBefore } = await loadSettings(ctx);
   if (!pilot) return null;
   const days = daysBetween(pilot.startedAt, now);
-  return { ...(await pilotFacts(ctx, pilot)), days, isOver: days > PILOT_DAYS };
+  return { ...(await pilotFacts(ctx, pilot)), before: requestTimeBefore ?? null, days, isOver: days > PILOT_DAYS };
 }
 
 export async function finishedCard(ctx: QueryCtx, pilot: Doc<'pilots'>) {
@@ -45,14 +45,11 @@ export async function finishedCard(ctx: QueryCtx, pilot: Doc<'pilots'>) {
     id: pilot._id,
     days: daysBetween(pilot.startedAt, pilot.endedAt),
     endedBy: await nameOf(ctx, pilot.endedBy),
+    before: (await loadSettings(ctx)).requestTimeBefore ?? null,
   };
 }
 
-export async function finishedPilots(ctx: QueryCtx, since = 0) {
-  const pilots = await ctx.db
-    .query('pilots')
-    .withIndex('by_end', (q) => q.gte('endedAt', since))
-    .order('desc')
-    .take(MAX_FINISHED);
+export async function finishedPilots(ctx: QueryCtx) {
+  const pilots = await ctx.db.query('pilots').withIndex('by_end').order('desc').take(MAX_FINISHED);
   return await Promise.all(pilots.map((pilot) => finishedCard(ctx, pilot)));
 }

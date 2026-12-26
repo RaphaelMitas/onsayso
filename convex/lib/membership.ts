@@ -59,7 +59,7 @@ export async function joinGroup(
     if (person.status !== 'active') refuse(`${person.name} is no longer active.`);
     if (!(await membershipOf(ctx, group._id, person._id))) joining.push(person);
   }
-  if (joining.length === 0) return;
+  if (joining.length === 0) return joining;
   const gains = await gainsFrom(ctx, {
     group,
     people: joining.map(({ _id }) => _id),
@@ -72,12 +72,13 @@ export async function joinGroup(
   }
   for (const { _id: personId, name } of joining) {
     await ctx.db.insert('memberships', { groupId: group._id, personId });
-    const detail = `Added ${name}`;
+    const detail = `Added ${name} to ${group.name}`;
     await log(ctx, { kind: 'group.joined', actorId: actor._id, groupId: group._id, personId, detail });
   }
   const added = joining.length === 1 ? joining[0].name : peopleWords(joining.length);
   await groupGrew(ctx, { group, actor, added, ownerIds: ownersOf(gains, actor) });
   for (const { _id } of joining) await closeAnswered(ctx, await waitingOf(ctx, _id), actor._id);
+  return joining;
 }
 
 export async function noteOwnGainByIncluding(
