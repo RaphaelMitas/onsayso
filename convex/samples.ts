@@ -4,7 +4,8 @@ import type { Doc, Id } from './_generated/dataModel';
 import type { MutationCtx, QueryCtx } from './_generated/server';
 import { action, internalMutation, mutation, query } from './_generated/server';
 import { covers, levelOn } from './lib/access';
-import { browser, countCall, recordCall, ruleOn } from './lib/gateway';
+import { agoWords } from './lib/describe';
+import { browser, countSoon, recordCall, ruleOn } from './lib/gateway';
 import type { ActionInput } from './lib/input';
 import { fieldsOf, inputProblem, readInput } from './lib/input';
 import type { Outcome } from './lib/outcome';
@@ -21,7 +22,7 @@ type Job = {
   person: Doc<'people'>;
   records: Doc<'sampleRecords'>[];
   text: (name: string) => string;
-  add: (title: string, detail: string) => Promise<Id<'sampleRecords'>>;
+  add: (title: string, detail: string) => Promise<void>;
   change: (id: Id<'sampleRecords'>, detail: string) => Promise<void>;
 };
 
@@ -31,6 +32,7 @@ const listed = (records: Doc<'sampleRecords'>[]) =>
   records.map(({ title, detail }) => `${title}: ${detail}`).join('\n');
 const has = (text: string, part: string) => text.toLowerCase().includes(part.trim().toLowerCase());
 const centsIn = (detail: string) => Math.round(Number(/(\d+(?:\.\d+)?) euros/.exec(detail)?.[1] ?? 0) * 100);
+const makerIn = (detail: string) => /made by (.+)\.$/.exec(detail)?.[1] ?? 'someone';
 const euros = (cents: number) => `${(cents / 100).toFixed(2)} euros`;
 
 export function refundsOf(records: Doc<'sampleRecords'>[], ride: string) {
@@ -73,10 +75,15 @@ const work: Record<string, Record<string, (job: Job) => Promise<Outcome>>> = {
       if (!rider || !payment) return cannot(`There is no payment by ${rider} for ride ${ride}.`);
       if (!/^\d+([.,]\d{1,2})?$/.test(text('amount').trim())) return cannot('Give the amount like 14.20.');
       const wanted = Math.round(Number(text('amount').trim().replace(',', '.')) * 100);
-      const refunded = refundsOf(records, ride).reduce((sum, { detail }) => sum + centsIn(detail), 0);
-      const left = centsIn(payment.detail) - refunded;
-      if (left <= 0) return cannot(`Ride ${ride} was already refunded in full.`);
-      if (wanted <= 0 || wanted > left) return cannot(`${euros(left)} can still be refunded for ride ${ride}.`);
+      const [earlier] = refundsOf(records, ride);
+      if (earlier) {
+        const { detail, _creationTime } = earlier;
+        return cannot(
+          `Ride ${ride} was already refunded by ${makerIn(detail)} ${agoWords(_creationTime)}: ${euros(centsIn(detail))}.`,
+        );
+      }
+      const paid = centsIn(payment.detail);
+      if (wanted <= 0 || wanted > paid) return cannot(`Ride ${ride} cost ${euros(paid)}, so a refund can’t be more.`);
       await add(ride, `Refund of ${euros(wanted)} to ${rider}, made by ${person.name}.`);
       return said(`Refunded ${euros(wanted)} to ${rider} for ride ${ride}.`);
     },
@@ -105,20 +112,41 @@ export async function recordsOf(ctx: QueryCtx, slug: string) {
     .take(MAX_RECORDS);
 }
 
-async function perform(
-  ctx: MutationCtx,
-  args: { person: Doc<'people'>; slug: string; remoteName: string; input: ActionInput },
+type Task = { person: Doc<'people'>; slug: string; remoteName: string; input: ActionInput };
+
+async function carryOutWith(
+  ctx: QueryCtx,
+  { person, slug, remoteName, input }: Task,
+  writes: Pick<Job, 'add' | 'change'>,
 ): Promise<Outcome> {
-  const { person, slug, remoteName, input } = args;
   const act = work[slug]?.[remoteName];
   if (!act) return cannot('This sample tool cannot do that.');
   return await act({
     person,
     records: await recordsOf(ctx, slug),
     text: (name) => String(input[name] ?? ''),
-    add: (title, detail) => ctx.db.insert('sampleRecords', { slug, title, detail }),
+    ...writes,
+  });
+}
+
+async function perform(ctx: MutationCtx, task: Task) {
+  return await carryOutWith(ctx, task, {
+    add: async (title, detail) => void (await ctx.db.insert('sampleRecords', { slug: task.slug, title, detail })),
     change: (id, detail) => ctx.db.patch('sampleRecords', id, { detail }),
   });
+}
+
+const leaveAsIs = async () => undefined;
+
+export async function foreseenProblem(
+  ctx: QueryCtx,
+  args: { person: Doc<'people'>; tool: Doc<'tools'>; action: Doc<'actions'>; input: string },
+) {
+  const { person, tool, action, input } = args;
+  if (tool.kind !== 'sample') return null;
+  const task = { person, slug: tool.slug, remoteName: action.remoteName, input: readInput(input) };
+  const outcome = await carryOutWith(ctx, task, { add: leaveAsIs, change: leaveAsIs });
+  return outcome.ok ? null : outcome.problem;
 }
 
 export const run = internalMutation({
@@ -220,7 +248,7 @@ export const act = mutation({
       status: result.ok ? 'done' : 'failed',
       problem: result.ok ? undefined : result.problem,
     });
-    await countCall(ctx, callId);
+    await countSoon(ctx, callId);
     return result;
   },
 });

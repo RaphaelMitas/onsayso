@@ -9,4 +9,16 @@ export function plural(count: number, one: string, many: string) {
   return `${count} ${count === 1 ? one : many}`;
 }
 
+const spans = [
+  { minutes: 24 * 60, one: 'day', many: 'days' },
+  { minutes: 60, one: 'hour', many: 'hours' },
+  { minutes: 1, one: 'minute', many: 'minutes' },
+];
+
+export function agoWords(time: number) {
+  const minutes = Math.floor((Date.now() - time) / 60_000);
+  const span = spans.find((each) => minutes >= each.minutes);
+  return span ? `${plural(Math.floor(minutes / span.minutes), span.one, span.many)} ago` : 'just now';
+}
+
 export const peopleWords = (count: number) => plural(count, 'person', 'people');

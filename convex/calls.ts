@@ -6,11 +6,14 @@ import type { ActionCtx, MutationCtx } from './_generated/server';
 import { internalAction, internalMutation } from './_generated/server';
 import { openCheck } from './checks';
 import type { Level } from './lib/access';
-import { checkOf, endCall, recordCall, ruleOn, startCall } from './lib/gateway';
+import { checkOf, countCall, endCall, recordCall, ruleOn, startCall } from './lib/gateway';
 import { inputProblem } from './lib/input';
 import type { Outcome } from './lib/outcome';
 import { clip, outcome } from './lib/outcome';
 import { findAction } from './lib/toolNames';
+import { splitWhy } from './lib/why';
+import { foreseenProblem } from './samples';
+import { agent } from './schema';
 
 const JOB_POLL_MS = 300;
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -29,7 +32,7 @@ export type Run = {
 export type Started =
   | { type: 'refused'; problem: string; locked: { slug: string; level: Level } | null }
   | { type: 'run'; run: Run }
-  | { type: 'ask'; checkId: Doc<'checks'>['_id']; confirmLabel: string };
+  | { type: 'ask'; checkId: Doc<'checks'>['_id']; confirmLabel: string; waiting: number };
 
 function runOf(call: Pick<Run, 'callId' | 'personId' | 'input'>, tool: Doc<'tools'>, action: Doc<'actions'>): Run {
   return {
@@ -44,14 +47,14 @@ function runOf(call: Pick<Run, 'callId' | 'personId' | 'input'>, tool: Doc<'tool
 
 const attempt = v.object({
   personId: v.id('people'),
-  agent: v.object({ name: v.string(), verified: v.boolean() }),
+  agent,
   name: v.string(),
   input: v.string(),
 });
 
 export async function startAction(
   ctx: MutationCtx,
-  { personId, agent, name, input }: Infer<typeof attempt>,
+  { personId, agent, name, input: sent }: Infer<typeof attempt>,
 ): Promise<Started> {
   const no = (problem: string, locked: { slug: string; level: Level } | null = null) => ({
     type: 'refused' as const,
@@ -59,18 +62,24 @@ export async function startAction(
     locked,
   });
   const person = await ctx.db.get('people', personId);
-  const found = person && (await findAction(ctx, person, name));
+  const found = person && (await findAction(ctx, { person, agent }, name));
   if (!found) return no(`There is no action called "${name}". Use find_tools to see what there is.`);
   const { tool, action } = found;
-  const entry = { personId, tool, action, agent, door: 'agent' as const, input };
-  const rule = await ruleOn(ctx, { personId, actionId: action._id, door: 'agent' });
+  const { input, why } = splitWhy(action, sent);
+  const entry = { personId, tool, action, agent, door: 'agent' as const, input, why };
+  const rule = await ruleOn(ctx, { personId, actionId: action._id, door: 'agent', agent });
   if (!rule.allowed) {
     await recordCall(ctx, { ...entry, status: 'refused', problem: rule.problem });
     return no(rule.problem, rule.locked ? { slug: tool.slug, level: action.level } : null);
   }
   const problem = inputProblem(action.inputSchema, input);
   if (problem) return no(`${problem} Expected: ${action.inputSchema}`);
-  if (rule.mode === 'ask') return { type: 'ask', ...(await openCheck(ctx, entry)) };
+  if (rule.mode === 'ask') {
+    const foreseen = await foreseenProblem(ctx, { person, tool, action, input });
+    if (!foreseen) return { type: 'ask', ...(await openCheck(ctx, entry)) };
+    await recordCall(ctx, { ...entry, why: undefined, status: 'failed', problem: foreseen });
+    return no(`${foreseen} ${person.name} was not asked.`);
+  }
   const callId = await recordCall(ctx, { ...entry, status: 'running' });
   await startCall(ctx, callId);
   return { type: 'run', run: runOf({ callId, personId, input }, tool, action) };
@@ -148,6 +157,11 @@ export const runApproved = internalAction({
     const run = await ctx.runMutation(internal.calls.beginApproved, { callId });
     if (run) await carryOut(ctx, run);
   },
+});
+
+export const count = internalMutation({
+  args: { callId: v.id('calls') },
+  handler: async (ctx, { callId }) => await countCall(ctx, callId),
 });
 
 export const giveUp = internalMutation({

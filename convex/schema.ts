@@ -13,6 +13,8 @@ export const actionCheck = v.union(v.literal('run'), v.literal('ask'), v.literal
 
 export const agentChoice = v.union(v.literal('run'), v.literal('ask'), v.literal('never'));
 
+export const agent = v.object({ name: v.string(), verified: v.boolean(), keyId: v.optional(v.id('agentKeys')) });
+
 export const door = v.union(v.literal('agent'), v.literal('browser'));
 
 export const usageVisibility = v.union(v.literal('admins'), v.literal('owners'), v.literal('everyone'));
@@ -187,6 +189,7 @@ export default defineSchema({
     question: v.optional(
       v.object({ text: v.string(), by: v.id('people'), at: v.number(), answer: v.optional(v.string()) }),
     ),
+    agentToldAt: v.optional(v.number()),
     escalated: v.boolean(),
     reminders: v.optional(v.number()),
     remindedAt: v.optional(v.number()),
@@ -371,6 +374,13 @@ export default defineSchema({
   })
     .index('by_person', ['personId', 'agent'])
     .index('by_last_use', ['lastUsedAt']),
+
+  agentPauses: defineTable({
+    personId: v.id('people'),
+    app: v.string(),
+    agent: v.string(),
+    until: v.number(),
+  }).index('by_person', ['personId', 'app']),
 
   wishes: defineTable({
     text: v.string(),

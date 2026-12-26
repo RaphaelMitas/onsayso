@@ -1,48 +1,71 @@
 import type { Doc } from '../_generated/dataModel';
 import type { QueryCtx } from '../_generated/server';
 import { actionsOf, visibleTools } from '../tools';
+import type { Level } from './access';
 import { accessOf, levelIn, ruleFor } from './access';
+import { choiceFor } from './agentChoice';
+import type { Agent } from './gateway';
 
 const MAX_PAUSED = 500;
 const MAX_CHOICES = 1000;
 export const BUILT_IN = ['find_tools', 'request_access', 'wait_for', 'run_action'];
 
+export type AgentAction = {
+  tool: Doc<'tools'>;
+  action: Doc<'actions'>;
+  name: string;
+  rule: ReturnType<typeof ruleFor>;
+  usable: boolean;
+};
+export type AgentTool = { tool: Doc<'tools'>; held: Level | null; actions: AgentAction[] };
+
 export function agentName(tool: Doc<'tools'>, action: Doc<'actions'>) {
   return `${tool.slug}_${action.name}`;
 }
 
-export async function toolsForAgent(ctx: QueryCtx, person: Doc<'people'>, tools: Doc<'tools'>[]) {
+export async function toolsForAgent(
+  ctx: QueryCtx,
+  { person, agent, tools }: { person: Doc<'people'>; agent?: Agent; tools: Doc<'tools'>[] },
+): Promise<AgentTool[]> {
   const access = await accessOf(ctx, person);
   const settings = await ctx.db
     .query('agentSettings')
     .withIndex('by_person', (q) => q.eq('personId', person._id))
     .take(MAX_CHOICES);
-  const choices = new Map(settings.map(({ toolId, key, choice }) => [`${toolId} ${key}`, choice]));
   return await Promise.all(
     tools.map(async (tool) => {
       const held = levelIn(access.get(tool._id));
-      const actions = (await actionsOf(ctx, tool._id)).map((action) => {
-        const rule = ruleFor({ tool, action, held, choice: choices.get(`${tool._id} ${action.name}`) });
-        return { tool, action, name: agentName(tool, action), usable: rule === 'run' || rule === 'ask' };
+      const choices = settings.filter(({ toolId }) => toolId === tool._id);
+      const actions = (await actionsOf(ctx, tool._id)).map((action): AgentAction => {
+        const chosen = choices.filter(({ key }) => key === action.name);
+        const rule = ruleFor({ tool, action, held, choice: choiceFor(chosen, agent) });
+        return { tool, action, name: agentName(tool, action), rule, usable: rule === 'run' || rule === 'ask' };
       });
       return { tool, held, actions: actions.filter(({ name }) => !BUILT_IN.includes(name)) };
     }),
   );
 }
 
-export async function usableActions(ctx: QueryCtx, person: Doc<'people'>) {
-  const actions = (await toolsForAgent(ctx, person, await visibleTools(ctx))).flatMap((each) => each.actions);
+export async function usableActions(ctx: QueryCtx, person: Doc<'people'>, agent: Agent) {
+  const tools = await toolsForAgent(ctx, { person, agent, tools: await visibleTools(ctx) });
   const seen = new Set<string>();
-  return actions.filter(({ name, usable }) => usable && !seen.has(name) && seen.add(name));
+  return tools
+    .flatMap(({ actions }) => actions)
+    .filter(({ name, usable }) => usable && !seen.has(name) && seen.add(name));
 }
 
-export async function findAction(ctx: QueryCtx, person: Doc<'people'>, name: string) {
+export async function findAction(
+  ctx: QueryCtx,
+  { person, agent }: { person: Doc<'people'>; agent: Agent },
+  name: string,
+) {
   const paused = await ctx.db
     .query('tools')
     .withIndex('by_status', (q) => q.eq('status', 'paused'))
     .take(MAX_PAUSED);
   const tools = [...(await visibleTools(ctx)), ...paused].filter((tool) => name.startsWith(`${tool.slug}_`));
-  const found = (await toolsForAgent(ctx, person, tools)).flatMap((each) => each.actions);
-  const called = found.filter((each) => each.name === name);
+  const called = (await toolsForAgent(ctx, { person, agent, tools }))
+    .flatMap(({ actions }) => actions)
+    .filter((each) => each.name === name);
   return called.find(({ usable }) => usable) ?? called.at(0);
 }
