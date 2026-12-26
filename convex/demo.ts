@@ -2,7 +2,7 @@ import { v } from 'convex/values';
 import type { Doc, Id } from './_generated/dataModel';
 import type { MutationCtx } from './_generated/server';
 import { env, internalMutation, mutation, query } from './_generated/server';
-import { DEMO_DOCK, DEMO_OFFICE, demoGroups, demoPeople, demoRecords, demoTools } from './lib/demoCompany';
+import { DEMO_DOCK, DEMO_OFFICE, demoGroups, demoPeople, demoRecords, demoTools, demoWishes } from './lib/demoCompany';
 import { refuse } from './lib/refuse';
 import { saveSettings } from './lib/settings';
 import { monthOf } from './lib/usage';
@@ -106,6 +106,15 @@ async function fill(ctx: MutationCtx, wiring?: Map<string, Wiring>) {
   }
 
   for (const record of demoRecords) await ctx.db.insert('sampleRecords', record);
+
+  for (const { person, supporters, text } of demoWishes) {
+    await ctx.db.insert('wishes', {
+      text,
+      personId: pick(people, person),
+      supporters: supporters.map((key) => pick(people, key)),
+      status: 'waiting',
+    });
+  }
 
   const mira = pick(people, 'mira');
   const lena = pick(people, 'lena');

@@ -239,3 +239,11 @@ export const demoRecords = [
   { slug: 'stock', title: 'Brake cable', detail: '42 left, shelf B3' },
   { slug: 'stock', title: 'Dock lock motor', detail: '3 left, shelf A1' },
 ];
+
+export const demoWishes = [
+  {
+    person: 'paul',
+    supporters: ['noor'],
+    text: 'A shared calendar for the repair vans, so we stop booking them twice.',
+  },
+];

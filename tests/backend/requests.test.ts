@@ -21,8 +21,8 @@ describe('requests', () => {
       decision: { type: 'open', subject: { type: 'group', id: crew }, level: 'change' },
     });
     const noor = await personId('noor');
-    const preview = await as('mira').query(api.groups.previewAdd, { groupId: crew, personId: noor });
-    expect(preview.gains.map((gain) => gain.slug).sort()).toEqual(['billing', 'dock']);
+    const preview = await as('mira').query(api.groups.previewJoin, { groupId: crew, personIds: [noor] });
+    expect(preview.map((gain) => gain.slug).sort()).toEqual(['billing', 'dock']);
     await as('mira').mutation(api.groups.addMember, { groupId: crew, personId: noor });
     expect(await levelOf('noor', 'billing')).toBe('change');
     await as('mira').mutation(api.groups.removeMember, { groupId: crew, personId: noor });

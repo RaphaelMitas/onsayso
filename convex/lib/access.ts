@@ -136,12 +136,11 @@ export async function activePeople(ctx: QueryCtx) {
     .take(MAX_PEOPLE);
 }
 
-async function directMembers(ctx: QueryCtx, groupId: Id<'groups'>) {
-  const rows = await ctx.db
+export async function directMembers(ctx: QueryCtx, groupId: Id<'groups'>) {
+  return await ctx.db
     .query('memberships')
     .withIndex('by_group', (q) => q.eq('groupId', groupId))
     .take(MAX_PEOPLE);
-  return rows.map((row) => row.personId);
 }
 
 export async function includedGroups(ctx: QueryCtx, groupId: Id<'groups'>) {
@@ -169,7 +168,9 @@ export async function peopleIn(ctx: QueryCtx, who: Subject, roster: Roster): Pro
   if (group?.status === 'active') {
     const sources = [group._id, ...(await includedGroups(ctx, group._id)).map((inner) => inner._id)];
     for (const source of sources) {
-      for (const id of await directMembers(ctx, source)) if (roster.active.has(id)) members.add(id);
+      for (const { personId } of await directMembers(ctx, source)) {
+        if (roster.active.has(personId)) members.add(personId);
+      }
     }
   }
   roster.groups.set(who.id, members);

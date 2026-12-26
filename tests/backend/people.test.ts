@@ -43,3 +43,29 @@ test('resuming someone answers the requests that were opened meanwhile', async (
     decidedBy: 'Selin Kaya',
   });
 });
+
+test('a whole list is invited into groups at once, known people included', async () => {
+  const { as, groupId, levelOf, t } = await newCompany();
+  const crew = await groupId('Refund crew');
+  const people = [
+    { name: 'Ada Moreau', email: 'ada@partner.example' },
+    { name: 'Ben Ito', email: 'Ben@partner.example' },
+    { name: 'Noor', email: 'noor@rackline.example' },
+  ];
+  await expect(as('mira').mutation(api.people.inviteMany, { people, groupIds: [crew] })).rejects.toThrow('Only admins');
+  expect(await as('jonas').mutation(api.people.inviteMany, { people, groupIds: [crew] })).toEqual({ invited: 2 });
+  const members = (await as('jonas').query(api.groups.get, { groupId: crew }))?.members.map(({ name }) => name);
+  expect(members).toEqual(expect.arrayContaining(['Ada Moreau', 'Ben Ito', 'Noor Haddad']));
+  await t.mutation(internal.session.admit, { subject: 'user_ben', email: 'ben@partner.example', name: 'Ben' });
+  expect(await levelOf('user_ben', 'dock')).toBe('look');
+});
+
+test('one wrong line keeps the whole list out, and directory groups stay as they are', async () => {
+  const { as, groupId } = await newCompany();
+  const ada = { name: 'Ada Moreau', email: 'ada@partner.example' };
+  const invite = async (people: (typeof ada)[], groupIds: Awaited<ReturnType<typeof groupId>>[] = []) =>
+    await as('jonas').mutation(api.people.inviteMany, { people, groupIds });
+  await expect(invite([ada, { name: 'Ben', email: 'ben' }])).rejects.toThrow('full email address');
+  await expect(invite([ada], [await groupId('Support')])).rejects.toThrow('can’t be changed here');
+  expect(await as('jonas').query(api.people.known, { emails: [ada.email] })).toEqual([]);
+});
