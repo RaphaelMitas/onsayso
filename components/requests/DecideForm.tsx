@@ -134,9 +134,9 @@ export function DecideForm({ request, heading, news, onRead, onDecided }: Decide
   const canChoose = isWide || showChoices;
   const doing = doingWords(level === 'change' ? [...can.look, ...can.change] : can.look, level);
   const who = group ? `For all ${peopleWords(group.size)} in ${group.name}` : `For ${name} only`;
-  const doors = tool.browser === 'own' ? 'through agents' : doorWords(tool.browser);
+  const doors = tool.browser === 'own' ? 'through AI apps' : doorWords(tool.browser);
   const always = `${who}, until you close it: ${doing}, ${doors}.`;
-  const once = `${request.agent ?? 'The agent'} may do exactly what is written above, one time. Nothing else opens, also not in the browser.${attempt?.needsOk ? ` ${name} still has to say yes first.` : ''}`;
+  const once = `${request.agent ?? 'The AI app'} may do exactly what is written above, one time. Nothing else opens, also not in the browser.${attempt?.needsOk ? ` ${name} still has to say yes first.` : ''}`;
 
   return (
     <div className="grid gap-6 max-md:gap-4">

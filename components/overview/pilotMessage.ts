@@ -6,7 +6,7 @@ export function pilotMessage({ origin, tools, days }: { origin: string; tools: s
 for the next ${days} days you can let your AI app work in ${joinWords(tools)}, with only the access you have.
 
 1. Open ${origin} and sign in with your work email.
-2. Choose "Connect an agent" and follow the steps.
+2. Choose "Connect your AI app" and follow the steps.
 3. Try one task you did by hand this week, for example: "What can I use here, and what could I ask for?"
 
 If something is locked, ask for it there. The person who runs the tool decides.

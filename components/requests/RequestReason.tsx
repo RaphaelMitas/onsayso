@@ -42,7 +42,7 @@ export function RequestReason({ request }: { request: RequestDetails }) {
       {attempt && (
         <div className="rounded-lg bg-fill px-3.5 py-2.5">
           <p>
-            {request.agent ?? 'The agent'} wanted to: <span className="font-semibold">{attempt.label}</span>
+            {request.agent ?? 'The AI app'} wanted to: <span className="font-semibold">{attempt.label}</span>
           </p>
           {facts.length > 0 && (
             <dl className="flex flex-wrap gap-x-4 text-soft">

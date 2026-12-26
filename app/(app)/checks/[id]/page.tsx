@@ -98,7 +98,7 @@ function Next({ check }: { check: Check }) {
       )}
       {check.agent === SCRIPTED_AGENT && (
         <ButtonLink href="/watch" look={waiting > 0 ? 'secondary' : 'primary'}>
-          Back to the agent
+          Back to the story
         </ButtonLink>
       )}
       <ButtonLink href="/activity">See your activity</ButtonLink>

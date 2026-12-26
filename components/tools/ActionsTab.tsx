@@ -31,7 +31,7 @@ export function ActionsTab({ tool }: { tool: ToolDetails }) {
   return (
     <Section
       title="Actions"
-      note="What agents can do in this tool, and whether the person has to say yes each time. People can be stricter for their own agents, never looser than “Always ask”."
+      note="What AI apps can do in this tool, and whether the person has to say yes each time. People can be stricter for their own AI apps, never looser than “Always ask”."
       aside={
         tool.kind === 'cloud' && (
           <Button pending={pending} onClick={() => void run(async () => setMore(await loadMore({ toolId: tool.id })))}>
@@ -42,7 +42,7 @@ export function ActionsTab({ tool }: { tool: ToolDetails }) {
     >
       <Problem>{problem}</Problem>
       {tool.actions.length === 0 ? (
-        <Empty>This tool has no actions for agents. People can still open it in the browser.</Empty>
+        <Empty>This tool has no actions for AI apps. People can still open it in the browser.</Empty>
       ) : (
         <ul className="divide-y divide-line border-y border-line">
           {tool.actions.map((action) => (
@@ -71,7 +71,7 @@ function AddActions({ tool, actions, onClose }: AddActionsProps) {
   return (
     <Section
       title={`Add actions to ${tool.name}`}
-      note={`Everyone who can use ${tool.name} gets them, for their agents too. People who can only look things up don’t get the ones that change things.`}
+      note={`Everyone who can use ${tool.name} gets them, for their AI apps too. People who can only look things up don’t get the ones that change things.`}
     >
       {actions.length === 0 ? (
         <Empty>{tool.name} has no other actions.</Empty>

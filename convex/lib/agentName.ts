@@ -1,6 +1,7 @@
+import { UNKNOWN_AGENT } from './agentChoice';
 import type { Agent } from './gateway';
 
-const unknownAgent: Agent = { name: 'Unknown agent', verified: false };
+const unknownAgent: Agent = { name: UNKNOWN_AGENT, verified: false };
 const agentHosts = [
   { domain: 'claude.ai', name: 'Claude' },
   { domain: 'chatgpt.com', name: 'ChatGPT' },

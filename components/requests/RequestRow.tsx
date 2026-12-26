@@ -47,7 +47,7 @@ export function RequestRow({ request, showOwner = false, chosen = false, onChoos
           ))}
           {request.wantedTo && (
             <p>
-              {request.agent ?? 'The agent'} wanted to: <span className="text-ink">{request.wantedTo}</span>
+              {request.agent ?? 'The AI app'} wanted to: <span className="text-ink">{request.wantedTo}</span>
             </p>
           )}
           <p>

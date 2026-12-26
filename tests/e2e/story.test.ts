@@ -146,7 +146,7 @@ async function watchUntilDone(page: Page) {
   await page.getByRole('button', { name: 'Be Mira and see what happens' }).click();
   await page.getByRole('link', { name: 'Look at it' }).click();
   await page.getByRole('button', { name: 'Refund €14.20 to Jule Peters' }).click();
-  await page.getByRole('link', { name: 'Back to the agent' }).click();
+  await page.getByRole('link', { name: 'Back to the story' }).click();
   await expect(page.getByText('Done. €14.20 is on its way back to Jule Peters.')).toBeVisible();
   await expect(page.getByText(/I asked Selin, who decides/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Ask again' })).toHaveCount(0);

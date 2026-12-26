@@ -34,7 +34,7 @@ describe('the history says what it was and what it is now', () => {
     expect((await details()).slice(0, 4)).toEqual([
       'Book stock: on, now off',
       'Name of an action: “Book stock in and out”, now “Book stock”',
-      'Book stock in and out: always ask, now agents go ahead',
+      'Book stock in and out: always ask, now AI apps go ahead',
       'Book stock in and out: ask the person first, now always ask',
     ]);
   });
@@ -44,7 +44,7 @@ describe('the history says what it was and what it is now', () => {
     const actionId = await action('stock', 'find_part');
     await as('tomasz').mutation(api.tools.updateAction, { actionId, level: 'change' });
     expect((await details()).slice(0, 2)).toEqual([
-      'See stock: agents go ahead, now ask the person first',
+      'See stock: AI apps go ahead, now ask the person first',
       'See stock: looks things up, now changes things',
     ]);
   });
@@ -67,7 +67,7 @@ describe('the history says what it was and what it is now', () => {
       'Made a personal key: Cursor',
       'Who sees usage numbers: admins and tool owners, now only admins',
       'Email domains: rackline.example, now rackline.example and rackline.test',
-      'Record what agents send: on, now off',
+      'Record what AI apps send: on, now off',
       'Name: “Warehouse stock”, now “Stock”',
       'Owner: Tomasz Brandt, now Priya Nair',
     ]);

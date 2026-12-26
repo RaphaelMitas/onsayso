@@ -1,7 +1,7 @@
 import type { Doc } from '../_generated/dataModel';
 import type { Agent } from './gateway';
 
-export const UNKNOWN_AGENT = 'Unknown agent';
+export const UNKNOWN_AGENT = 'Unknown AI app';
 
 export const appOf = ({ name, keyId }: Pick<Agent, 'name' | 'keyId'>): string => keyId ?? name;
 

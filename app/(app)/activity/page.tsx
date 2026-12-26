@@ -24,7 +24,7 @@ export default function ActivityPage() {
   return (
     <Page
       title="My activity"
-      intro={`${whoSeesMe} It shows what you and your agents did, and how your requests were answered.`}
+      intro={`${whoSeesMe} It shows what you and your AI apps did, and how your requests were answered.`}
       actions={<ButtonLink href="/what-we-store">What we store</ButtonLink>}
     >
       <RetentionNote />
@@ -34,7 +34,7 @@ export default function ActivityPage() {
         who="You"
         status={status}
         onMore={() => loadMore(PAGE)}
-        empty="Nothing yet. Once you open a tool or your agent uses one, it shows up here."
+        empty="Nothing yet. Once you open a tool or your AI app uses one, it shows up here."
       />
       <Section title="Who opened your record">
         {views && views.length > 0 ? (

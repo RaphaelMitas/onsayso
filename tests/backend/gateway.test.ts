@@ -121,7 +121,7 @@ describe('running an action', () => {
     const agents = await t.run(async (ctx) =>
       (await ctx.db.query('usage').take(20)).flatMap((row) => Object.keys(row.agents)),
     );
-    expect(agents).toContain('Other agents');
+    expect(agents).toContain('Other AI apps');
     expect(agents.join()).not.toContain('Helfer');
   });
 

@@ -52,7 +52,7 @@ async function loadWaiting(ctx: QueryCtx, requestId: Id<'requests'>) {
 
 function wantedOnce({ request, tool }: { request: Doc<'requests'>; tool: Doc<'tools'> }) {
   return request.attempt && tool.logInputs
-    ? [`${request.agent ?? 'The agent'} wanted to: ${request.attempt.label}`]
+    ? [`${request.agent ?? 'The AI app'} wanted to: ${request.attempt.label}`]
     : [];
 }
 
@@ -150,7 +150,7 @@ export async function requestDecided(ctx: MutationCtx, requestId: Id<'requests'>
   }
   const subject = request.openedOnce ? `${decider} said yes, once` : `${decider} opened ${tool.name}`;
   const allowed = request.openedOnce
-    ? `Exactly this is allowed, one time: ${(tool.logInputs && request.attempt?.label) || `what ${request.agent ?? 'your agent'} tried in ${tool.name}`}. Nothing else was opened.`
+    ? `Exactly this is allowed, one time: ${(tool.logInputs && request.attempt?.label) || `what ${request.agent ?? 'your AI app'} tried in ${tool.name}`}. Nothing else was opened.`
     : `You can now ${levelWords[request.openedLevel ?? request.level]}.`;
   const lines = [
     `${subject}.`,

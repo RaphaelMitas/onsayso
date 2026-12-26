@@ -35,7 +35,7 @@ export const browser: Agent = { name: 'Browser', verified: true };
 function usageLabel(call: Doc<'calls'>) {
   if (call.door === 'browser') return browser.name;
   const known = KNOWN_AGENTS.find((name) => call.agent.toLowerCase().includes(name.toLowerCase()));
-  return known ?? 'Other agents';
+  return known ?? 'Other AI apps';
 }
 
 export async function ruleOn(
@@ -81,7 +81,7 @@ export async function ruleOn(
     return no(`"${action.title}" is turned off in ${tool.name}. ${owner}, who runs it, can turn it on.`);
   }
   if (rule === 'never' && isForPeople) {
-    return no(`"${action.title}" in ${tool.name} is for people only, not for agents.`);
+    return no(`"${action.title}" in ${tool.name} is for people only, not for AI apps.`);
   }
   if (rule === 'never') {
     return no(
