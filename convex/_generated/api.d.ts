@@ -41,6 +41,7 @@ import type * as lib_becomeChange from "../lib/becomeChange.js";
 import type * as lib_changeWords from "../lib/changeWords.js";
 import type * as lib_cloudAccount from "../lib/cloudAccount.js";
 import type * as lib_composioApi from "../lib/composioApi.js";
+import type * as lib_connectedApps from "../lib/connectedApps.js";
 import type * as lib_counts from "../lib/counts.js";
 import type * as lib_demoCompany from "../lib/demoCompany.js";
 import type * as lib_demoNumbers from "../lib/demoNumbers.js";
@@ -142,6 +143,7 @@ declare const fullApi: ApiFromModules<{
   "lib/changeWords": typeof lib_changeWords;
   "lib/cloudAccount": typeof lib_cloudAccount;
   "lib/composioApi": typeof lib_composioApi;
+  "lib/connectedApps": typeof lib_connectedApps;
   "lib/counts": typeof lib_counts;
   "lib/demoCompany": typeof lib_demoCompany;
   "lib/demoNumbers": typeof lib_demoNumbers;

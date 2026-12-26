@@ -9,14 +9,17 @@ import { pausedProblem } from './lib/pause';
 import { nameOf } from './lib/present';
 import { refuse } from './lib/refuse';
 import { loadSettings } from './lib/settings';
-import { inputProblem } from './lib/input';
+import { gapWords, gapsIn, labelOf, readInput, readSchema, wrongIn } from './lib/input';
+import { ruleOn } from './lib/gateway';
+import { scoreOf, termsOf } from './lib/ownWords';
 import { askedWords, requestNews } from './lib/requestNews';
+import type { Agent } from './lib/gateway';
 import type { AgentAction } from './lib/toolNames';
 import { findAction, toolsForAgent, usableActions } from './lib/toolNames';
 import { schemaWithWhy, splitWhy } from './lib/why';
 import { pauseOf, pauseWords } from './loops';
 import { askFor } from './requests';
-import { labelOf, messageFor } from './checks';
+import { messageFor } from './checks';
 import { agent, level } from './schema';
 import { toolCalled, visibleTools } from './tools';
 
@@ -74,6 +77,16 @@ export const told = internalMutation({
   },
 });
 
+export const awaited = internalMutation({
+  args: { id: v.string() },
+  handler: async (ctx, { id }) => {
+    const requestId = ctx.db.normalizeId('requests', id);
+    const checkId = ctx.db.normalizeId('checks', id);
+    if (requestId) await ctx.db.patch('requests', requestId, { awaitedAt: Date.now() });
+    if (checkId) await ctx.db.patch('checks', checkId, { awaitedAt: Date.now() });
+  },
+});
+
 export const actions = internalQuery({
   args: { personId: v.id('people'), agent },
   handler: async (ctx, { personId, agent: calling }) => {
@@ -89,29 +102,22 @@ export const actions = internalQuery({
   },
 });
 
-function scoreOf(words: string[], tool: Doc<'tools'>, actions: Doc<'actions'>[]) {
-  const text = [
-    tool.slug,
-    tool.name,
-    tool.description,
-    tool.words ?? '',
-    ...(tool.examples ?? []),
-    ...actions.flatMap((action) => [action.title, action.description]),
-  ]
-    .join(' ')
-    .toLowerCase();
-  return words.filter((word) => text.includes(word)).length;
-}
+const fieldsToFind = (tool: Doc<'tools'>, actions: Doc<'actions'>[]) => [
+  { text: `${tool.slug} ${tool.name}`, weight: 4 },
+  { text: [tool.words ?? '', ...(tool.examples ?? [])].join(' '), weight: 3 },
+  { text: actions.flatMap(({ title, description }) => [title, description]).join(' '), weight: 2 },
+  { text: tool.description, weight: 2 },
+];
 
-function ruleWords({ tool, action, rule }: AgentAction, person: string, owner: string) {
+function ruleWords({ tool, action, held, name, rule }: AgentAction, person: string, owner: string) {
   if (action.check === 'people' && rule === 'never') {
-    return `for people only. ${person} can do it in the browser, AI apps can't`;
+    return `for people only, AI apps can't do it. ${covers(held, action.level) ? `${person} can do it in the browser` : `${owner} decides who can do it in the browser`}`;
   }
   const words = {
     run: 'runs directly',
     ask: `runs after an OK from ${person}`,
     never: `turned off for AI apps by ${person}, not by the owner. Only ${person} can turn it on again: ${appLink(`/tools/${tool.slug}`)}`,
-    locked: `locked. ${owner} decides, request_access asks for it with level "${action.level}"`,
+    locked: `locked. ${owner} decides. Call request_access with level "${action.level}", action "${name}" and the input you know, so ${owner} can allow just this once`,
     disabled: `turned off for everyone. ${owner}, who runs ${tool.name}, can turn it on`,
     unavailable: 'not available right now',
   } satisfies Record<AgentAction['rule'], string>;
@@ -119,7 +125,7 @@ function ruleWords({ tool, action, rule }: AgentAction, person: string, owner: s
 }
 
 function actionCard(each: AgentAction, person: string, owner: string) {
-  const { action, name, usable } = each;
+  const { action, name, usable, rule } = each;
   return {
     action: name,
     title: action.title,
@@ -127,6 +133,7 @@ function actionCard(each: AgentAction, person: string, owner: string) {
     usable,
     now: ruleWords(each, person, owner),
     ...(usable ? { input: schemaWithWhy(action) } : {}),
+    ...(rule === 'locked' ? { input: readSchema(action.inputSchema) } : {}),
   };
 }
 
@@ -135,15 +142,11 @@ export const find = internalQuery({
   handler: async (ctx, { personId, agent: calling, words }) => {
     const person = await ctx.db.get('people', personId);
     if (!person) return [];
-    const wanted = words
-      .toLowerCase()
-      .split(/\s+/)
-      .map((word) => word.replace(/s$/, ''))
-      .filter((word) => word.length > 1);
+    const wanted = termsOf(words);
     const tools = await toolsForAgent(ctx, { person, agent: calling, tools: await visibleTools(ctx) });
     const rows = tools.map(({ tool, held, actions }) => {
       const enabled = actions.filter(({ action }) => action.enabled).map(({ action }) => action);
-      return { tool, held, actions, score: scoreOf(wanted, tool, enabled) };
+      return { tool, held, actions, score: scoreOf(wanted, fieldsToFind(tool, enabled)) };
     });
     const matching = rows.filter(({ score }) => score > 0);
     const found = (matching.length > 0 ? matching : rows).sort((a, b) => b.score - a.score).slice(0, MAX_FOUND);
@@ -163,6 +166,23 @@ export const find = internalQuery({
   },
 });
 
+async function triedAction(
+  ctx: QueryCtx,
+  args: { person: Doc<'people'>; agent: Agent; tool: Doc<'tools'>; attempt: { name: string; input: string } },
+) {
+  const { person, agent: calling, tool, attempt } = args;
+  const found = await findAction(ctx, { person, agent: calling }, attempt.name);
+  if (found?.tool._id !== tool._id) refuse(`There is no action called "${attempt.name}" in ${tool.name}.`);
+  const { action } = found;
+  const { input } = splitWhy(action, attempt.input);
+  const wrong = wrongIn(action.inputSchema, input);
+  if (wrong) refuse(`${wrong} Nothing was asked yet. Send it again with this put right, or without this field.`);
+  const place = { personId: person._id, actionId: action._id, door: 'agent' as const };
+  const rule = await ruleOn(ctx, { ...place, agent: calling, input });
+  if (!rule.allowed && !rule.locked) refuse(`${rule.problem} So nothing was asked.`);
+  return { action, input };
+}
+
 export const ask = internalMutation({
   args: {
     personId: v.id('people'),
@@ -177,31 +197,28 @@ export const ask = internalMutation({
     if (person?.status !== 'active') refuse('Your access is paused. Ask an admin.');
     const tool = await toolCalled(ctx, slug);
     if (!tool || tool.status === 'draft') refuse(`There is no tool called "${slug}". Use find_tools to see all tools.`);
-    const found = attempt && (await findAction(ctx, { person, agent: calling }, attempt.name));
-    if (attempt && found?.tool._id !== tool._id) refuse(`There is no action called "${attempt.name}" in ${tool.name}.`);
-    const input = found && attempt && splitWhy(found.action, attempt.input).input;
-    const problem = found && input && inputProblem(found.action.inputSchema, input);
-    if (problem) refuse(`${problem} Expected: ${found.action.inputSchema}`);
+    const tried = attempt && (await triedAction(ctx, { person, agent: calling, tool, attempt }));
     const { requestId, outcome } = await askFor(ctx, {
       person,
       tool,
       level: wanted,
       reason,
       agent: calling.name,
-      attempt: found && input ? { action: found.action, input } : undefined,
+      attempt: tried,
     });
     const request = (await ctx.db.get('requests', requestId)) ?? refuse('This request no longer exists.');
     return {
       requestId,
       link: appLink(`/requests/${requestId}`),
       said: await askedWords(ctx, { request, tool, person }, outcome),
+      missing: tried ? gapWords(gapsIn(tried.action.inputSchema, tried.input)) : '',
     };
   },
 });
 
 export type Progress =
   | { type: 'missing' }
-  | { type: 'waiting'; text: string; label?: string; message?: string; isNew?: boolean }
+  | { type: 'waiting'; text: string; label?: string; message?: string; isFirst?: boolean }
   | { type: 'decided'; ok: boolean; text: string; requestId?: Id<'requests'> };
 
 async function nowOpen(ctx: QueryCtx, person: Doc<'people'>, tool: Doc<'tools'>) {
@@ -238,17 +255,20 @@ export async function requestProgress(ctx: QueryCtx, request: Doc<'requests'>): 
   return { type: 'decided', ok: true, text: await openedText(ctx, request, tool) };
 }
 
-const NEW_MS = 15_000;
-const isNew = ({ _creationTime }: { _creationTime: number }) => Date.now() - _creationTime < NEW_MS;
-
 async function checkProgress(ctx: QueryCtx, check: Doc<'checks'>): Promise<Progress> {
   const call = await ctx.db.get('calls', check.callId);
   const person = await nameOf(ctx, check.personId);
   if (check.status === 'waiting') {
     const action = await ctx.db.get('actions', check.actionId);
-    const label = action && check.input !== undefined ? labelOf(action, check.input) : 'A change';
+    const label = action && check.input !== undefined ? labelOf(action, readInput(check.input)) : 'A change';
     const message = await messageFor(ctx, check, label);
-    return { type: 'waiting', text: `${person} has not decided yet.`, label, message, isNew: isNew(check) };
+    return {
+      type: 'waiting',
+      text: `${person} has not decided yet.`,
+      label,
+      message,
+      isFirst: check.awaitedAt === undefined,
+    };
   }
   if (check.status === 'running') return { type: 'waiting', text: `${person} said yes. It is running.` };
   const answer = (ok: boolean, text: string) => ({
@@ -273,7 +293,7 @@ export const progress = internalQuery({
       const progress = await requestProgress(ctx, request);
       if (progress.type === 'waiting') {
         const message = `${progress.text} The request is here: ${appLink(`/requests/${request._id}`)}`;
-        return { ...progress, message, isNew: isNew(request) };
+        return { ...progress, message, isFirst: request.awaitedAt === undefined };
       }
       return progress.type === 'decided' && request.status !== 'waiting'
         ? { ...progress, requestId: request._id }

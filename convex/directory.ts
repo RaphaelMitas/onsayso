@@ -3,7 +3,7 @@ import { internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
 import type { ActionCtx, MutationCtx, QueryCtx } from './_generated/server';
 import { action, env, internalAction, internalMutation, internalQuery } from './_generated/server';
-import { stopAgents } from './agentKeys';
+import { shutOut } from './agentKeys';
 import { batches } from './lib/batches';
 import { changed } from './lib/changeWords';
 import { plural } from './lib/describe';
@@ -87,7 +87,7 @@ export const suspend = internalMutation({
         continue;
       }
       await ctx.db.patch('people', personId, { status: 'suspended', suspendedByDirectory: true });
-      await stopAgents(ctx, personId);
+      await shutOut(ctx, personId);
       await log(ctx, { kind: 'person.changed', personId, detail: 'Left the company directory, access paused' });
     }
     return kept;
@@ -95,7 +95,7 @@ export const suspend = internalMutation({
 });
 
 async function makeWay(ctx: MutationCtx, former: Doc<'people'>) {
-  await stopAgents(ctx, former._id);
+  await shutOut(ctx, former._id);
   await ctx.db.patch('people', former._id, {
     subject: undefined,
     directoryId: undefined,

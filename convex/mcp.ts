@@ -38,7 +38,6 @@ type Answer = Reply | InputRequiredResult;
 type Turn = ServerContext['mcpReq'];
 
 const WAIT_MS = 25_000;
-const FIRST_WAIT_MS = 6_000;
 const PAGE = 'page';
 
 const reply = (text: string): Reply => ({ content: [{ type: 'text', text }] });
@@ -51,18 +50,21 @@ const requestAccess = z.object({
   tool: z.string().describe('The short name of the tool from find_tools, for example "billing".'),
   level: z.enum(['look', 'change']).describe('"look" to look things up, "change" to also change things.'),
   reason: z.string().min(1).describe('What the person needs it for, in one plain sentence. The owner reads this.'),
-  action: z.string().optional().describe('The name of the action that was refused, so the owner sees what you tried.'),
-  input: z.record(z.string(), z.unknown()).optional().describe('Exactly the input you sent to that action.'),
-});
-const waitFor = z.object({
-  id: z.string().describe('The id from request_access or from an action that needs an OK.'),
-  personHasLink: z
-    .boolean()
+  action: z
+    .string()
     .describe(
-      'Did you write any text to the person between the answer that gave you the link and this call, with the link in it? If you go straight from that answer to this call, it is false. False is fine: you get the text to write, and nothing is lost.',
+      'The name of the action you need, from find_tools. With it the owner can allow just this once. Empty only if the person asked for the whole tool.',
+    ),
+  input: z
+    .record(z.string(), z.unknown())
+    .describe(
+      'What you already know for that action, for example {"ride": "88213"}. Leave out what you do not know, never guess: a yes for once also lets you look up the rest.',
     ),
 });
-const lenientWaitFor = waitFor.partial({ personHasLink: true });
+const lenientRequestAccess = requestAccess.partial({ action: true, input: true });
+const waitFor = z.object({
+  id: z.string().describe('The id from request_access or from an action that needs an OK.'),
+});
 const runAction = z.object({
   action: z.string().describe('The name of the action from find_tools.'),
   input: z.record(z.string(), z.unknown()).default({}).describe('The input of the action.'),
@@ -81,7 +83,7 @@ const builtIn: Tool[] = [
     name: 'request_access',
     title: 'Request access',
     description:
-      'Ask the owner of a locked tool to open it for the person you work for. Ask for the lowest level that is enough. Access stays open afterwards, so if the person did not ask for something that needs this tool, ask them first. Do not use this for an action that the person turned off for AI apps.',
+      'Ask the owner of a locked tool to open it for the person you work for. Ask for what the person wants done, with the action and the input you know: the owner can then allow just this once. Otherwise access stays open afterwards, so if the person did not ask for something that needs this tool, ask them first.',
     inputSchema: schemaOf(requestAccess),
     annotations: { readOnlyHint: false, destructiveHint: false },
   },
@@ -89,7 +91,7 @@ const builtIn: Tool[] = [
     name: 'wait_for',
     title: 'Wait for a decision',
     description:
-      'Wait for the answer to a request, or for the OK and the result of an action. Before the first call, write the link to the person as a normal message, otherwise nobody knows that you wait. Returns after at most 25 seconds. A result can be read again for 15 minutes.',
+      'Wait for the answer to a request, or for the OK and the result of an action. Before the first call, write the link to the person as a normal message, otherwise nobody knows that you wait. The first call returns at once and reminds you of that, later ones return after at most 25 seconds. A result can be read again for 15 minutes.',
     inputSchema: schemaOf(waitFor),
     annotations: { readOnlyHint: true },
   },
@@ -110,7 +112,7 @@ function schemaOf(schema: z.ZodType): Tool['inputSchema'] {
 function instructions({ person, company }: Session) {
   return [
     `These are the tools of ${company}. You work for ${person} and can use exactly what ${person} can use. Every action is recorded with their name and yours.`,
-    `If something is missing, call find_tools. A locked tool can be requested with request_access and a true, short reason. Access stays open, so if ${person} did not ask for this, ask before you request it.`,
+    `If something is missing, call find_tools. A locked action can be requested with request_access, a true, short reason and what you know of the input. If ${person} did not ask for something that needs it, ask before you request it.`,
     `Some changes need an OK first. You then get a link and an id. ${person} only sees what you write, so always write the link in a message of your own before you call wait_for. The change runs once ${person} agrees, so never send the same action again.`,
     'Actions that change something take a short "why". Fill it in, it is shown next to the question.',
     'If an answer says it is not clear whether something went through, do not repeat it. Ask the person to look in the tool.',
@@ -134,7 +136,7 @@ async function listTools({ ctx, personId, agent }: Session): Promise<Tool[]> {
 const writeThenWait = (person: string, message: string, id: string) => [
   `${person} can't see tool calls or their answers, only the text you write. So do this now, in this order:`,
   `1. Write to ${person}, as normal text outside of any tool call: ${message}`,
-  `2. Then call wait_for with id "${id}". personHasLink is true only if your text with the link stands before that call.`,
+  `2. Then call wait_for with id "${id}".`,
 ];
 
 function askText(person: string, { id, label, message }: { id: string; label: string; message: string }) {
@@ -143,6 +145,13 @@ function askText(person: string, { id, label, message }: { id: string; label: st
     ...writeThenWait(person, message, id),
     'It runs by itself after the OK. Do not send the action again.',
   ].join('\n');
+}
+
+function askWords(name: string, { slug, level }: { slug: string; level: 'look' | 'change' }) {
+  const how = `To ask for it, call request_access with tool "${slug}", level "${level}", action "${name}", the same input and a reason. The owner can then allow just this once.`;
+  return level === 'look'
+    ? `${how} If you only look this up to change something in the same tool, ask for that change instead, with the input you know. One yes covers both.`
+    : how;
 }
 
 const pageOpener = z.object({
@@ -162,11 +171,7 @@ async function run(
   });
   if (started.type === 'refused') {
     const { locked } = started;
-    return problem(
-      locked
-        ? `${started.problem} To ask for it, call request_access with tool "${locked.slug}", level "${locked.level}", action "${name}", the same input and a reason.`
-        : started.problem,
-    );
+    return problem(locked ? `${started.problem} ${askWords(name, locked)}` : started.problem);
   }
   if (started.type === 'ask') {
     const { checkId, confirmLabel, message } = started;
@@ -202,14 +207,14 @@ function answerWith(person: string, progress: Progress, id: string) {
   return progress.ok ? reply(progress.text) : problem(progress.text);
 }
 
-async function wait({ ctx, personId, person }: Session, { id, personHasLink }: z.infer<typeof lenientWaitFor>) {
+async function wait({ ctx, personId, person }: Session, { id }: z.infer<typeof waitFor>) {
   const look = () => ctx.runQuery(internal.mcpData.progress, { personId, id });
   const first = await look();
-  if (first.type === 'waiting' && first.message && personHasLink === false) {
-    return reply(['Not waiting yet.', ...writeThenWait(person, first.message, id)].join('\n'));
+  if (first.type === 'waiting' && first.message && first.isFirst) {
+    await ctx.runMutation(internal.mcpData.awaited, { id });
+    return reply(['Nobody has decided yet.', ...writeThenWait(person, first.message, id)].join('\n'));
   }
-  const isNew = personHasLink && first.type === 'waiting' && first.isNew;
-  const progress = await waitForAnswer(look, isNew ? FIRST_WAIT_MS : WAIT_MS);
+  const progress = await waitForAnswer(look, WAIT_MS);
   if (progress.type === 'decided' && progress.requestId) {
     await ctx.runMutation(internal.mcpData.told, { requestIds: [progress.requestId] });
   }
@@ -225,17 +230,22 @@ async function perform(session: Session, name: string, input: unknown, turn: Tur
     return reply(JSON.stringify(found, null, 2));
   }
   if (name === 'request_access') {
-    const { tool: slug, action, input: tried = {}, ...rest } = requestAccess.parse(input);
-    const attempt = action === undefined ? undefined : { name: action, input: JSON.stringify(tried) };
+    const { tool: slug, action, input: tried = {}, ...rest } = lenientRequestAccess.parse(input);
+    const attempt = !action ? undefined : { name: action, input: JSON.stringify(tried) };
     const asked = await ctx.runMutation(internal.mcpData.ask, { personId, agent, slug, attempt, ...rest });
     return reply(
       [
         asked.said,
+        ...(asked.missing
+          ? [
+              `Not known yet: ${asked.missing}. That is fine, the request was sent without it. If ${person} tells you, call request_access again with the full input.`,
+            ]
+          : []),
         ...writeThenWait(person, `${asked.said} The decision is made here: ${asked.link}`, asked.requestId),
       ].join('\n'),
     );
   }
-  if (name === 'wait_for') return await wait(session, lenientWaitFor.parse(input));
+  if (name === 'wait_for') return await wait(session, waitFor.parse(input));
   if (name === 'run_action') {
     const { action, input: actionInput } = runAction.parse(input);
     return await run(session, { name: action, input: actionInput, turn });
@@ -244,7 +254,7 @@ async function perform(session: Session, name: string, input: unknown, turn: Tur
 }
 
 const waitedFor = (name: string, input: unknown) =>
-  name === 'wait_for' ? lenientWaitFor.safeParse(input).data?.id : undefined;
+  name === 'wait_for' ? waitFor.safeParse(input).data?.id : undefined;
 
 async function callTool(session: Session, name: string, input: unknown, turn: Turn): Promise<Answer> {
   const { ctx, paused, news } = session;

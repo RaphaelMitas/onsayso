@@ -84,8 +84,9 @@ function DisconnectDialog({ personId, isSelf, app, onClose }: DisconnectProps) {
       {...state}
     >
       <p>
-        {name} can’t use any tool from now on. {isSelf ? 'Your own access' : 'The person’s own access'} stays the same.
-        To use {isAll ? 'an AI app' : name} again, connect it anew.
+        {name} can’t use any tool from now on, and what {isAll ? 'they have' : 'it has'} waiting for an OK ends.{' '}
+        {isSelf ? 'Your own access' : 'The person’s own access'} stays the same. To use {isAll ? 'an AI app' : name}{' '}
+        again, connect it anew.
       </p>
     </ConfirmDialog>
   );

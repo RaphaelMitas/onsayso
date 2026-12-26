@@ -27,6 +27,7 @@ test('Claude asks, Selin opens, Mira confirms, and the record has a name on it',
     reason: 'Refund ride 88213, the dock never locked.',
   });
   const requestLink = linkIn(asked, 'requests');
+  expect(await claude.call('wait_for', { id: idIn(requestLink) })).toContain(requestLink);
   const decision = claude.call('wait_for', { id: idIn(requestLink) });
 
   const selin = await demo.as('Selin Kaya');
@@ -105,9 +106,7 @@ test('several changes wait in one place, with their exact values and one yes for
   await expect(mira.getByRole('button', { name: 'Show it' })).toBeVisible();
   await mira.getByRole('button', { name: 'Yes to all 2' }).click();
   await expect(mira.getByText('You said yes to 2.')).toBeFocused();
-  expect(await claude.call('wait_for', { id: idIn(linkIn(first, 'checks')), personHasLink: true })).toContain(
-    'is now jule@new.example',
-  );
+  expect(await claude.call('wait_for', { id: idIn(linkIn(first, 'checks')) })).toContain('is now jule@new.example');
   await expect(mira).toHaveTitle(/^\(1\) /);
 });
 

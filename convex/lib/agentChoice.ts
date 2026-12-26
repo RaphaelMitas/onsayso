@@ -5,10 +5,13 @@ export const UNKNOWN_AGENT = 'Unknown agent';
 
 export const appOf = ({ name, keyId }: Pick<Agent, 'name' | 'keyId'>): string => keyId ?? name;
 
-type Choice = Pick<Doc<'agentSettings'>, 'agent' | 'choice'>;
+type Choice = Pick<Doc<'agentSettings'>, 'agent' | 'choice' | '_creationTime'>;
+export type Caller = { agent: Agent; connectedSince: number | null };
 
-export function choiceFor(choices: Choice[], agent?: Agent) {
-  const forAll = choices.find((each) => each.agent === undefined)?.choice;
-  if (!agent || forAll === 'never') return forAll;
-  return choices.find((each) => each.agent === appOf(agent))?.choice ?? forAll;
+export function choiceFor(choices: Choice[], caller?: Caller) {
+  const forAll = choices.find((each) => each.agent === undefined);
+  if (!caller || forAll?.choice === 'never') return forAll?.choice;
+  const own = choices.find((each) => each.agent === appOf(caller.agent));
+  const wasThere = caller.connectedSince !== null && forAll && caller.connectedSince < forAll._creationTime;
+  return own?.choice ?? (forAll?.choice !== 'run' || wasThere ? forAll?.choice : undefined);
 }

@@ -9,6 +9,7 @@ import { stubOutside } from './outside';
 
 const DAY = 24 * 60 * 60_000;
 const HOUR = 60 * 60_000;
+const jule = { rider: 'Jule Peters', email: 'jule@new.example' };
 const refund = { ride: '88213', rider: 'Jule Peters', amount: '14.20' };
 const mailed = z.object({ mails: z.array(z.object({ to: z.array(z.string()), subject: z.string() })) });
 
@@ -132,6 +133,103 @@ describe('disconnecting AI apps', () => {
     await as('mira').mutation(api.agentKeys.disconnect, { personId: mira, app: { type: 'all' } });
     expect(await status(second.key)).toBe('out');
     expect((await list('mira')).filter(({ app }) => app.type === 'key')).toEqual([]);
+  });
+
+  test('ends what the app has waiting, and only that', async () => {
+    const { as, agentOf, personId, lastCalls } = await newCompanyWithAgents();
+    const cursor = await agentOf('mira', 'Cursor');
+    const claude = await agentOf('mira', 'Claude');
+    await cursor.call('rider_edit_rider_email', jule);
+    await claude.call('rider_edit_rider_email', { ...jule, rider: 'Amir Sadeghi' });
+    const waiting = async () => await as('mira').query(api.checks.waiting, {});
+    const checkIds = (await waiting()).map(({ id }) => id);
+    const apps = await as('mira').query(api.agentKeys.connected, { personId: await personId('mira') });
+    const { app } = apps.find(({ name }) => name === 'Cursor') ?? apps[0];
+    await as('mira').mutation(api.agentKeys.disconnect, { personId: await personId('mira'), app });
+    expect((await waiting()).map(({ agent }) => agent)).toEqual(['Claude']);
+    await as('mira').mutation(api.checks.decideAll, { checkIds });
+    expect(await lastCalls(2)).toMatchObject([
+      { agent: 'Claude', status: 'running' },
+      { agent: 'Cursor', status: 'refused', problem: 'Cursor is not connected any more, so nothing was done.' },
+    ]);
+  });
+
+  test('stops a yes that has not run yet, and a job the office has not picked up', async () => {
+    const { t, as, agentOf, personId, waitingCheck, runScheduled } = await newCompanyWithAgents();
+    const { key } = await as('jonas').action(api.connectors.create, { name: 'Office' });
+    await t.mutation(api.connectors.announce, { key, offers: offersOf(dockConsole) });
+    const { call } = await agentOf('mira');
+    await call('rider_edit_rider_email', jule);
+    const { id: checkId } = await waitingCheck('mira');
+    const looking = call('dock_dock_status', { dock: '14' });
+    const jobId = await vi.waitFor(async () => {
+      const [id] = await t.query(api.jobs.waiting, { key });
+      if (!id) throw new Error('Not queued yet');
+      return id;
+    });
+    await as('mira').mutation(api.checks.decide, { checkId, go: true, remember: false });
+    await as('mira').mutation(api.agentKeys.disconnect, { personId: await personId('mira'), app: { type: 'all' } });
+    expect(await t.query(api.jobs.waiting, { key })).toEqual([]);
+    expect(await t.mutation(api.jobs.claim, { key, jobId })).toBeNull();
+    expect((await looking).text).toContain('is not connected any more');
+    await runScheduled();
+    expect(await as('mira').query(api.checks.get, { checkId })).toMatchObject({ status: 'failed' });
+  });
+
+  test('also ends for a paused person, together with what was allowed once', async () => {
+    const { t, as, agentOf, decide, personId, waitingRequest } = await newCompanyWithAgents();
+    const mira = await personId('mira');
+    const { call } = await agentOf('mira');
+    const input = refund;
+    await call('request_access', {
+      tool: 'billing',
+      level: 'change',
+      reason: 'The dock never locked',
+      action: 'billing_create_refund',
+      input,
+    });
+    await decide('selin', await waitingRequest(), { type: 'once' });
+    await call('billing_create_refund', refund);
+    await call('rider_edit_rider_email', jule);
+    expect(await as('mira').query(api.checks.waiting, {})).toHaveLength(2);
+    await as('jonas').mutation(api.people.update, { personId: mira, status: 'suspended' });
+    await as('jonas').mutation(api.people.update, { personId: mira, status: 'active' });
+    expect(await as('mira').query(api.checks.waiting, {})).toEqual([]);
+    expect(await t.run(async (ctx) => await ctx.db.query('passes').first())).toBeNull();
+    expect((await as('mira').query(api.changes.aboutMe, {})).map(({ detail }) => detail)).toContainEqual(
+      expect.stringContaining('“Issue refunds” was allowed once and not used'),
+    );
+  });
+
+  test('an app that signs in again has to ask again', async () => {
+    const { t, as, personId, toolId } = await newCompanyWithAgents();
+    const mira = await personId('mira');
+    const agent = { name: 'Claude', verified: true };
+    const start = async () =>
+      await t.mutation(internal.calls.start, {
+        personId: mira,
+        agent,
+        name: 'rider_edit_rider_email',
+        input: JSON.stringify(jule),
+      });
+    const place = { toolId: await toolId('rider'), action: 'edit_rider_email' };
+    await as('mira').mutation(api.agentSettings.set, { ...place, choice: 'run' });
+    expect((await start()).type).toBe('run');
+    const asked = async () => {
+      const started = await start();
+      if (started.type !== 'ask') throw new Error('Nobody was asked');
+      return started.checkId;
+    };
+    await as('mira').mutation(api.agentSettings.set, { ...place, choice: 'ask' });
+    const remembered = { checkId: await asked(), go: true, remember: true };
+    await as('mira').mutation(api.checks.decide, remembered);
+    expect((await start()).type).toBe('run');
+    await as('mira').mutation(api.agentKeys.disconnect, { personId: mira, app: { type: 'signIn', agent: 'Claude' } });
+    expect(await start()).toMatchObject({ type: 'refused', problem: expect.stringContaining('not connected') });
+    const back = { personId: mira, agent: 'Claude', verified: true, issuedAt: Date.now() + HOUR, sid: 'again' };
+    expect(await t.mutation(internal.agentKeys.arrive, back)).toBe(true);
+    expect((await start()).type).toBe('ask');
+    expect(await as('mira').query(api.agentSettings.apps, { toolId: place.toolId })).toEqual([]);
   });
 
   test('ending a sign-in at WorkOS ends exactly the apps that were meant, and is tried again when it fails', async () => {

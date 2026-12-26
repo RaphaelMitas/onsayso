@@ -3,35 +3,53 @@ import { internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
 import type { MutationCtx, QueryCtx } from './_generated/server';
 import { action, env, internalAction, internalMutation, mutation, query } from './_generated/server';
+import { waitingChecks } from './checks';
+import { settle } from './jobs';
+import { appOf } from './lib/agentChoice';
 import { agentFrom } from './lib/agentName';
+import type { ConnectedApp } from './lib/connectedApps';
+import { connectedApps, keysOf, MAX_KEYS, signInsOf } from './lib/connectedApps';
+import { agentOf, endCall, notConnected } from './lib/gateway';
+import { passesOf } from './lib/passes';
 import { refuse } from './lib/refuse';
 import { hashOf, newSecret } from './lib/secrets';
 import { log, requireAdmin, requirePerson } from './lib/viewer';
 import { endSignIns } from './lib/workosApps';
 
-type Key = { id: Id<'agentKeys'>; name: string; createdAt: number; lastUsedAt: number | null };
-
-const MAX_KEYS = 20;
 const MAX_NAME = 60;
 const SEEN_EVERY_MS = 60_000;
 const NOTED_EVERY_MS = 60 * 60_000;
 const MAX_SEEN = 200;
+const MAX_JOBS = 200;
+const MAX_CHOICES = 1000;
 const RETRY_MS = [60_000, 10 * 60_000, 60 * 60_000, 6 * 60 * 60_000];
 
-async function keysOf(ctx: QueryCtx, personId: Id<'people'>) {
-  return await ctx.db
-    .query('agentKeys')
-    .withIndex('by_person', (q) => q.eq('personId', personId).eq('revoked', false))
-    .order('desc')
-    .take(MAX_KEYS);
+async function endWaiting(ctx: MutationCtx, personId: Id<'people'>, app: string | null) {
+  const isGone = (call: Doc<'calls'>) => app === null || appOf(agentOf(call)) === app;
+  for (const { callId } of await waitingChecks(ctx, personId)) {
+    const call = await ctx.db.get('calls', callId);
+    if (call && isGone(call)) await endCall(ctx, callId, { status: 'refused', problem: notConnected(call.agent) });
+  }
+  const jobs = await ctx.db
+    .query('jobs')
+    .withIndex('by_person', (q) => q.eq('personId', personId).eq('status', 'queued'))
+    .take(MAX_JOBS);
+  for (const job of jobs) {
+    const call = await ctx.db.get('calls', job.callId);
+    if (call?.door === 'agent' && isGone(call))
+      await settle(ctx, job, { ok: false, ended: 'refused', problem: notConnected(call.agent) });
+  }
 }
 
-async function signInsOf(ctx: QueryCtx, personId: Id<'people'>, agent?: string) {
-  const seen = await ctx.db
-    .query('agentsSeen')
-    .withIndex('by_person', (q) => (agent ? q.eq('personId', personId).eq('agent', agent) : q.eq('personId', personId)))
-    .take(MAX_SEEN);
-  return seen.filter((row) => row.keyId === undefined);
+async function forgetApp(ctx: MutationCtx, personId: Id<'people'>, app: string | null) {
+  await endWaiting(ctx, personId, app);
+  const choices = await ctx.db
+    .query('agentSettings')
+    .withIndex('by_person', (q) => q.eq('personId', personId))
+    .take(MAX_CHOICES);
+  for (const { _id, agent, choice } of choices) {
+    if (choice === 'run' && (app === null || agent === app)) await ctx.db.delete('agentSettings', _id);
+  }
 }
 
 async function stopSignIns(ctx: MutationCtx, person: Doc<'people'>, agent: string | null) {
@@ -46,66 +64,48 @@ async function stopSignIns(ctx: MutationCtx, person: Doc<'people'>, agent: strin
   }
 }
 
-export async function stopAgents(ctx: MutationCtx, personId: Id<'people'>) {
+async function stopAgents(ctx: MutationCtx, personId: Id<'people'>) {
   const person = await ctx.db.get('people', personId);
   if (!person) return;
   for (const { _id } of await keysOf(ctx, personId)) await ctx.db.patch('agentKeys', _id, { revoked: true });
   await stopSignIns(ctx, person, null);
+  await forgetApp(ctx, personId, null);
 }
 
-export const list = query({
-  args: {},
-  handler: async (ctx): Promise<Key[]> => {
-    const person = await requirePerson(ctx);
-    return (await keysOf(ctx, person._id)).map((key) => ({
-      id: key._id,
-      name: key.name,
-      createdAt: key._creationTime,
-      lastUsedAt: key.lastUsedAt ?? null,
-    }));
-  },
-});
+export async function shutOut(ctx: MutationCtx, personId: Id<'people'>) {
+  await stopAgents(ctx, personId);
+  for (const { _id, toolId, actionId } of await passesOf(ctx, personId)) {
+    const action = await ctx.db.get('actions', actionId);
+    await ctx.db.delete('passes', _id);
+    const detail = `“${action?.title}” was allowed once and not used. It ended because the access was paused`;
+    await log(ctx, { kind: 'access.closed', personId, toolId, detail });
+  }
+}
 
 export const create = action({
   args: { name: v.string() },
-  handler: async (ctx, { name }): Promise<{ key: string }> => {
+  handler: async (ctx, { name }): Promise<{ key: string; keyId: Id<'agentKeys'> }> => {
     const key = newSecret('kl');
-    await ctx.runMutation(internal.agentKeys.save, { name, hash: await hashOf(key) });
-    return { key };
+    const keyId = await ctx.runMutation(internal.agentKeys.save, { name, hash: await hashOf(key) });
+    return { key, keyId };
   },
 });
 
 export const save = internalMutation({
   args: { name: v.string(), hash: v.string() },
-  handler: async (ctx, args) => {
+  handler: async (ctx, args): Promise<Id<'agentKeys'>> => {
     const person = await requirePerson(ctx);
     const name = args.name.trim().slice(0, MAX_NAME);
     if (!name) refuse('Enter a name.');
     if ((await keysOf(ctx, person._id)).length === MAX_KEYS) refuse('Remove a key you no longer use first.');
-    await ctx.db.insert('agentKeys', { personId: person._id, name, hash: args.hash, revoked: false });
+    const keyId = await ctx.db.insert('agentKeys', { personId: person._id, name, hash: args.hash, revoked: false });
     await log(ctx, {
       kind: 'key.created',
       actorId: person._id,
       personId: person._id,
       detail: `Made a personal key: ${name}`,
     });
-  },
-});
-
-export const revoke = mutation({
-  args: { keyId: v.id('agentKeys') },
-  handler: async (ctx, { keyId }): Promise<void> => {
-    const person = await requirePerson(ctx);
-    const key = await ctx.db.get('agentKeys', keyId);
-    if (key?.personId !== person._id) refuse('This key no longer exists.');
-    if (key.revoked) return;
-    await ctx.db.patch('agentKeys', keyId, { revoked: true });
-    await log(ctx, {
-      kind: 'key.revoked',
-      actorId: person._id,
-      personId: person._id,
-      detail: `Took back a personal key: ${key.name}`,
-    });
+    return keyId;
   },
 });
 
@@ -184,31 +184,11 @@ async function personToManage(ctx: QueryCtx, personId: Id<'people'>) {
   return { viewer, person };
 }
 
-type ConnectedApp = {
-  key: string;
-  app: { type: 'key'; id: Id<'agentKeys'> } | { type: 'signIn'; agent: string };
-  name: string;
-  verified: boolean;
-  lastUsedAt: number | null;
-};
-
 export const connected = query({
   args: { personId: v.id('people') },
   handler: async (ctx, { personId }): Promise<ConnectedApp[]> => {
     await personToManage(ctx, personId);
-    const signIns = new Map<string, ConnectedApp>();
-    for (const { agent, verified, lastUsedAt, stoppedAt } of await signInsOf(ctx, personId)) {
-      if (stoppedAt !== undefined || lastUsedAt < (signIns.get(agent)?.lastUsedAt ?? 0)) continue;
-      signIns.set(agent, { key: agent, app: { type: 'signIn', agent }, name: agent, verified, lastUsedAt });
-    }
-    const keys = (await keysOf(ctx, personId)).map(({ _id: id, name, lastUsedAt }) => ({
-      key: id,
-      app: { type: 'key' as const, id },
-      name,
-      verified: false,
-      lastUsedAt: lastUsedAt ?? null,
-    }));
-    return [...signIns.values(), ...keys].sort((a, b) => (b.lastUsedAt ?? 0) - (a.lastUsedAt ?? 0));
+    return await connectedApps(ctx, personId);
   },
 });
 
@@ -236,11 +216,13 @@ export const disconnect = mutation({
     }
     if (app.type === 'signIn') {
       await stopSignIns(ctx, person, app.agent);
+      await forgetApp(ctx, personId, app.agent);
       return await note(app.agent);
     }
     const key = await ctx.db.get('agentKeys', app.id);
     if (key?.personId !== personId || key.revoked) refuse('This is already disconnected.');
     await ctx.db.patch('agentKeys', app.id, { revoked: true });
+    await forgetApp(ctx, personId, app.id);
     await note(key.name);
   },
 });

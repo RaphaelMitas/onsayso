@@ -117,10 +117,7 @@ function ForYou({ tool }: { tool: ToolDetails }) {
         <WhyChain tool={tool} personName={me.name} />
       </Section>
       <TryIt tool={tool} />
-      <Section
-        title="What your AI apps may do"
-        note="This applies to every AI app you connect. Only you can change it."
-      >
+      <Section title="What your AI apps may do" note="These are your rules. Only you can change them.">
         {tool.actions.length > 0 ? (
           <AgentChoices tool={tool} />
         ) : (

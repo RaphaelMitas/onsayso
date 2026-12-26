@@ -1,6 +1,7 @@
 import type { FunctionArgs } from 'convex/server';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { api } from '@/convex/_generated/api';
+import { switchedOff } from '@/convex/agentSettings';
 import { newCompany } from './company';
 import { loosens } from '@/convex/lib/changeWords';
 
@@ -70,6 +71,68 @@ describe('the history says what it was and what it is now', () => {
       'Record what agents send: on, now off',
       'Name: “Warehouse stock”, now “Stock”',
       'Owner: Tomasz Brandt, now Priya Nair',
+    ]);
+  });
+});
+
+describe('nothing changes hands or gets looser without a trace', () => {
+  test('a person who lets an app go ahead sees it, and so does the list of changes', async () => {
+    const { as, details, toolId } = await companyWithChanges();
+    const choose = async (choice: 'run' | 'ask' | 'never', action = 'edit_rider_email') =>
+      await as('mira').mutation(api.agentSettings.set, { toolId: await toolId('rider'), action, choice });
+    await choose('run', 'find_ride');
+    await choose('never', 'find_ride');
+    await choose('run');
+    await choose('ask');
+    const lines = [
+      '“Change a rider’s email” in Rider accounts: AI apps did this without asking, now must ask first again',
+      '“Change a rider’s email” in Rider accounts: AI apps had to ask first, now may do this without asking',
+    ];
+    expect((await details()).slice(0, 2)).toEqual(lines);
+    expect((await as('mira').query(api.changes.aboutMe, {})).map(({ detail }) => detail).slice(0, 2)).toEqual(lines);
+    expect((await details()).filter((detail) => detail.includes('Look up a ride'))).toEqual([]);
+    expect(await as('lena').query(api.tools.history, { toolId: await toolId('rider') })).not.toContainEqual(
+      expect.objectContaining({ actor: 'Mira Adler' }),
+    );
+  });
+
+  test('how many people let apps go ahead is only counted when it names nobody', async () => {
+    const { t, as, toolId, personId, action } = await companyWithChanges();
+    const tickets = await toolId('tickets');
+    const create = await action('tickets', 'create_ticket');
+    await as('priya').mutation(api.tools.updateAction, { actionId: create, check: 'ask' });
+    const keys = ['mira', 'selin', 'jonas', 'tomasz', 'noor', 'lena'];
+    const everyone = new Set(await Promise.all([...keys, 'karla', 'priya', 'ines', 'omar', 'greta'].map(personId)));
+    const count = async () =>
+      await t.run(async (ctx) => {
+        const found = await ctx.db.get('actions', create);
+        return found && (await switchedOff(ctx, found, everyone));
+      });
+    const goAhead = { toolId: tickets, action: 'create_ticket', choice: 'run' as const };
+    for (const key of keys.slice(0, 4)) await as(key).mutation(api.agentSettings.set, goAhead);
+    expect(await count()).toBeNull();
+    for (const key of keys.slice(4)) await as(key).mutation(api.agentSettings.set, goAhead);
+    expect(await count()).toMatchObject({ count: 6, total: 11 });
+  });
+
+  test('a new owner or a new person who runs a group is written down with the old one, and told', async () => {
+    const { t, as, details, stock, personId, groupId } = await companyWithChanges();
+    const priya = await personId('priya');
+    await as('jonas').mutation(api.tools.update, { toolId: stock, ownerId: priya });
+    await as('mira').mutation(api.groups.update, {
+      groupId: await groupId('Dock help'),
+      name: 'Dock crew',
+      managerId: priya,
+    });
+    expect((await details()).slice(0, 3)).toEqual([
+      'Run by Mira Adler, now Priya Nair',
+      'Name of a group: “Dock help”, now “Dock crew”',
+      'Owner: Tomasz Brandt, now Priya Nair',
+    ]);
+    const mails = await t.run(async (ctx) => await ctx.db.system.query('_scheduled_functions').take(50));
+    expect(mails.flatMap(({ args }) => args[0].mails ?? [])).toMatchObject([
+      { to: ['priya@rackline.example'], subject: 'You run Warehouse stock now' },
+      { to: ['priya@rackline.example'], subject: 'You run Dock crew now' },
     ]);
   });
 });

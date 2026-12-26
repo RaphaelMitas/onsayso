@@ -1,15 +1,16 @@
 import type { Infer } from 'convex/values';
 import { v } from 'convex/values';
 import { internal } from './_generated/api';
-import type { Doc } from './_generated/dataModel';
-import type { ActionCtx, MutationCtx } from './_generated/server';
+import type { Doc, Id } from './_generated/dataModel';
+import type { ActionCtx, MutationCtx, QueryCtx } from './_generated/server';
 import { internalAction, internalMutation } from './_generated/server';
 import { openCheck } from './checks';
 import type { Level } from './lib/access';
-import { checkOf, countCall, endCall, recordCall, ruleOn, startCall } from './lib/gateway';
-import { inputProblem } from './lib/input';
+import { agentOf, checkOf, countCall, endCall, recordCall, ruleOn, startCall } from './lib/gateway';
+import { gapsIn, inputProblem } from './lib/input';
 import type { Outcome } from './lib/outcome';
 import { clip, outcome } from './lib/outcome';
+import { reasonsOf } from './lib/requestFacts';
 import { findAction } from './lib/toolNames';
 import { splitWhy } from './lib/why';
 import { foreseenProblem } from './samples';
@@ -52,6 +53,12 @@ const attempt = v.object({
   input: v.string(),
 });
 
+async function reasonBehind(ctx: QueryCtx, passId: Id<'passes'>) {
+  const pass = await ctx.db.get('passes', passId);
+  const request = pass && (await ctx.db.get('requests', pass.requestId));
+  return request && reasonsOf(request).find((told) => told.agent !== null)?.reason;
+}
+
 export async function startAction(
   ctx: MutationCtx,
   { personId, agent, name, input: sent }: Infer<typeof attempt>,
@@ -66,14 +73,21 @@ export async function startAction(
   if (!found) return no(`There is no action called "${name}". Use find_tools to see what there is.`);
   const { tool, action } = found;
   const { input, why } = splitWhy(action, sent);
-  const entry = { personId, tool, action, agent, door: 'agent' as const, input, why };
   const rule = await ruleOn(ctx, { personId, actionId: action._id, door: 'agent', agent, input });
+  const reason = rule.allowed && rule.passId ? await reasonBehind(ctx, rule.passId) : undefined;
+  const entry = { personId, tool, action, agent, door: 'agent' as const, input, why: reason ?? why };
   if (!rule.allowed) {
     await recordCall(ctx, { ...entry, status: 'refused', problem: rule.problem });
     return no(rule.problem, rule.locked ? { slug: tool.slug, level: action.level } : null);
   }
   const problem = inputProblem(action.inputSchema, input);
-  if (problem) return no(`${problem} Expected: ${action.inputSchema}`);
+  if (problem) {
+    return no(
+      gapsIn(action.inputSchema, input).length > 0
+        ? `${problem} Nothing was done. Look it up if you can, otherwise ask ${person.name} for it.`
+        : `${problem} Expected: ${action.inputSchema}`,
+    );
+  }
   if (rule.mode === 'ask') {
     const foreseen = await foreseenProblem(ctx, { person, tool, action, input });
     if (!foreseen) return { type: 'ask', ...(await openCheck(ctx, entry)) };
@@ -138,16 +152,25 @@ export const finish = internalMutation({
 export const beginApproved = internalMutation({
   args: { callId: v.id('calls') },
   handler: async (ctx, { callId }): Promise<Run | null> => {
+    const call = await ctx.db.get('calls', callId);
     const check = await checkOf(ctx, callId);
     const action = check && (await ctx.db.get('actions', check.actionId));
     const tool = action && (await ctx.db.get('tools', action.toolId));
-    if (!tool || check.status !== 'running' || check.input === undefined) return null;
-    const rule = await ruleOn(ctx, { personId: check.personId, actionId: action._id, door: 'agent', callId });
+    if (!call || !tool || check.status !== 'running' || check.input === undefined) return null;
+    const { personId, input } = check;
+    const rule = await ruleOn(ctx, {
+      personId,
+      actionId: action._id,
+      door: 'agent',
+      agent: agentOf(call),
+      input,
+      callId,
+    });
     if (!rule.allowed) {
       await endCall(ctx, callId, { status: 'refused', problem: rule.problem });
       return null;
     }
-    return runOf({ callId, personId: check.personId, input: check.input }, tool, action);
+    return runOf({ callId, personId, input }, tool, action);
   },
 });
 

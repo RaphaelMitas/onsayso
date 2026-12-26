@@ -46,8 +46,8 @@ export function ruleFor(args: {
   const { tool, action, held, choice } = args;
   if (tool.status !== 'active') return 'unavailable';
   if (!action.enabled) return 'disabled';
-  if (!covers(held, action.level)) return 'locked';
-  return modeOf(action.check, choice);
+  const mode = modeOf(action.check, choice);
+  return mode === 'never' || covers(held, action.level) ? mode : 'locked';
 }
 
 export function sameSubject(a: Subject, b: Subject) {

@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from 'vitest';
 import { api, internal } from '@/convex/_generated/api';
-import { maskedInputs } from '@/convex/lib/mask';
+import { keptText } from '@/convex/lib/mask';
 import { newCompanyWithAgents } from './agent';
 
 const refund = { ride: '88213', rider: 'Jule Peters', amount: '14.20' };
@@ -53,16 +53,15 @@ describe('what an agent sees', () => {
 
 describe('who is calling', () => {
   test('no key, a wrong key and a revoked key are turned away', async () => {
-    const { as, post, agentOf } = await newCompanyWithAgents();
+    const { as, post, agentOf, personId } = await newCompanyWithAgents();
     const ping = { jsonrpc: '2.0', id: 1, method: 'tools/list' };
     const nobody = await post('/mcp', ping);
     expect(nobody.status).toBe(401);
     expect(nobody.headers.get('WWW-Authenticate')).toContain('/.well-known/oauth-protected-resource');
     expect((await post('/mcp', ping, 'kl_wrong')).status).toBe(401);
     const { key } = await agentOf('mira');
-    const [saved] = await as('mira').query(api.agentKeys.list, {});
-    await expect(as('selin').mutation(api.agentKeys.revoke, { keyId: saved.id })).rejects.toThrow('no longer exists');
-    await as('mira').mutation(api.agentKeys.revoke, { keyId: saved.id });
+    const [saved] = (await as('mira').query(api.connection.get, {})).apps.filter(({ keyId }) => keyId !== null);
+    await as('mira').mutation(api.agentKeys.disconnect, { personId: await personId('mira'), app: saved.app });
     expect((await post('/mcp', ping, key)).status).toBe(401);
   });
 
@@ -154,7 +153,7 @@ describe('running an action', () => {
   test('wrong inputs never reach the tool', async () => {
     const { agentOf } = await newCompanyWithAgents();
     const { call } = await agentOf('mira');
-    expect((await call('rider_find_ride')).text).toContain('required property "ride"');
+    expect((await call('rider_find_ride')).text).toContain('Missing: ride (Ride number)');
     expect((await call('rider_find_ride', { ride: 1 })).text).toContain('Field "ride"');
     expect((await call('rider_find_ride', { ride: '1', admin: true })).text).toContain('no field "admin"');
   });
@@ -381,10 +380,13 @@ describe('what is kept', () => {
       { note: 'IBAN and card 4111-1111-1111-1111' },
       { card: 4111111111111111 },
     ];
-    for (const input of hidden) expect(maskedInputs(input)).toMatch(/^[^:]*:(\[\{"Passwort":)?"hidden"/);
+    for (const input of hidden) expect(keptText(input)).toMatch(/^[^:]*:(\[\{"Passwort":)?"hidden"/);
     const plain = { ride: '88213', author: 'Mira', note: 'The token machine at dock 14 is broken', amount: 14.2 };
-    expect(JSON.parse(maskedInputs(plain))).toEqual(plain);
-    expect(maskedInputs({ note: 'a '.repeat(3000) })).toHaveLength(2000);
+    expect(JSON.parse(keptText(plain))).toEqual(plain);
+    const long = Object.fromEntries(Array.from({ length: 30 }, (_, index) => [`note${index}`, 'a '.repeat(3000)]));
+    const kept = keptText({ ride: '88213', ...long });
+    expect(kept.length).toBeLessThan(2200);
+    expect(JSON.parse(kept)).toMatchObject({ ride: '88213', note0: expect.stringContaining('5500 more characters') });
   });
 
   test('old records, checks and tickets are deleted after their time', async () => {
