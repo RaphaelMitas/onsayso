@@ -51,7 +51,7 @@ export default function ToolPage() {
   const wanted = useSearchParams().get('tab');
   const tool = useQuery(api.tools.get, { slug });
 
-  if (tool === undefined) return <PageLoading title="Tool" />;
+  if (tool === undefined) return <PageLoading />;
   if (tool === null) {
     return <Missing title="This tool isn’t here">It may be paused, renamed or not turned on yet.</Missing>;
   }

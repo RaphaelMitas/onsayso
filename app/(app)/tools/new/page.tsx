@@ -17,7 +17,7 @@ export default function NewToolPage() {
   const facts = useQuery(api.settings.whatWeStore);
   const title = useAddLabel();
   const [picked, setPicked] = useState<Kind | null>(null);
-  if (!facts || !title) return <PageLoading title="Tool" />;
+  if (!facts || !title) return <PageLoading />;
   const kind = picked ?? (facts.usesComposio ? 'cloud' : 'office');
   return (
     <Page

@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import { focusOnMount } from '@/lib/focusOnMount';
+import { focusNewPage, focusOnMount } from '@/lib/focusOnMount';
 import { productName } from '@/lib/product';
 import { ButtonLink } from './Button';
 import { BackIcon } from './icons';
@@ -26,7 +26,7 @@ export function Page({ title, mark, intro, actions, back, wide = false, focusTit
         <div className={`min-w-0 flex-1 ${intro ? 'basis-60' : 'basis-36'}`}>
           <h1
             tabIndex={-1}
-            ref={focusTitle ? focusOnMount : undefined}
+            ref={focusTitle ? focusOnMount : focusNewPage}
             className="text-[22px] leading-7 font-semibold tracking-tight wrap-anywhere"
           >
             {title}
@@ -79,11 +79,14 @@ export function Missing({ title, children }: { title: string; children: ReactNod
   );
 }
 
-export function PageLoading({ title }: { title: string }) {
+export function PageLoading({ title }: { title?: string }) {
   return (
-    <Page title={title}>
+    <div className="mx-auto max-w-3xl px-4 pt-6 pb-16 md:px-8 md:pt-9">
+      <div className="mb-7 h-7 text-[22px] leading-7 font-semibold tracking-tight" aria-hidden="true">
+        {title ?? <span className="block h-6 w-44 animate-pulse rounded-md bg-fill" />}
+      </div>
       <RowsLoading />
-    </Page>
+    </div>
   );
 }
 

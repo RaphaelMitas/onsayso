@@ -19,7 +19,7 @@ export default function RequestPage() {
   const request = useQuery(api.requests.get, { requestId: id });
   const [decidedHere, setDecidedHere] = useState(false);
 
-  if (request === undefined) return <PageLoading title="Request" />;
+  if (request === undefined) return <PageLoading />;
   if (request === null) {
     return (
       <Missing title="You can’t see this request">

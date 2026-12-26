@@ -29,7 +29,7 @@ export default function GroupPage() {
   const [adding, setAdding] = useState<'person' | 'group' | null>(null);
   const [leaver, setLeaver] = useState<Leaver | null>(null);
 
-  if (group === undefined) return <PageLoading title="Group" />;
+  if (group === undefined) return <PageLoading />;
   if (group === null) return <Missing title="This group isn’t here">It may have been removed.</Missing>;
 
   const runner = group.manager?.id === me.id ? 'you' : group.manager?.name;

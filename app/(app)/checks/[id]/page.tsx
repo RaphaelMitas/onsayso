@@ -61,7 +61,7 @@ export default function CheckPage() {
   const check = useQuery(api.checks.get, { checkId: id });
   const [decidedHere, setDecidedHere] = useState(false);
 
-  if (check === undefined) return <PageLoading title="Check" />;
+  if (check === undefined) return <PageLoading />;
   if (check === null) {
     return (
       <Missing title="This check isn’t here">
