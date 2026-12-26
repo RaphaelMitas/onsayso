@@ -8,6 +8,7 @@ import { api } from '@/convex/_generated/api';
 import type { Level, Subject } from '@/convex/lib/access';
 import { peopleWords, plural } from '@/convex/lib/describe';
 import { matches } from '@/convex/lib/matching';
+import { focusOnMount } from '@/lib/focusOnMount';
 import { firstName, levelLabel, lowerFirst } from '@/lib/words';
 import { Button, ButtonLink } from '../ui/Button';
 import { Segmented } from '../ui/Choices';
@@ -27,21 +28,27 @@ type Sheet = FunctionReturnType<typeof api.access.sheet>;
 type SheetTool = Sheet['tools'][number];
 type Setting = Level | 'closed';
 
-type AccessSheetProps = { subject: Subject; name: string; person?: Person };
+type AccessSheetProps = { subject: Subject; name: string; person?: Person; isPicked: boolean };
 
 const sourceWords = {
   directory: 'from the company directory',
   local: 'made here',
 };
 
-export function AccessSheet({ subject, name, person }: AccessSheetProps) {
+export function AccessSheet({ subject, name, person, isPicked }: AccessSheetProps) {
   const sheet = useQuery(api.access.sheet, { subject });
   return (
     <div className="grid min-w-0 content-start gap-8">
       <div className="flex flex-wrap items-center gap-3">
         <SubjectMark type={subject.type} name={name} size="large" />
         <div className="min-w-0 flex-1">
-          <h2 className="text-lg leading-6 font-semibold tracking-tight">{name}</h2>
+          <h2
+            tabIndex={-1}
+            ref={isPicked ? focusOnMount : undefined}
+            className="text-lg leading-6 font-semibold tracking-tight"
+          >
+            {name}
+          </h2>
           <p className="text-soft">
             {person
               ? [person.team, person.email].filter(Boolean).join(', ')

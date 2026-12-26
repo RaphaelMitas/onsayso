@@ -4,7 +4,6 @@ import { useQuery } from 'convex/react';
 import Link from 'next/link';
 import { useParams, useSearchParams } from 'next/navigation';
 import type { ComponentType } from 'react';
-import { useState } from 'react';
 import { useViewer } from '@/components/shell/viewer';
 import { ActionsTab } from '@/components/tools/ActionsTab';
 import { AgentChoices } from '@/components/tools/AgentChoices';
@@ -29,6 +28,7 @@ import { Status } from '@/components/ui/Status';
 import { api } from '@/convex/_generated/api';
 import type { Level } from '@/convex/lib/access';
 import { youGetWords } from '@/lib/doors';
+import { useInAddress } from '@/lib/useInAddress';
 import { asSentence, doingWords, firstName } from '@/lib/words';
 
 type Tab = { key: string; label: string; view: ComponentType<{ tool: ToolDetails }> };
@@ -143,6 +143,7 @@ function Locked({ tool }: { tool: ToolDetails }) {
   const all = [...titles('look'), ...titles('change')];
   if (tool.status !== 'active') return null;
   const isWaiting = tool.request?.status === 'waiting';
+  const isDeclined = tool.request?.status === 'declined';
   const decider = tool.owner.id === me.id || tool.request?.escalated ? 'An admin' : (tool.owner.name ?? 'The owner');
   return (
     <Section title="Not open to you">
@@ -151,13 +152,13 @@ function Locked({ tool }: { tool: ToolDetails }) {
           <Chain
             person={me.name}
             viewer={me.name}
-            agent={YOUR_APP}
+            agent={tool.request ? tool.request.agent : YOUR_APP}
             tool={tool}
-            owner={decider}
-            state={isWaiting ? 'waiting' : 'locked'}
+            owner={isDeclined ? (tool.request?.decidedBy ?? decider) : decider}
+            state={isWaiting ? 'waiting' : isDeclined ? 'stopped' : 'locked'}
           />
         </div>
-        {tool.request?.status === 'declined' && (
+        {isDeclined && tool.request && (
           <p>
             <Status tone="no">{firstName(tool.request.decidedBy ?? 'The owner')} declined</Status>
             {tool.request.note && (
@@ -176,13 +177,7 @@ function Locked({ tool }: { tool: ToolDetails }) {
               : `Say what you need it for and ${firstName(tool.owner.name ?? 'the owner')} decides.`}{' '}
           {youGetWords(tool)}
         </p>
-        {isWaiting ? (
-          <ButtonLink href={`/requests/${tool.request?.id}`} className="justify-self-start">
-            See your request
-          </ButtonLink>
-        ) : (
-          <AskButton tool={tool} label={tool.request?.status === 'declined' ? 'Ask again' : 'Request access'} />
-        )}
+        <AskButton tool={tool} label={isDeclined ? 'Ask again' : 'Request access'} />
       </div>
     </Section>
   );
@@ -191,13 +186,16 @@ function Locked({ tool }: { tool: ToolDetails }) {
 function AskButton({ tool, label }: { tool: ToolDetails; label: string }) {
   const { me } = useViewer();
   const isOwner = tool.owner.id === me.id;
-  const [asking, setAsking] = useState(useSearchParams().get('ask') === 'yes');
+  const [asking, setAsking] = useInAddress('ask', 'yes');
   if (tool.request?.status === 'waiting') {
     return (
       <div className="flex flex-wrap items-center gap-3">
-        <Status tone="wait">
-          {waitingFor({ owner: tool.owner.name, isOwner, escalated: tool.request.escalated })}
-        </Status>
+        {asking && <span hidden ref={() => setAsking(false)} />}
+        {tool.level && (
+          <Status tone="wait">
+            {waitingFor({ owner: tool.owner.name, isOwner, escalated: tool.request.escalated })}
+          </Status>
+        )}
         <ButtonLink href={`/requests/${tool.request.id}`}>See your request</ButtonLink>
       </div>
     );

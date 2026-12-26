@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery } from 'convex/react';
 import type { FunctionReturnType } from 'convex/server';
+import { useSearchParams } from 'next/navigation';
 import type { FormEvent, ReactNode } from 'react';
 import { useState } from 'react';
 import { api } from '@/convex/_generated/api';
@@ -69,7 +70,7 @@ export function MyWishes() {
 function NewWish() {
   const make = useMutation(api.wishes.make);
   const { run, pending, problem } = useRun();
-  const [text, setText] = useState('');
+  const [text, setText] = useState(useSearchParams().get('wish') ?? '');
   const send = (event: FormEvent) => {
     event.preventDefault();
     void run(async () => {

@@ -1,15 +1,15 @@
 'use client';
 
-import { useQuery } from 'convex/react';
+import { useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { useViewer } from '@/components/shell/viewer';
 import { AddCloudApp } from '@/components/tools/AddCloudApp';
 import { AddOfficeTool } from '@/components/tools/AddOfficeTool';
+import { useAdding } from '@/components/tools/useAdding';
 import { ButtonLink } from '@/components/ui/Button';
 import { Choices } from '@/components/ui/Choices';
 import { Page, PageLoading, Section } from '@/components/ui/Page';
 import { MyWishes } from '@/components/wishes/Wishes';
-import { api } from '@/convex/_generated/api';
 
 type Kind = 'cloud' | 'office' | 'wish';
 
@@ -17,10 +17,11 @@ const back = { href: '/', label: 'Tools' };
 
 export default function NewToolPage() {
   const { me } = useViewer();
-  const facts = useQuery(api.settings.whatWeStore);
-  const [picked, setPicked] = useState<Kind | null>(null);
-  if (!facts) return <PageLoading />;
-  if (!me.isAdmin && !facts.usesComposio) {
+  const adding = useAdding();
+  const hasWish = useSearchParams().has('wish');
+  const [picked, setPicked] = useState<Kind | null>(hasWish && !me.isAdmin ? 'wish' : null);
+  if (!adding) return <PageLoading />;
+  if (!adding.canAdd) {
     return (
       <Page
         back={back}
@@ -31,7 +32,7 @@ export default function NewToolPage() {
       </Page>
     );
   }
-  const kind = picked ?? (facts.usesComposio ? 'cloud' : 'office');
+  const kind = picked ?? (adding.hasCloudApps ? 'cloud' : 'office');
   return (
     <Page
       back={back}
@@ -55,7 +56,7 @@ export default function NewToolPage() {
       />
       {kind === 'wish' && <MyWishes />}
       {kind === 'office' && <AddOfficeTool />}
-      {kind === 'cloud' && (facts.usesComposio ? <AddCloudApp /> : <CloudNotSetUp />)}
+      {kind === 'cloud' && (adding.hasCloudApps ? <AddCloudApp /> : <CloudNotSetUp />)}
     </Page>
   );
 }

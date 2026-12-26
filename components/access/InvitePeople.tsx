@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { api } from '@/convex/_generated/api';
 import type { Id } from '@/convex/_generated/dataModel';
 import { peopleWords, plural } from '@/convex/lib/describe';
+import { useInAddress } from '@/lib/useInAddress';
 import { useRun } from '@/lib/useRun';
 
 import { InviteMessage } from '../settings/InviteMessage';
@@ -22,7 +23,7 @@ const MOST = 100;
 type PickedGroup = { id: Id<'groups'>; name: string };
 
 export function InvitePeople() {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useInAddress('do', 'invite');
   const [invited, setInvited] = useState<number | null>(null);
   const close = () => setOpen(false);
   return (

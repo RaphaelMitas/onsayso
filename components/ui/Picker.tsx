@@ -1,6 +1,7 @@
 'use client';
 
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@ui-sdk/react/command';
+import Link from 'next/link';
 import type { ComponentProps, ReactNode } from 'react';
 import { searchClass, SearchMark } from './Fields';
 import { DoneIcon } from './icons';
@@ -11,7 +12,8 @@ export type PickerOption = {
   name: string;
   meta?: string;
   isPicked?: boolean;
-  onPick: () => void;
+  href?: string;
+  onPick?: () => void;
 };
 
 type PickerProps = {
@@ -30,7 +32,8 @@ export function PickerItem({ option }: { option: PickerOption }) {
     <CommandItem
       value={option.key}
       label={option.name}
-      onSelect={option.onPick}
+      onSelect={option.href ? undefined : option.onPick}
+      render={option.href ? <Link href={option.href} onClick={option.onPick} /> : undefined}
       className="flex cursor-pointer items-center gap-3 px-3 py-2 data-highlighted:bg-fill max-md:min-h-11"
     >
       {option.mark}
