@@ -341,15 +341,13 @@ describe('asking the person first', () => {
 
 describe('asking for access', () => {
   test('request, approval, and the action works right away', async () => {
-    const { as, personId, agentOf, waitingRequest } = await newCompanyWithAgents();
+    const { decide, personId, agentOf, waitingRequest } = await newCompanyWithAgents();
     const { call, names } = await agentOf('mira');
     const asked = await call('request_access', { tool: 'billing', level: 'change', reason: 'Refund ride 88213' });
     const requestId = await waitingRequest();
     expect(asked.text).toContain(`https://access.rackline.example/requests/${requestId}`);
-    await as('selin').mutation(api.requests.decide, {
-      requestId,
-      decision: { type: 'open', subject: { type: 'person', id: await personId('mira') }, level: 'look' },
-    });
+    const subject = { type: 'person' as const, id: await personId('mira') };
+    await decide('selin', requestId, { type: 'open', subject, level: 'look' });
     expect((await call('wait_for', { id: requestId })).text).toContain(
       'Selin Kaya opened Billing admin: look things up',
     );
@@ -361,13 +359,10 @@ describe('asking for access', () => {
   });
 
   test('declined requests say why', async () => {
-    const { as, agentOf, waitingRequest } = await newCompanyWithAgents();
+    const { decide, agentOf, waitingRequest } = await newCompanyWithAgents();
     const { call } = await agentOf('mira');
     const requestId = await waitingRequest();
-    await as('selin').mutation(api.requests.decide, {
-      requestId,
-      decision: { type: 'decline', note: 'Send refunds to me.' },
-    });
+    await decide('selin', requestId, { type: 'decline', note: 'Send refunds to me.' });
     expect(await call('wait_for', { id: requestId })).toMatchObject({ failed: true });
     expect((await call('wait_for', { id: requestId })).text).toContain('Send refunds to me.');
   });

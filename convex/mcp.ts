@@ -33,6 +33,8 @@ const requestAccess = z.object({
   tool: z.string().describe('The short name of the tool from find_tools, for example "billing".'),
   level: z.enum(['look', 'change']).describe('"look" to look things up, "change" to also change things.'),
   reason: z.string().min(1).describe('What the person needs it for, in one plain sentence. The owner reads this.'),
+  action: z.string().optional().describe('The name of the action that was refused, so the owner sees what you tried.'),
+  input: z.record(z.string(), z.unknown()).optional().describe('Exactly the input you sent to that action.'),
 });
 const waitFor = z.object({ id: z.string().describe('The id from request_access or from an action that needs an OK.') });
 const runAction = z.object({
@@ -113,7 +115,7 @@ async function run({ ctx, personId, person, agent }: Session, name: string, inpu
     const { locked } = started;
     return problem(
       locked
-        ? `${started.problem} To ask for it, call request_access with tool "${locked.slug}", level "${locked.level}" and a reason.`
+        ? `${started.problem} To ask for it, call request_access with tool "${locked.slug}", level "${locked.level}", action "${name}", the same input and a reason.`
         : started.problem,
     );
   }
@@ -143,10 +145,11 @@ async function callTool(session: Session, name: string, input: unknown) {
     return reply(JSON.stringify(found, null, 2));
   }
   if (name === 'request_access') {
-    const { tool: slug, ...rest } = requestAccess.parse(input);
-    const asked = await ctx.runMutation(internal.mcpData.ask, { personId, agent: agent.name, slug, ...rest });
+    const { tool: slug, action, input: tried = {}, ...rest } = requestAccess.parse(input);
+    const attempt = action === undefined ? undefined : { name: action, input: JSON.stringify(tried) };
+    const asked = await ctx.runMutation(internal.mcpData.ask, { personId, agent: agent.name, slug, attempt, ...rest });
     return reply(
-      `Asked ${asked.owner} to open ${asked.tool}.\nShow the person this link, ${asked.owner} can decide there: ${asked.link}\nNow call wait_for with id "${asked.requestId}".`,
+      `${asked.said}\nShow the person this link, the decision is made there: ${asked.link}\nNow call wait_for with id "${asked.requestId}".`,
     );
   }
   if (name === 'wait_for') return await wait(session, waitFor.parse(input).id);

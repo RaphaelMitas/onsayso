@@ -1,37 +1,68 @@
 'use client';
 
 import { useMutation } from 'convex/react';
-import type { FormEvent } from 'react';
+import type { FunctionArgs } from 'convex/server';
 import { useState } from 'react';
 import { useViewer } from '@/components/shell/viewer';
 import { api } from '@/convex/_generated/api';
 import type { Level } from '@/convex/lib/access';
 import { peopleWords } from '@/convex/lib/describe';
-import { agentsOnly } from '@/lib/doors';
+import { agentsOnly, doorWords } from '@/lib/doors';
+import { useIsWide } from '@/lib/useIsWide';
 import { useRun } from '@/lib/useRun';
 import { doingWords, firstName, upperFirst } from '@/lib/words';
 import { Button } from '../ui/Button';
-import { Choices } from '../ui/Choices';
-import { TextArea } from '../ui/Fields';
+import { Choices, Segmented } from '../ui/Choices';
+import { TextField } from '../ui/Fields';
 import { PlusIcon } from '../ui/icons';
 import { GroupMark, PersonMark } from '../ui/marks';
 import { Hint, Problem } from '../ui/Message';
+import { notify } from '../ui/Notice';
+import { Status } from '../ui/Status';
+import { DecideFacts } from './DecideFacts';
+import { DecisionBar, DecisionButtons } from './DecisionBar';
+import { GroupMembers } from './GroupMembers';
+import { NoteDialog } from './NoteDialog';
 import type { RequestDetails } from './RequestReason';
 
-type DecideFormProps = { request: RequestDetails; heading: string | null; onDecided: () => void };
+type Decision = FunctionArgs<typeof api.requests.decide>['decision'];
+type DecideFormProps = {
+  request: RequestDetails;
+  heading: string | null;
+  news: string | null;
+  onRead: () => void;
+  onDecided: () => void;
+};
 
-export function DecideForm({ request, heading, onDecided }: DecideFormProps) {
+export function DecideForm({ request, heading, news, onRead, onDecided }: DecideFormProps) {
   const { me } = useViewer();
+  const isWide = useIsWide();
   const decide = useMutation(api.requests.decide);
+  const askBack = useMutation(api.requests.askBack);
   const { run, pending, problem } = useRun();
   const [scope, setScope] = useState('person');
   const [showGroups, setShowGroups] = useState(false);
+  const [showChoices, setShowChoices] = useState(false);
   const [level, setLevel] = useState<Level>(request.level);
-  const [declining, setDeclining] = useState(false);
+  const [lasting, setLasting] = useState<'always' | 'once'>('always');
+  const [note, setNote] = useState('');
+  const [writing, setWriting] = useState<'decline' | 'question' | null>(null);
 
-  const { person, tool, can } = request;
+  const { person, tool, can, attempt, question } = request;
   const name = firstName(person.name);
+  const isOnce = lasting === 'once';
+  const isLess = level === 'look' && request.level === 'change';
   const group = request.groups.find(({ subject }) => subject.type === 'group' && subject.id === scope);
+
+  const send = async (decision: Decision) => {
+    await decide({ requestId: request.id, seen: { level: request.level, version: request.version }, decision });
+    onDecided();
+  };
+  const open = () =>
+    run(async () => {
+      const subject = group?.subject ?? { type: 'person' as const, id: person.id };
+      await send(isOnce ? { type: 'once' } : { type: 'open', subject, level, note: isLess ? note : undefined });
+    });
 
   const laterWords = (manager: string | null, groupName: string) => {
     if (!manager) return `Anyone who joins ${groupName} later gets it too.`;
@@ -40,20 +71,8 @@ export function DecideForm({ request, heading, onDecided }: DecideFormProps) {
       : `${firstName(manager)} can add anyone without asking you.`;
   };
 
-  const open = () =>
-    run(async () => {
-      await decide({
-        requestId: request.id,
-        decision: { type: 'open', subject: group?.subject ?? { type: 'person', id: person.id }, level },
-      });
-      onDecided();
-    });
-
-  if (declining) return <DeclineForm request={request} onDecided={onDecided} onBack={() => setDeclining(false)} />;
-
-  return (
+  const choices = (
     <div className="grid gap-6">
-      {heading && <Hint>{heading}</Hint>}
       <div className="grid gap-2">
         <Choices<string>
           legend="Who gets it?"
@@ -89,6 +108,7 @@ export function DecideForm({ request, heading, onDecided }: DecideFormProps) {
             Open for more people
           </Button>
         )}
+        {group && <GroupMembers group={group} team={person.team} />}
       </div>
       <Choices<Level>
         legend={group ? 'What can they do?' : `What can ${name} do?`}
@@ -99,60 +119,117 @@ export function DecideForm({ request, heading, onDecided }: DecideFormProps) {
           { value: 'change', label: upperFirst(doingWords([...can.look, ...can.change], 'change')) },
         ]}
       />
-      <div className="grid gap-3">
-        <p className="max-w-prose">
-          This covers every future use, not just this one, until you close it.{' '}
-          {tool.browser === 'own'
-            ? agentsOnly(tool.name)
-            : `It opens ${tool.name} ${tool.browser === 'linked' ? 'in the browser and ' : ''}for ${group ? 'their' : `${name}’s`} agents.`}
-          {tool.account === 'personal' && ` ${name} also needs their own account in ${tool.name}.`}
-        </p>
-        <Problem>{problem}</Problem>
-        <div className="flex flex-wrap gap-2 max-sm:grid">
-          <Button look="primary" pending={pending} onClick={() => void open()}>
-            {group ? `Open for ${peopleWords(group.size)}` : `Open for ${name}`}
-          </Button>
-          <Button onClick={() => setDeclining(true)}>Decline</Button>
-        </div>
-      </div>
+      {isLess && (
+        <TextField
+          label="Why only this?"
+          hint={`Optional. ${name} sees it${request.agent ? `, and so does ${request.agent}` : ''}.`}
+          value={note}
+          onValueChange={setNote}
+          maxLength={500}
+        />
+      )}
     </div>
   );
-}
 
-type DeclineFormProps = { request: RequestDetails; onDecided: () => void; onBack: () => void };
-
-function DeclineForm({ request, onDecided, onBack }: DeclineFormProps) {
-  const decide = useMutation(api.requests.decide);
-  const { run, pending, problem } = useRun();
-  const [note, setNote] = useState('');
-  const name = firstName(request.person.name);
-
-  const decline = (event: FormEvent) => {
-    event.preventDefault();
-    void run(async () => {
-      await decide({ requestId: request.id, decision: { type: 'decline', note } });
-      onDecided();
-    });
-  };
+  const canChoose = isWide || showChoices;
+  const doing = doingWords(level === 'change' ? [...can.look, ...can.change] : can.look, level);
+  const who = group ? `For all ${peopleWords(group.size)} in ${group.name}` : `For ${name} only`;
+  const doors = tool.browser === 'own' ? 'through agents' : doorWords(tool.browser);
+  const always = `${who}, until you close it: ${doing}, ${doors}.`;
+  const once = `${request.agent ?? 'The agent'} may do exactly what is written above, one time. Nothing else opens, also not in the browser.${attempt?.needsOk ? ` ${name} still has to say yes first.` : ''}`;
 
   return (
-    <form onSubmit={decline} className="grid gap-4">
-      <TextArea
-        label={`What should ${name} do instead?`}
-        hint={`${name} sees this${request.agent ? `, and so does ${request.agent}` : ''}.`}
-        value={note}
-        onValueChange={setNote}
-        maxLength={500}
-        autoFocus
-        required
-      />
-      <Problem>{problem}</Problem>
-      <div className="flex flex-wrap gap-2 max-sm:grid">
-        <Button type="submit" look="primary" pending={pending} disabled={!note.trim()}>
-          Decline and send
-        </Button>
-        <Button onClick={onBack}>Back</Button>
+    <div className="grid gap-6 max-md:gap-4">
+      {heading && <Hint>{heading}</Hint>}
+      {attempt?.canOnce && (
+        <Segmented<'always' | 'once'>
+          label="How long is this for?"
+          value={lasting}
+          onChange={setLasting}
+          options={[
+            { value: 'always', label: 'From now on' },
+            { value: 'once', label: 'Only this once' },
+          ]}
+        />
+      )}
+      {canChoose && !isOnce && choices}
+      <div className="grid gap-1">
+        <p className="max-w-prose">
+          {isOnce ? once : always}{' '}
+          {!canChoose && !isOnce && (
+            <Button look="quiet" className="-my-2.5 px-1! text-accent" onClick={() => setShowChoices(true)}>
+              Change
+            </Button>
+          )}
+        </p>
+        {!isOnce && tool.browser === 'own' && <p className="max-w-prose text-soft">{agentsOnly(tool.name)}</p>}
+        {!isOnce && tool.account === 'personal' && (
+          <p className="max-w-prose text-soft">
+            {group ? 'Each person' : name} also needs their own account in {tool.name}.
+          </p>
+        )}
       </div>
-    </form>
+      {request.facts && (
+        <DecideFacts request={request} facts={request.facts} level={isOnce ? null : level} isGroup={Boolean(group)} />
+      )}
+      <DecisionBar>
+        {news ? (
+          <>
+            <p role="alert" className="font-medium wrap-anywhere">
+              {news}
+            </p>
+            <DecisionButtons>
+              <Button look="primary" onClick={onRead}>
+                Read it and decide
+              </Button>
+            </DecisionButtons>
+          </>
+        ) : (
+          <>
+            {question?.isOpen && (
+              <p className="wrap-anywhere">
+                <Status tone="wait">Waiting for {name}</Status>
+                <span className="text-soft"> to answer “{question.text}” You can still decide.</span>
+              </p>
+            )}
+            <Problem>{problem}</Problem>
+            <DecisionButtons>
+              <Button look="primary" pending={pending} onClick={() => void open()}>
+                {isOnce ? 'Allow this once' : group ? `Open for ${peopleWords(group.size)}` : `Open for ${name}`}
+              </Button>
+              <Button onClick={() => setWriting('decline')}>Decline</Button>
+              {!question?.isOpen && !request.isMine && (
+                <Button onClick={() => setWriting('question')}>Ask what for</Button>
+              )}
+            </DecisionButtons>
+          </>
+        )}
+      </DecisionBar>
+      {writing === 'decline' && (
+        <NoteDialog
+          title={`Decline ${name}’s request?`}
+          label={`What should ${name} do instead?`}
+          hint={`Optional. ${name} sees this${request.agent ? `, and so does ${request.agent}` : ''}.`}
+          confirm={(text) => (text ? 'Decline and send' : 'Decline')}
+          onSend={async (text) => await send({ type: 'decline', note: text })}
+          onClose={() => setWriting(null)}
+        />
+      )}
+      {writing === 'question' && (
+        <NoteDialog
+          title={`Ask ${name}`}
+          label="What do you want to know?"
+          hint={`The request stays open. ${name} sees this${request.agent ? `, and so does ${request.agent}` : ''}.`}
+          start="What do you need it for?"
+          required
+          confirm={() => 'Send question'}
+          onSend={async (text) => {
+            await askBack({ requestId: request.id, text });
+            notify(`${name} has your question`);
+          }}
+          onClose={() => setWriting(null)}
+        />
+      )}
+    </div>
   );
 }

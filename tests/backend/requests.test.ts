@@ -7,6 +7,7 @@ describe('requests', () => {
     const { as, personId, levelOf, waitingRequest } = await newCompany();
     await as('selin').mutation(api.requests.decide, {
       requestId: await waitingRequest(),
+      seen: { level: 'change', version: 0 },
       decision: { type: 'open', subject: { type: 'person', id: await personId('mira') }, level: 'change' },
     });
     expect(await levelOf('mira', 'billing')).toBe('change');
@@ -18,6 +19,7 @@ describe('requests', () => {
     const crew = await groupId('Refund crew');
     await as('selin').mutation(api.requests.decide, {
       requestId: await waitingRequest(),
+      seen: { level: 'change', version: 0 },
       decision: { type: 'open', subject: { type: 'group', id: crew }, level: 'change' },
     });
     const noor = await personId('noor');
@@ -34,6 +36,7 @@ describe('requests', () => {
     await expect(
       as('selin').mutation(api.requests.decide, {
         requestId: await waitingRequest(),
+        seen: { level: 'change', version: 0 },
         decision: { type: 'open', subject: { type: 'group', id: await groupId('Hardware') }, level: 'look' },
       }),
     ).rejects.toThrow('Choose Mira Adler');
@@ -46,6 +49,7 @@ describe('requests', () => {
     await t.run(async (ctx) => await ctx.db.insert('memberships', { groupId: hardware, personId: noor }));
     await as('tomasz').mutation(api.requests.decide, {
       requestId,
+      seen: { level: 'look', version: 0 },
       decision: { type: 'open', subject: { type: 'group', id: hardware }, level: 'look' },
     });
     expect(await levelOf('ines', 'dock')).toBe('change');
@@ -113,15 +117,14 @@ describe('requests', () => {
     await expect(askAndWithdraw()).rejects.toThrow('a lot of requests');
   });
 
-  test('declining needs a note and shows it to the person', async () => {
-    const { as, waitingRequest } = await newCompany();
-    const requestId = await waitingRequest();
-    const decline = (note: string) =>
-      as('selin').mutation(api.requests.decide, { requestId, decision: { type: 'decline', note } });
-    await expect(decline(' ')).rejects.toThrow('Say what Mira Adler should do instead');
-    await decline('Send refunds to me for now.');
+  test.each([
+    ['Send refunds to me for now.', 'Send refunds to me for now.'],
+    [' ', null],
+  ])('declining with the note "%s" shows it to the person', async (written, shown) => {
+    const { as, decide, waitingRequest } = await newCompany();
+    await decide('selin', await waitingRequest(), { type: 'decline', note: written });
     const billing = (await as('mira').query(api.tools.home, {})).find((tool) => tool.slug === 'billing');
-    expect(billing?.request).toMatchObject({ status: 'declined', note: 'Send refunds to me for now.' });
+    expect(billing?.request).toMatchObject({ status: 'declined', note: shown });
   });
 
   test('strangers cannot see or decide a request, and nobody decides twice', async () => {
@@ -130,6 +133,7 @@ describe('requests', () => {
     const mira = await personId('mira');
     const open = {
       requestId,
+      seen: { level: 'change' as const, version: 0 },
       decision: { type: 'open' as const, subject: { type: 'person' as const, id: mira }, level: 'look' as const },
     };
     await expect(as('mira').mutation(api.requests.decide, open)).rejects.toThrow('Only the owner');

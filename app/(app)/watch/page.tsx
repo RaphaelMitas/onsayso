@@ -135,7 +135,7 @@ function Locked({ scene }: { scene: Scene }) {
       </Said>
       {request?.status === 'declined' && (
         <Said by={request.decidedBy ?? owner.name}>
-          <p>Declined: “{request.note}”</p>
+          <p>{request.note ? `Declined: “${request.note}”` : 'Declined.'}</p>
           <Say label="Let the agent ask again" />
         </Said>
       )}

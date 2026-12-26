@@ -5,6 +5,7 @@ import type { Level, Subject } from './access';
 import { accessOf, covers, levelIn } from './access';
 import { levelWords } from './describe';
 import { refuse } from './refuse';
+import { forgetAttemptLater } from './requestFacts';
 import { isOnlyAdmin, log } from './viewer';
 
 const MAX_REQUESTS = 200;
@@ -93,6 +94,7 @@ export async function approve(
   how: { decidedBy: Id<'people'>; openedFor: Subject; openedLevel: Level },
 ) {
   await ctx.db.patch('requests', requestId, { status: 'approved', decidedAt: Date.now(), ...how });
+  await forgetAttemptLater(ctx, requestId);
   await requestDecided(ctx, requestId);
 }
 

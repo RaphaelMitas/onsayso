@@ -128,7 +128,8 @@ export const decide = mutation({
     if (remember && action.check === 'always') refuse('The owner wants a check every time.');
     await ctx.db.patch('calls', check.callId, { confirmedAt: Date.now() });
 
-    const rule = await ruleOn(ctx, { personId: person._id, actionId: action._id, door: 'agent' });
+    const { input } = check;
+    const rule = await ruleOn(ctx, { personId: person._id, actionId: action._id, door: 'agent', input });
     if (!rule.allowed) return await endCall(ctx, check.callId, { status: 'refused', problem: rule.problem });
     const problem = inputProblem(action.inputSchema, check.input);
     if (problem) return await endCall(ctx, check.callId, { status: 'failed', problem });
@@ -137,7 +138,7 @@ export const decide = mutation({
       await saveChoice(ctx, { personId: person._id, toolId: action.toolId, key: action.name, choice: 'run' });
     }
     await ctx.db.patch('checks', checkId, { status: 'running' });
-    await startCall(ctx, check.callId);
+    await startCall(ctx, check.callId, rule.passId);
     await ctx.scheduler.runAfter(0, internal.calls.runApproved, { callId: check.callId });
   },
 });

@@ -82,7 +82,7 @@ export function Timeline({ calls, openings = [], who, status, onMore, empty }: T
 
 function OpeningEntry({ opening }: { opening: Opening }) {
   const { me } = useViewer();
-  const { kind, tool, level, note } = opening;
+  const { kind, tool, level, note, once } = opening;
   const by = opening.by ?? 'Someone';
   if (kind === 'declined') {
     return (
@@ -94,6 +94,7 @@ function OpeningEntry({ opening }: { opening: Opening }) {
       </>
     );
   }
+  if (once) return <p className="font-medium">{`${by} allowed one action in ${tool}, once`}</p>;
   const opened = by === me.name ? `You opened ${tool} for yourself` : `${by} opened ${tool} for you`;
   return (
     <p className="font-medium">

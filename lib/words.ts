@@ -71,4 +71,8 @@ export function momentWords(time: number, now: number) {
   return dayWords(time, now) === 'Today' ? `at ${clock(time)}` : `on ${dayMonth(time)} at ${clock(time)}`;
 }
 
+export function whenWords(time: number, now: number) {
+  return dayWords(time, now) === 'Today' ? `today at ${clock(time)}` : `on ${dayMonth(time)}`;
+}
+
 export const monthWords = (month: string) => monthYear(Date.parse(`${month}-01`));

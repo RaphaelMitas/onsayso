@@ -1,16 +1,24 @@
 'use client';
 
+import { useMutation, useQuery } from 'convex/react';
 import { useSearchParams } from 'next/navigation';
 import type { ReactNode } from 'react';
+import { useCallback } from 'react';
+import { api } from '@/convex/_generated/api';
 import { peopleWords } from '@/convex/lib/describe';
 import { ownSignIn } from '@/lib/doors';
 import { useNow } from '@/lib/useNow';
+import { useRun } from '@/lib/useRun';
 import { doingWords, firstName, momentWords } from '@/lib/words';
 import { useViewer } from '../shell/viewer';
 import { BackToWatching } from '../watch/BackToWatching';
-import { ButtonLink } from '../ui/Button';
+import { Button, ButtonLink } from '../ui/Button';
+import { CopyBlock } from '../ui/Copy';
+import { Problem } from '../ui/Message';
+import { notify } from '../ui/Notice';
 import { Page } from '../ui/Page';
 import { Status } from '../ui/Status';
+import { deciderWords } from './outcomeWords';
 import type { RequestDetails } from './RequestReason';
 import { RequestReason } from './RequestReason';
 
@@ -21,19 +29,23 @@ type ResultProps = {
   focus: boolean;
 };
 
-export function RequestResult({ request, mark, back, focus }: ResultProps) {
-  const { me } = useViewer();
-  const isWatching = useSearchParams().get('from') === 'watch';
-  const now = useNow();
-  const { tool, person, isMine, openedFor } = request;
+const onceStates = {
+  ready: { tone: 'ok', word: 'Allowed once', text: 'It has not been used yet. Nothing else was opened.' },
+  used: { tone: 'ok', word: 'Allowed once', text: 'It was used. Nothing else was opened.' },
+  gone: { tone: 'off', word: 'Taken back', text: 'It was taken back before it was used.' },
+} as const;
+
+function resultOf(request: RequestDetails, decider: string) {
+  const { tool, person, isMine, openedFor, once } = request;
   const name = firstName(person.name);
-  const decider = request.decidedBy === me.name ? 'You' : firstName(request.decidedBy ?? 'Someone');
   const level = request.openedLevel ?? request.level;
   const doing = doingWords(level === 'change' ? [...request.can.look, ...request.can.change] : request.can.look, level);
   const isGroup = openedFor?.subject.type === 'group';
-  const manageHref = `/tools/${tool.slug}?tab=people`;
-
-  const results = {
+  const nothing = 'Nothing was opened.';
+  if (once) {
+    return { ...onceStates[once], title: `${decider} allowed this once${isMine ? '' : ` for ${name}`}` };
+  }
+  return {
     approved: {
       tone: 'ok' as const,
       word: 'Open',
@@ -44,18 +56,25 @@ export function RequestResult({ request, mark, back, focus }: ResultProps) {
       tone: 'no' as const,
       word: 'Declined',
       title: `${decider} declined ${isMine ? 'your' : `${name}’s`} request`,
-      text: 'Nothing was opened.',
+      text: nothing,
     },
     withdrawn: {
       tone: 'off' as const,
       word: 'Withdrawn',
       title: `${isMine ? 'You' : name} withdrew the request`,
-      text: 'Nothing was opened.',
+      text: nothing,
     },
     waiting: { tone: 'wait' as const, word: 'Waiting', title: tool.name, text: '' },
-  };
-  const result = results[request.status];
+  }[request.status];
+}
 
+export function RequestResult({ request, mark, back, focus }: ResultProps) {
+  const { me } = useViewer();
+  const now = useNow();
+  const { tool, isMine } = request;
+  const decider = deciderWords(request, me.name);
+  const result = resultOf(request, decider);
+  const isLess = request.openedLevel === 'look' && request.level === 'change';
   return (
     <Page
       back={back}
@@ -75,35 +94,100 @@ export function RequestResult({ request, mark, back, focus }: ResultProps) {
       }
     >
       <div className="grid gap-3">
-        <p className="max-w-prose text-base">{result.text}</p>
+        <p className="max-w-prose text-base">
+          {result.text}
+          {isLess && isMine && ' That is less than you asked for.'}
+        </p>
         {request.note && (
           <p className="max-w-prose text-base">
-            {decider} wrote: <span className="font-medium">“{request.note}”</span>
-          </p>
-        )}
-        {request.status === 'approved' && isMine && request.agent && (
-          <p className="max-w-prose text-base">
-            If {request.agent} is still waiting, it carries on by itself. If it has stopped, tell it:{' '}
-            <span className="font-medium">go on</span>.
+            {request.decidedBy === me.name ? 'You' : firstName(request.decidedBy ?? 'Someone')} wrote:{' '}
+            <span className="font-medium">“{request.note}”</span>
           </p>
         )}
         {request.status === 'approved' && tool.account === 'personal' && (
           <p className="max-w-prose text-soft">
-            {isMine ? 'You also need your' : `${name} also needs their`} own account in {tool.name}.
+            {isMine ? 'You also need your' : `${firstName(request.person.name)} also needs their`} own account in{' '}
+            {tool.name}.
           </p>
         )}
-        <div className="mt-1 flex flex-wrap gap-2">
-          {isMine ? (
-            <ButtonLink href={`/tools/${tool.slug}`}>Go to {tool.name}</ButtonLink>
-          ) : (
-            <>
-              {isWatching && <BackToWatching person={person.name} />}
-              <ButtonLink href={manageHref}>See who can use {tool.name}</ButtonLink>
-            </>
-          )}
-        </div>
+        {isMine && request.goOn && request.agent && (
+          <div className="grid max-w-prose gap-2">
+            <p className="text-base">
+              If {request.agent} is still waiting, it carries on by itself. If it has stopped, tell it:
+            </p>
+            <CopyBlock text={request.goOn} label={`What to tell ${request.agent}`} isProse />
+          </div>
+        )}
+        {isMine ? <AskerSteps request={request} /> : <DeciderSteps request={request} now={now} />}
       </div>
       <RequestReason request={request} />
     </Page>
+  );
+}
+
+function AskerSteps({ request }: { request: RequestDetails }) {
+  const seen = useMutation(api.requests.seen);
+  const { id: requestId, tool } = request;
+  const markSeen = useCallback(
+    (node: HTMLElement | null) => {
+      if (node) void seen({ requestId });
+    },
+    [seen, requestId],
+  );
+  return (
+    <div ref={markSeen} className="mt-1 flex flex-wrap gap-2">
+      <ButtonLink href={`/tools/${tool.slug}`}>Go to {tool.name}</ButtonLink>
+    </div>
+  );
+}
+
+function DeciderSteps({ request, now }: { request: RequestDetails; now: number }) {
+  const { tool, person, undoUntil, once } = request;
+  const isWatching = useSearchParams().get('from') === 'watch';
+  const inbox = useQuery(api.requests.inbox);
+  const waiting = inbox?.yours ?? [];
+  const undo = useMutation(api.requests.undo);
+  const takeBack = useMutation(api.passes.takeBack);
+  const { run, pending, problem } = useRun();
+  const canUndo = undoUntil !== null && now < undoUntil;
+  const [next] = waiting;
+  return (
+    <>
+      <Problem>{problem}</Problem>
+      {inbox && !next && <p className="text-soft">Nobody else is waiting for you.</p>}
+      <div className="mt-1 flex flex-wrap gap-2">
+        {isWatching && <BackToWatching person={person.name} />}
+        {next && (
+          <ButtonLink href={`/requests/${next.id}`} look={isWatching ? 'secondary' : 'primary'}>
+            Next request ({waiting.length} left)
+          </ButtonLink>
+        )}
+        {canUndo && (
+          <Button
+            pending={pending}
+            onClick={() =>
+              void run(async () => {
+                await undo({ requestIds: [request.id] });
+                notify('The request waits again');
+              })
+            }
+          >
+            Undo
+          </Button>
+        )}
+        {once === 'ready' && !canUndo && (
+          <Button
+            look="danger"
+            pending={pending}
+            onClick={() => void run(async () => void (await takeBack({ requestId: request.id })))}
+          >
+            Take it back
+          </Button>
+        )}
+        {request.canManage && request.status === 'approved' && (
+          <ButtonLink href={`/tools/${tool.slug}?tab=people`}>See who can use {tool.name}</ButtonLink>
+        )}
+      </div>
+    </>
   );
 }

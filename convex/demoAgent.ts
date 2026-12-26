@@ -9,7 +9,9 @@ import { covers, levelOn } from './lib/access';
 import { checkOf } from './lib/gateway';
 import { nameOf } from './lib/present';
 import { refuse } from './lib/refuse';
+import { openPass } from './lib/passes';
 import { SCRIPTED_AGENT } from './lib/scriptedAgent';
+import { findAction } from './lib/toolNames';
 import { requirePerson } from './lib/viewer';
 import { waitForAnswer } from './lib/waitForAnswer';
 import type { Progress } from './mcpData';
@@ -19,9 +21,11 @@ import { recordsOf, refundsOf } from './samples';
 import { latestRequest, toolCalled } from './tools';
 
 const agent = { name: SCRIPTED_AGENT, verified: false };
+const REFUND_ACTION = 'billing_create_refund';
 const RECENT_CALLS = 50;
 const WAIT_MS = 5 * 60_000;
 const refund = { ride: '88213', rider: 'Jule Peters', amount: '14.20' };
+const input = JSON.stringify(refund);
 const wish = `Refund ride ${refund.ride}, the dock never locked.`;
 
 async function latestScripted(ctx: QueryCtx, personId: Id<'people'>) {
@@ -72,14 +76,21 @@ export const scene = query({
   },
 });
 
+async function mayRefund(ctx: QueryCtx, person: Doc<'people'>, tool: Doc<'tools'>) {
+  if (covers(await levelOn(ctx, person, tool), 'change')) return true;
+  const tried = await findAction(ctx, person, REFUND_ACTION);
+  return (
+    tried !== undefined && (await openPass(ctx, { personId: person._id, actionId: tried.action._id, input })) !== null
+  );
+}
+
 async function tryRefund(ctx: MutationCtx, person: Doc<'people'>, tool: Doc<'tools'>) {
-  if (covers(await levelOn(ctx, person, tool), 'change')) {
+  if (await mayRefund(ctx, person, tool)) {
     for (const { _id } of refundsOf(await recordsOf(ctx, tool.slug), refund.ride)) {
       await ctx.db.delete('sampleRecords', _id);
     }
   }
-  const input = JSON.stringify(refund);
-  return await startAction(ctx, { personId: person._id, agent, name: 'billing_create_refund', input });
+  return await startAction(ctx, { personId: person._id, agent, name: REFUND_ACTION, input });
 }
 
 export const begin = internalMutation({
@@ -90,7 +101,9 @@ export const begin = internalMutation({
     const started = await tryRefund(ctx, person, tool);
     if (started.type !== 'refused' || !started.locked) return started;
     const { level } = started.locked;
-    const requestId = await openRequest(ctx, { person, tool, level, reason: wish, agent: SCRIPTED_AGENT });
+    const tried = await findAction(ctx, person, REFUND_ACTION);
+    const attempt = tried && { action: tried.action, input };
+    const requestId = await openRequest(ctx, { person, tool, level, reason: wish, agent: SCRIPTED_AGENT, attempt });
     const refused = await latestScripted(ctx, person._id);
     if (refused) {
       const waiting = { personId: person._id, requestId, refusedId: refused._id };
@@ -114,7 +127,7 @@ export const goOn = internalMutation({
   handler: async (ctx, { personId, refusedId }): Promise<Started | null> => {
     const person = await ctx.db.get('people', personId);
     const tool = await toolCalled(ctx, 'billing');
-    if (!person || !tool || !covers(await levelOn(ctx, person, tool), 'change')) return null;
+    if (!person || !tool || !(await mayRefund(ctx, person, tool))) return null;
     return (await isLatest(ctx, personId, refusedId)) ? await tryRefund(ctx, person, tool) : null;
   },
 });

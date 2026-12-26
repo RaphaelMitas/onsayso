@@ -23,7 +23,7 @@ export default function ToolsPage() {
   const { me, company } = useViewer();
   const tools = useQuery(api.tools.home);
   const checks = useQuery(api.checks.waiting) ?? [];
-  const inbox = useQuery(api.requests.inbox, me.isAdmin || me.ownsTools ? {} : 'skip')?.yours ?? [];
+  const inbox = useQuery(api.requests.inbox)?.yours ?? [];
   const addLabel = useAddLabel();
   const [text, setText] = useState('');
 

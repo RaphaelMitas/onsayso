@@ -64,14 +64,15 @@ describe('the scripted agent while it waits', () => {
 
   async function waitingAgent() {
     const company = await newCompanyWithAgents();
-    const { t, as, personId, waitingRequest } = company;
+    const { t, as, decide, personId, waitingRequest } = company;
     const say = async () => await as('mira').action(api.demoAgent.say, {});
     const scene = async () => await as('mira').query(api.demoAgent.scene, {});
     const pass = async (ms: number) => await vi.advanceTimersByTimeAsync(ms);
     const open = async (level: 'look' | 'change' = 'change') =>
-      await as('selin').mutation(api.requests.decide, {
-        requestId: await waitingRequest(),
-        decision: { type: 'open', subject: { type: 'person', id: await personId('mira') }, level },
+      await decide('selin', await waitingRequest(), {
+        type: 'open',
+        subject: { type: 'person', id: await personId('mira') },
+        level,
       });
     const checks = async () => await t.run(async (ctx) => await ctx.db.query('checks').take(10));
     const requests = async () => await t.run(async (ctx) => await ctx.db.query('requests').take(10));

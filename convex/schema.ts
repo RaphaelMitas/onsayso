@@ -35,6 +35,7 @@ export const eventKind = v.union(
   v.literal('request.approved'),
   v.literal('request.declined'),
   v.literal('request.withdrawn'),
+  v.literal('request.changed'),
   v.literal('group.created'),
   v.literal('group.changed'),
   v.literal('group.removed'),
@@ -93,6 +94,7 @@ export default defineSchema({
     .index('by_directory_user', ['directoryUserId'])
     .index('by_status', ['status'])
     .index('by_admin', ['isAdmin', 'status'])
+    .index('by_stand_in', ['standIn.personId'])
     .searchIndex('search_name', { searchField: 'name', filterFields: ['status'] }),
 
   groups: defineTable({
@@ -175,11 +177,14 @@ export default defineSchema({
     agent: v.optional(v.string()),
     status: v.union(v.literal('waiting'), v.literal('approved'), v.literal('declined'), v.literal('withdrawn')),
     decidedBy: v.optional(v.id('people')),
+    decidedFor: v.optional(v.id('people')),
     decidedAt: v.optional(v.number()),
     note: v.optional(v.string()),
     openedLevel: v.optional(level),
     openedFor: v.optional(subject),
     openedOnce: v.optional(v.boolean()),
+    heldBefore: v.optional(v.union(level, v.null())),
+    seenAt: v.optional(v.number()),
     attempt: v.optional(v.object({ actionId: v.id('actions'), input: v.string(), label: v.string() })),
     earlier: v.optional(
       v.array(v.object({ level, reason: v.string(), agent: v.optional(v.string()), at: v.number() })),
@@ -193,6 +198,8 @@ export default defineSchema({
   })
     .index('by_person', ['personId', 'toolId'])
     .index('by_decision', ['personId', 'status', 'decidedAt'])
+    .index('by_tool_decision', ['toolId', 'decidedAt'])
+    .index('by_time_decided', ['decidedAt'])
     .index('by_tool', ['toolId', 'status'])
     .index('by_status', ['status', 'escalated'])
     .index('by_reminder', ['status', 'remindedAt']),
@@ -358,9 +365,11 @@ export default defineSchema({
     requestId: v.id('requests'),
     openedBy: v.id('people'),
     usedAt: v.optional(v.number()),
+    callId: v.optional(v.id('calls')),
   })
     .index('by_person', ['personId', 'actionId'])
-    .index('by_request', ['requestId']),
+    .index('by_request', ['requestId'])
+    .index('by_use', ['usedAt']),
 
   agentsSeen: defineTable({
     personId: v.id('people'),

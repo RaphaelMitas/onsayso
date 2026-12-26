@@ -92,7 +92,11 @@ describe('what a person sees about themselves', () => {
   test('answers to requests show who decided, newest first, and only the own ones', async () => {
     const { as, personId, waitingRequest } = await newCompany();
     const decline = { type: 'decline' as const, note: 'Send refunds to me.' };
-    await as('selin').mutation(api.requests.decide, { requestId: await waitingRequest(), decision: decline });
+    await as('selin').mutation(api.requests.decide, {
+      requestId: await waitingRequest(),
+      seen: { level: 'change', version: 0 },
+      decision: decline,
+    });
     expect(await as('mira').query(api.activity.opened, {})).toMatchObject([
       { kind: 'declined', by: 'Selin Kaya', slug: 'billing', level: 'change', note: 'Send refunds to me.' },
     ]);
@@ -102,7 +106,7 @@ describe('what a person sees about themselves', () => {
     const requestId = await as('mira').mutation(api.requests.make, again);
     const subject = { type: 'person' as const, id: await personId('mira') };
     const decision = { type: 'open' as const, subject, level: 'look' as const };
-    await as('selin').mutation(api.requests.decide, { requestId, decision });
+    await as('selin').mutation(api.requests.decide, { requestId, seen: { level: 'change', version: 0 }, decision });
     const opened = await as('mira').query(api.activity.opened, {});
     expect(opened.map(({ kind, level }) => [kind, level])).toEqual([
       ['opened', 'look'],

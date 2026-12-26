@@ -9,6 +9,7 @@ import { useState } from 'react';
 import { leave } from '@/app/actions';
 import { api } from '@/convex/_generated/api';
 import { plural } from '@/convex/lib/describe';
+import { Answers } from '../requests/Answers';
 import { IconButton } from '../ui/Button';
 import { Dialog } from '../ui/Dialog';
 import {
@@ -40,12 +41,11 @@ const manage: Item[] = [
 
 function useItems() {
   const { me, company } = useViewer();
-  const decides = me.isAdmin || me.ownsTools;
-  const counts = useQuery(api.requests.counts, decides ? {} : 'skip');
+  const counts = useQuery(api.requests.counts);
   const canSeeUsage = useQuery(api.usage.canSee, me.isAdmin ? 'skip' : {});
   const main: Item[] = [
     { href: '/', label: 'Tools', icon: ToolsIcon },
-    ...(decides ? [{ href: '/requests', label: 'Requests', icon: RequestsIcon, count: counts?.yours }] : []),
+    { href: '/requests', label: 'Requests', icon: RequestsIcon, count: counts?.yours },
     { href: '/groups', label: 'Groups', icon: GroupsIcon },
     { href: '/activity', label: 'My activity', icon: ActivityIcon },
     { href: '/connect', label: 'Connect an agent', icon: ConnectIcon },
@@ -157,7 +157,7 @@ function BottomBar() {
   return (
     <nav
       aria-label="Main"
-      className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-side pb-[env(safe-area-inset-bottom)] md:hidden print:hidden"
+      className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-side pb-[env(safe-area-inset-bottom)] in-[body:has([data-decision-bar])]:hidden md:hidden print:hidden"
     >
       <ul className="grid grid-cols-4">
         {main.slice(0, 3).map((item) => (
@@ -214,6 +214,7 @@ export function Shell({ children }: { children: ReactNode }) {
         </div>
       </div>
       <BottomBar />
+      <Answers />
       <Notices />
     </>
   );

@@ -2,7 +2,7 @@ import { v } from 'convex/values';
 import type { Doc, Id } from './_generated/dataModel';
 import type { MutationCtx } from './_generated/server';
 import { env, internalMutation, mutation, query } from './_generated/server';
-import { DEMO_DOCK, DEMO_OFFICE, demoGroups, demoPeople, demoRecords, demoTools } from './lib/demoCompany';
+import { DEMO_DOCK, DEMO_OFFICE, demoAttempt, demoGroups, demoPeople, demoRecords, demoTools } from './lib/demoCompany';
 import { refuse } from './lib/refuse';
 import { saveSettings } from './lib/settings';
 import { monthOf } from './lib/usage';
@@ -110,12 +110,17 @@ async function fill(ctx: MutationCtx, wiring?: Map<string, Wiring>) {
   const mira = pick(people, 'mira');
   const lena = pick(people, 'lena');
   const billing = pick(tools, 'billing');
+  const refund = await ctx.db
+    .query('actions')
+    .withIndex('by_tool', (q) => q.eq('toolId', billing).eq('name', 'create_refund'))
+    .unique();
   await ctx.db.insert('requests', {
     personId: lena,
     toolId: billing,
     level: 'change',
     reason: 'Refund ride 88190, it was charged twice.',
     agent: 'Claude',
+    attempt: refund ? { actionId: refund._id, ...demoAttempt } : undefined,
     status: 'waiting',
     escalated: false,
   });

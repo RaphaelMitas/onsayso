@@ -62,7 +62,11 @@ export function LockedToolRow({ tool }: ToolProps) {
           {tool.request?.status === 'declined' ? (
             <>
               <Status tone="no">{firstName(tool.request.decidedBy ?? 'The owner')} declined</Status>
-              <span aria-hidden="true"> · </span>“{tool.request.note}”
+              {tool.request.note && (
+                <>
+                  <span aria-hidden="true"> · </span>“{tool.request.note}”
+                </>
+              )}
             </>
           ) : (
             <>

@@ -1,0 +1,24 @@
+import type { FunctionReturnType } from 'convex/server';
+import type { api } from '@/convex/_generated/api';
+import { firstName } from '@/lib/words';
+import type { Tone } from '../ui/Status';
+
+export type Outcome = FunctionReturnType<typeof api.requests.mine>[number];
+
+export function deciderWords({ decidedBy, decidedFor }: Pick<Outcome, 'decidedBy' | 'decidedFor'>, me?: string) {
+  if (decidedBy === me) return 'You';
+  const by = firstName(decidedBy ?? 'Someone');
+  return decidedFor ? `${by} for ${firstName(decidedFor)}` : by;
+}
+
+export function stateOf({ status, once }: Pick<Outcome, 'status' | 'once'>): { tone: Tone; word: string } {
+  if (once === 'ready') return { tone: 'ok', word: 'Allowed once, not used yet' };
+  if (once === 'used') return { tone: 'ok', word: 'Allowed once, used' };
+  if (once === 'gone') return { tone: 'off', word: 'Taken back' };
+  return {
+    approved: { tone: 'ok' as const, word: 'Opened' },
+    declined: { tone: 'no' as const, word: 'Declined' },
+    withdrawn: { tone: 'off' as const, word: 'Withdrawn' },
+    waiting: { tone: 'wait' as const, word: 'Waiting' },
+  }[status];
+}

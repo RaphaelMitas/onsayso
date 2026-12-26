@@ -142,7 +142,11 @@ function Locked({ tool }: { tool: ToolDetails }) {
         {tool.request?.status === 'declined' && (
           <p>
             <Status tone="no">{firstName(tool.request.decidedBy ?? 'The owner')} declined</Status>
-            <span aria-hidden="true"> · </span>“{tool.request.note}”
+            {tool.request.note && (
+              <>
+                <span aria-hidden="true"> · </span>“{tool.request.note}”
+              </>
+            )}
           </p>
         )}
         {all.length > 0 && <p className="max-w-prose">People use it to {doingWords(all, 'change')}.</p>}
