@@ -1,4 +1,5 @@
 import type { Infer } from 'convex/values';
+import { countYes } from './lib/counts';
 import { v } from 'convex/values';
 import type { Doc, Id } from './_generated/dataModel';
 import type { MutationCtx, QueryCtx } from './_generated/server';
@@ -547,6 +548,7 @@ async function settle(ctx: MutationCtx, { actor, requestId, seen: shown, decisio
   } else if (made.type === 'once') {
     await ctx.db.patch('requests', requestId, { status: 'approved', openedOnce: true, ...answer });
     await givePass(ctx, actor, asked);
+    await countYes(ctx, requestId, answer.decidedAt);
     const action = request.attempt && (await ctx.db.get('actions', request.attempt.actionId));
     const detail = `${forOwner}Allowed “${action?.title}” once for ${person.name}`;
     await log(ctx, { kind: 'pass.given', ...entry, detail });

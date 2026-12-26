@@ -12,8 +12,9 @@ const everyone = [
   '/wishes',
   '/what-we-store',
 ];
-const owner = ['/requests', '/tools/billing', '/usage'];
-const admin = ['/access', '/changes', '/wishes', '/usage', '/settings', '/welcome', '/requests'];
+const owner = ['/requests', '/tools/billing', '/usage', '/report/what-can-change'];
+const numbers = ['/overview', '/overview/pilot', '/report', '/report/what-can-change', '/usage'];
+const admin = ['/access', '/changes', '/wishes', '/settings', '/welcome', '/requests', ...numbers];
 
 const visits = [
   { name: 'Noor Haddad', paths: everyone },

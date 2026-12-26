@@ -275,3 +275,46 @@ export const demoWishes = [
     text: 'A shared calendar for the repair vans, so we stop booking them twice.',
   },
 ];
+
+export const demoTimeBefore = 'about 3 days, with a ticket to IT';
+
+export const demoEarlierUsage: Record<string, DemoTool['usage'][]> = {
+  tickets: [
+    { uses: 1620, people: 11, agents: { Claude: 880, Browser: 590, Cursor: 150 } },
+    { uses: 1010, people: 8, agents: { Browser: 640, Claude: 310, Cursor: 60 } },
+  ],
+  rider: [
+    { uses: 1180, people: 6, agents: { Browser: 820, Claude: 360 } },
+    { uses: 1095, people: 5, agents: { Browser: 905, Claude: 190 } },
+  ],
+  billing: [
+    { uses: 402, people: 5, agents: { Claude: 214, Browser: 188 } },
+    { uses: 371, people: 4, agents: { Browser: 283, Claude: 88 } },
+  ],
+  dock: [
+    { uses: 71, people: 3, agents: { Cursor: 40, Browser: 31 } },
+    { uses: 58, people: 3, agents: { Browser: 40, Cursor: 18 } },
+  ],
+  stock: [
+    { uses: 38, people: 2, agents: { Browser: 38 } },
+    { uses: 44, people: 2, agents: { Browser: 44 } },
+  ],
+};
+
+export const demoCounts = [
+  {
+    people: { use: 12, agent: 7, change: 6, yes: 5 },
+    change: { confirmed: 48, direct: 167, stopped: 5, expired: 4, refused: 11 },
+    yes: { 15: 3, 60: 3, 240: 1, 1440: 1 },
+  },
+  {
+    people: { use: 11, agent: 6, change: 5, yes: 5 },
+    change: { confirmed: 31, direct: 118, stopped: 4, expired: 3, refused: 9 },
+    yes: { 15: 2, 60: 4, 240: 2, 1440: 2 },
+  },
+  {
+    people: { use: 9, agent: 5, change: 5, yes: 5 },
+    change: { confirmed: 9, direct: 41, stopped: 2, expired: 3, refused: 6 },
+    yes: { 15: 1, 60: 2, 240: 3, 1440: 3, 2880: 1 },
+  },
+];

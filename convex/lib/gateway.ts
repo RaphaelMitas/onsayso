@@ -5,6 +5,7 @@ import type { MutationCtx, QueryCtx } from '../_generated/server';
 import type { agent, callStatus, door } from '../schema';
 import { accessOf, covers, levelIn, ruleFor } from './access';
 import { choiceFor } from './agentChoice';
+import { countEnding, countPerson } from './counts';
 import { inputProblem, readInput } from './input';
 import { appLink } from './links';
 import { maskedInputs, maskedLabel, maskedText } from './mask';
@@ -117,6 +118,7 @@ export async function recordCall(
   },
 ) {
   const { tool, action, agent, input } = args;
+  if (args.status === 'refused') await countEnding(ctx, { ...args, actionId: action?._id }, 'refused');
   return await ctx.db.insert('calls', {
     personId: args.personId,
     toolId: tool._id,
@@ -139,6 +141,7 @@ export async function countCall(ctx: MutationCtx, callId: Id<'calls'>) {
   const call = await ctx.db.get('calls', callId);
   if (!call) return;
   await countUse(ctx, { toolId: call.toolId, personId: call.personId, through: usageLabel(call) });
+  await countPerson(ctx, call);
 }
 
 export async function countSoon(ctx: MutationCtx, callId: Id<'calls'>) {
@@ -172,6 +175,7 @@ export async function endCall(ctx: MutationCtx, callId: Id<'calls'>, { status, p
   const tool = await ctx.db.get('tools', call.toolId);
   const why = tool?.logInputs ? call.why : undefined;
   await ctx.db.patch('calls', callId, { status, problem: problem?.slice(0, MAX_PROBLEM), why });
+  await countEnding(ctx, call, status);
   const job = await jobOf(ctx, callId);
   if (job) await ctx.db.delete('jobs', job._id);
   const check = await checkOf(ctx, callId);

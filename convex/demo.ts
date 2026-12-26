@@ -7,12 +7,17 @@ import {
   DEMO_OFFICE,
   demoAttempt,
   demoChanges,
+  demoCounts,
+  demoEarlierUsage,
   demoGroups,
   demoPeople,
   demoRecords,
+  demoTimeBefore,
   demoTools,
   demoWishes,
 } from './lib/demoCompany';
+import { fillCounts } from './lib/demoNumbers';
+import { monthBefore } from './lib/months';
 import { refuse } from './lib/refuse';
 import { saveSettings } from './lib/settings';
 import { monthOf } from './lib/usage';
@@ -49,7 +54,12 @@ function pick<T>(map: Map<string, T>, key: string) {
 }
 
 async function fill(ctx: MutationCtx, wiring?: Map<string, Wiring>) {
-  await saveSettings(ctx, { companyName: 'Rackline', emailDomains: ['rackline.example'], setupDone: true });
+  await saveSettings(ctx, {
+    companyName: 'Rackline',
+    emailDomains: ['rackline.example'],
+    setupDone: true,
+    requestTimeBefore: demoTimeBefore,
+  });
 
   const people = new Map<string, Id<'people'>>();
   for (const { key, name, team, isAdmin } of demoPeople) {
@@ -93,7 +103,9 @@ async function fill(ctx: MutationCtx, wiring?: Map<string, Wiring>) {
       logInputs: true,
     });
     tools.set(tool.slug, toolId);
-    await ctx.db.insert('usage', { toolId, month, ...usage });
+    for (const [ago, counted] of [usage, ...demoEarlierUsage[tool.slug]].entries()) {
+      await ctx.db.insert('usage', { toolId, month: monthBefore(month, ago), ...counted });
+    }
     for (const { input, ...action } of actions) {
       await ctx.db.insert('actions', {
         ...action,
@@ -115,6 +127,7 @@ async function fill(ctx: MutationCtx, wiring?: Map<string, Wiring>) {
     }
   }
 
+  await fillCounts(ctx, { month, counts: demoCounts, personIds: [...people.values()] });
   for (const record of demoRecords) await ctx.db.insert('sampleRecords', record);
 
   for (const { person, supporters, text } of demoWishes) {

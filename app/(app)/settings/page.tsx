@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery } from 'convex/react';
 import type { FunctionArgs } from 'convex/server';
+import { BeforeYouSign } from '@/components/report/BeforeYouSign';
 import { CompanyForm } from '@/components/settings/CompanyForm';
 import { EveryoneTools } from '@/components/settings/EveryoneTools';
 import { Guardian } from '@/components/settings/Guardian';
@@ -67,6 +68,7 @@ export default function SettingsPage() {
       <Section title="Tell everyone" note="Send this to your company when you are ready.">
         <InviteMessage settings={settings} />
       </Section>
+      <BeforeYouSign>What it costs, who runs it, what happens when something is down, and how to leave:</BeforeYouSign>
     </Page>
   );
 }

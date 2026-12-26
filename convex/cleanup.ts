@@ -59,12 +59,17 @@ export const daily = internalMutation({
     for (const { _id } of agentsSeen) await ctx.db.delete('agentsSeen', _id);
     for (const { _id } of oldViews) await ctx.db.delete('recordViews', _id);
     for (const { _id } of oldSearches) await ctx.db.delete('toolSearches', _id);
+    const monthSeen = await ctx.db
+      .query('monthSeen')
+      .withIndex('by_month', (q) => q.lt('month', monthOf(now)))
+      .take(BATCH);
     for (const { _id } of calls) await ctx.db.delete('calls', _id);
     for (const { _id } of checks) await ctx.db.delete('checks', _id);
     for (const { _id } of tickets) await ctx.db.delete('tickets', _id);
     for (const { _id } of jobs) await ctx.db.delete('jobs', _id);
     for (const { _id } of usageSeen) await ctx.db.delete('usageSeen', _id);
-    if ([calls, checks, tickets, jobs, usageSeen, agentsSeen].some((rows) => rows.length === BATCH)) {
+    for (const { _id } of monthSeen) await ctx.db.delete('monthSeen', _id);
+    if ([calls, checks, tickets, jobs, usageSeen, agentsSeen, monthSeen].some((rows) => rows.length === BATCH)) {
       await ctx.scheduler.runAfter(0, internal.cleanup.daily, {});
     }
   },

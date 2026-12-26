@@ -4,6 +4,8 @@ Let everyone's AI agent do real work in your company's tools, with only the acce
 
 People connect Claude, ChatGPT or Cursor once to one company address. Their agents can then use the tools that person can use. If a tool is locked, the agent asks its owner and waits. One yes opens it for the person and their agents, and the agent carries on. Every action through this address is recorded with the person, the agent and the tool. You run the app yourself, one deployment per company.
 
+This is new software. It runs in a demo and in tests, but no company has used it for months yet, and nobody is on call for it. What it costs, how much work it is, what happens when a service is down and how to leave is in [Before you sign](docs/before-you-sign.md).
+
 ## Try it
 
 You need Node 26 and pnpm. No accounts.
@@ -38,7 +40,8 @@ flowchart TD
 - **Agents never get more than their person.** Per action you choose "go ahead", "ask me first" or "never". Owners can require a check every time. Agents can ask for access, but can't approve it or change groups.
 - **Browser and agent together:** a tool that checks access here opens and closes in both places at once. Cloud apps such as Linear decide themselves who can sign in to their website, so approving one opens it for agents only.
 - **Nobody opens a tool for just themselves**, with two exceptions: the only admin, and whoever adds a cloud app that uses their own account. An admin may open a tool for everyone, or for a group of at least 3 people they are in. That is marked, and the owner and the other admins are told.
-- **Records:** usage numbers have no names. Your own record is yours. An admin needs a reason to open it, and you can see that it happened. The page "What we store" lists everything.
+- **Numbers:** they have no names, and stay hidden below 5 people. "This week" shows admins what needs them, "The last three months" is one page to print, and "What AI apps can change here" lists every action that changes something and who has to say yes.
+- **Records:** your own record is yours. An admin needs a reason to open it, and you can see that it happened. The page "What we store" lists everything.
 
 ## Set it up for a company
 
@@ -59,7 +62,7 @@ Convex hosts the database and the agent address. You host the web app anywhere N
 
 4. In WorkOS, turn on Client ID Metadata Documents, and add the address from the page "Connect your AI app" as resource indicator. Agents that register another way are recorded as "Unknown agent".
 5. Run `npx convex deploy`, then `pnpm build` and `pnpm start` on your host.
-6. Sign in as the admin. The app walks you through the rest. For a small pilot, leave the email domains empty and invite people one by one.
+6. Sign in as the admin. The app walks you through the rest. For a small pilot, leave the email domains empty, invite people one by one, and choose "Start with one group instead" at the end.
 
 Never set `DEMO_JWKS` or `DEMO_PRIVATE_JWK` on a real deployment. They let anyone sign in as anyone.
 
