@@ -40,7 +40,7 @@ export default function ChecksPage() {
           ))}
         </ul>
       )}
-      <YesToAll checks={waiting.filter(isKnown)} />
+      <YesToAll key={shown.length} checks={waiting.filter(isKnown)} />
       {fresh.length > 0 && shown.length > 0 && (
         <Hint>
           <div className="flex flex-wrap items-center justify-between gap-3" role="status">

@@ -52,6 +52,7 @@ async function requestCard(ctx: QueryCtx, tool: Doc<'tools'>, personId: Id<'peop
     id: request._id,
     status: request.status,
     level: request.level,
+    agent: request.agent ?? null,
     note: request.note ?? null,
     escalated: await needsAdmin(ctx, request, tool),
     decidedBy: await nameOf(ctx, request.decidedBy),

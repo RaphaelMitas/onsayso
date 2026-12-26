@@ -10,6 +10,7 @@ import { Page, Section } from '@/components/ui/Page';
 import { Empty, Row, Rows } from '@/components/ui/Rows';
 import { api } from '@/convex/_generated/api';
 import { useNow } from '@/lib/useNow';
+import { whoSeesMe } from '@/lib/whoSees';
 import { dayRange, momentWords } from '@/lib/words';
 
 const PAGE = 30;
@@ -23,7 +24,7 @@ export default function ActivityPage() {
   return (
     <Page
       title="My activity"
-      intro="What you and your agents did, and how your requests were answered. Only you see what you did, unless an admin or the owner of a tool looks with a reason. You find that further down."
+      intro={`${whoSeesMe} It shows what you and your agents did, and how your requests were answered.`}
       actions={<ButtonLink href="/what-we-store">What we store</ButtonLink>}
     >
       <RetentionNote />

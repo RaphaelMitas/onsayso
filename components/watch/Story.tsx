@@ -28,7 +28,8 @@ export const refundStory: Cast = {
     { state: 'locked', line: 'Mira asks Claude: “Refund ride 88213.”', note: 'Locked', seconds: 1.6 },
     { state: 'waiting', line: 'Billing is locked, so Claude asks Selin.', seconds: 1.9 },
     { state: 'open', line: 'Selin says yes.', note: 'Selin says yes', seconds: 1.6 },
-    { state: 'done', line: 'Mira confirms, and €14.20 is refunded.', seconds: 0.9 },
+    { state: 'confirm', line: 'Claude shows Mira the exact refund first.', seconds: 1.6 },
+    { state: 'done', line: 'Mira says OK, and €14.20 is refunded.', seconds: 0.9 },
   ],
 };
 
@@ -42,7 +43,8 @@ export const anyStory: Cast = {
     { state: 'locked', line: 'You ask your AI app to do something.', note: 'Locked', seconds: 1.6 },
     { state: 'waiting', line: 'The tool is locked, so it asks the owner.', seconds: 1.9 },
     { state: 'open', line: 'The owner says yes.', note: 'The owner says yes', seconds: 1.6 },
-    { state: 'done', line: 'You confirm the change, and it gets done.', seconds: 0.9 },
+    { state: 'confirm', line: 'Your AI app shows you the exact change first.', seconds: 1.6 },
+    { state: 'done', line: 'You say OK, and it gets done.', seconds: 0.9 },
   ],
 };
 
