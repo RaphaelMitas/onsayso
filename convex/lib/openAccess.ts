@@ -48,6 +48,15 @@ export async function allowSelfGain(ctx: QueryCtx, actor: Doc<'people'>) {
   }
 }
 
+export async function passSelfGain(
+  ctx: MutationCtx,
+  gain: { actor: Doc<'people'>; toolId: Id<'tools'>; detail: string },
+) {
+  if (covers(levelIn((await accessOf(ctx, gain.actor)).get(gain.toolId)), 'change')) return;
+  await allowSelfGain(ctx, gain.actor);
+  await selfGain(ctx, gain);
+}
+
 export async function openForOwner(
   ctx: MutationCtx,
   args: { actor: Doc<'people'>; owner: Doc<'people'>; toolId: Id<'tools'>; hasOwnAccount: boolean },

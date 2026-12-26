@@ -1,38 +1,43 @@
 'use client';
 
-import { useMutation } from 'convex/react';
+import { useAction, useMutation } from 'convex/react';
 import type { FunctionArgs } from 'convex/server';
+import { useState } from 'react';
 import { api } from '@/convex/_generated/api';
-import type { Level } from '@/convex/lib/access';
+import { summaryOf } from '@/convex/lib/actionAdvice';
+import { plural } from '@/convex/lib/describe';
 import { useRun } from '@/lib/useRun';
+import { Button } from '../ui/Button';
 import { Switch } from '../ui/Choices';
-import { Select } from '../ui/Fields';
 import { Problem } from '../ui/Message';
 import { useNotify } from '../ui/Notice';
 import { Section } from '../ui/Page';
 import { Empty } from '../ui/Rows';
+import type { AppAction, Chosen } from './ActionPicker';
+import { ActionPicker, choicesOf } from './ActionPicker';
+import { ActionRules } from './ActionRules';
 import type { ToolDetails } from './WhyChain';
 
 type Action = ToolDetails['actions'][number];
-export type Check = Action['check'];
-
-export const levelOptions: { value: Level; label: string }[] = [
-  { value: 'look', label: 'Looks things up' },
-  { value: 'change', label: 'Changes things' },
-];
-
-export const checkOptions: { value: Check; label: string }[] = [
-  { value: 'run', label: 'Agents go ahead' },
-  { value: 'ask', label: 'Ask the person first' },
-  { value: 'always', label: 'Always ask, no exceptions' },
-];
 
 export function ActionsTab({ tool }: { tool: ToolDetails }) {
+  const loadMore = useAction(api.cloud.moreActions);
+  const { run, pending, problem } = useRun();
+  const [more, setMore] = useState<AppAction[] | null>(null);
+  if (more) return <AddActions tool={tool} actions={more} onClose={() => setMore(null)} />;
   return (
     <Section
       title="Actions"
       note="What agents can do in this tool, and whether the person has to say yes each time. People can be stricter for their own agents, never looser than “Always ask”."
+      aside={
+        tool.kind === 'cloud' && (
+          <Button pending={pending} onClick={() => void run(async () => setMore(await loadMore({ toolId: tool.id })))}>
+            Add actions
+          </Button>
+        )
+      }
     >
+      <Problem>{problem}</Problem>
       {tool.actions.length === 0 ? (
         <Empty>This tool has no actions for agents. People can still open it in the browser.</Empty>
       ) : (
@@ -42,6 +47,42 @@ export function ActionsTab({ tool }: { tool: ToolDetails }) {
           ))}
         </ul>
       )}
+    </Section>
+  );
+}
+
+type AddActionsProps = { tool: ToolDetails; actions: AppAction[]; onClose: () => void };
+
+function AddActions({ tool, actions, onClose }: AddActionsProps) {
+  const addActions = useAction(api.cloud.addActions);
+  const { run, pending, problem } = useRun();
+  const notify = useNotify();
+  const [chosen, setChosen] = useState<Chosen>({});
+  const picked = choicesOf(chosen);
+  const words = plural(picked.length, 'action', 'actions');
+  const add = () =>
+    void run(async () => {
+      await addActions({ toolId: tool.id, actions: picked });
+      notify(`${words} added to ${tool.name}`);
+      onClose();
+    });
+  return (
+    <Section
+      title={`Add actions to ${tool.name}`}
+      note={`Everyone who can use ${tool.name} gets them, for their agents too. People who can only look things up don’t get the ones that change things.`}
+    >
+      {actions.length === 0 ? (
+        <Empty>{tool.name} has no other actions.</Empty>
+      ) : (
+        <ActionPicker actions={actions} chosen={chosen} onChange={setChosen} />
+      )}
+      <Problem>{problem}</Problem>
+      <div className="mt-5 flex flex-wrap gap-2">
+        <Button look="primary" pending={pending} disabled={picked.length === 0} onClick={add}>
+          {picked.length === 0 ? 'Add actions' : `Add ${words}`}
+        </Button>
+        <Button onClick={onClose}>Cancel</Button>
+      </div>
     </Section>
   );
 }
@@ -60,7 +101,7 @@ function ActionRow({ action }: { action: Action }) {
       <div className="flex items-start gap-4">
         <div className={`min-w-0 flex-1 ${action.enabled ? '' : 'opacity-60'}`}>
           <div className="font-medium">{action.title}</div>
-          <div className="text-soft">{action.description}</div>
+          <div className="text-soft">{summaryOf(action.description)}</div>
         </div>
         <Switch
           label={`${action.title} is on`}
@@ -69,24 +110,7 @@ function ActionRow({ action }: { action: Action }) {
           onChange={(enabled) => save({ enabled })}
         />
       </div>
-      {action.enabled && (
-        <div className="mt-2 flex flex-wrap gap-2">
-          <Select
-            label={`What “${action.title}” does`}
-            value={action.level}
-            options={levelOptions}
-            disabled={pending}
-            onChange={(level) => save({ level })}
-          />
-          <Select
-            label={`When agents use “${action.title}”`}
-            value={action.check}
-            options={checkOptions}
-            disabled={pending}
-            onChange={(check) => save({ check })}
-          />
-        </div>
-      )}
+      {action.enabled && <ActionRules title={action.title} rules={action} disabled={pending} onChange={save} />}
       <Problem>{problem}</Problem>
     </li>
   );
