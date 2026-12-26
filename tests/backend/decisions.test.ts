@@ -121,7 +121,7 @@ describe('only this once', () => {
     const { as, decide, get, claude, requestId, levelOf, waitingCheck, runScheduled } = await triedRefund();
     await decide('selin', requestId, { type: 'once' });
     expect((await claude.call('wait_for', { id: requestId })).text).toContain(
-      'Selin Kaya allowed exactly this, once: Refund €14.20 to Jule Peters. Send the same action again',
+      'Selin Kaya allowed exactly this, once: Refund €14.20 to Jule Peters. Now call run_action with action "billing_create_refund" and exactly this input',
     );
     expect(await levelOf('mira', 'billing')).toBeNull();
     expect((await claude.call('billing_find_payment', { ride: '88213' })).failed).toBe(true);
@@ -157,7 +157,76 @@ describe('only this once', () => {
     await as('selin').mutation(api.passes.takeBack, { requestId });
     await as('mira').mutation(api.checks.decide, { checkId, go: true, remember: false });
     expect((await lastCalls())[0].status).toBe('refused');
-    expect((await claude.call('wait_for', { id: requestId })).text).toContain('took it back');
+    expect((await claude.call('wait_for', { id: requestId })).text).toContain('it was taken back before');
+  });
+
+  test('what is not known yet can be left out, looked up for that one thing, and the person always confirms it', async () => {
+    const { t, as, agentOf, decide, get, actionId, waitingCheck, runScheduled } = await company();
+    const refunds = await actionId('billing', 'create_refund');
+    await as('selin').mutation(api.tools.updateAction, { actionId: refunds, check: 'run' });
+    const claude = await agentOf('mira');
+    const reason = 'The dock never locked.';
+    const asked = await claude.call('request_access', {
+      tool: 'billing',
+      level: 'change',
+      reason,
+      action: 'billing_create_refund',
+      input: { ride: '88213' },
+    });
+    expect(asked.text).toContain('Not known yet: rider (Name of the rider), amount');
+    const requestId = (await as('selin').query(api.requests.inbox, {})).yours[0].id;
+    expect((await get('selin', requestId)).attempt).toEqual({
+      label: 'Issue refunds: 88213',
+      facts: [
+        { label: 'Ride', value: '88213' },
+        { label: 'Rider', value: 'not known yet' },
+        { label: 'Amount', value: 'not known yet' },
+      ],
+      missing: ['rider', 'amount'],
+      needsOk: true,
+      canOnce: true,
+    });
+    expect((await claude.call('billing_find_payment', { ride: '88213' })).text).toContain('is locked');
+    await decide('selin', requestId, { type: 'once' });
+    await claude.call('wait_for', { id: requestId });
+    expect((await claude.call('wait_for', { id: requestId })).text).toContain('for example with billing_find_payment');
+    expect((await claude.call('billing_find_payment', { ride: '88213' })).text).toContain('14.20 euros');
+    expect((await claude.call('billing_find_payment', { ride: '88190' })).text).toContain('is locked');
+    expect((await claude.call('billing_create_refund', { ...refund, ride: '88190' })).text).toContain('is locked');
+    expect((await claude.call('billing_create_refund', { ride: '88213' })).text).toContain('ask Mira Adler for it');
+    expect((await claude.call('billing_create_refund', refund)).text).toContain('needs an OK from Mira Adler');
+    const check = await waitingCheck('mira');
+    expect(check).toMatchObject({ confirmLabel: 'Refund €14.20 to Jule Peters', why: reason });
+    await as('mira').mutation(api.checks.decide, { checkId: check.id, go: true, remember: false });
+    await runScheduled();
+    const status = await t.run(async (ctx) => (await ctx.db.get('checks', check.id))?.status);
+    expect(status).toBe('done');
+    expect((await claude.call('billing_find_payment', { ride: '88213' })).text).toContain('is locked');
+  });
+
+  test('a request that names nothing can be sent, but not allowed once', async () => {
+    const { as, agentOf, get } = await company();
+    const claude = await agentOf('mira');
+    const asking = { tool: 'billing', level: 'change', reason: 'A refund', action: 'billing_create_refund' };
+    expect((await claude.call('request_access', asking)).failed).toBe(false);
+    const requestId = (await as('selin').query(api.requests.inbox, {})).yours[0].id;
+    expect((await get('selin', requestId)).attempt).toMatchObject({ label: 'Issue refunds', canOnce: false });
+  });
+
+  test('a very long input can be read by the owner, without its secrets', async () => {
+    const { as, agentOf, get } = await company();
+    const claude = await agentOf('mira');
+    const rider = `Jule Peters ${'and more '.repeat(600)}`;
+    const input = { ride: 'password: hunter2', rider, amount: '14.20' };
+    const asking = { tool: 'billing', level: 'change', reason: 'A refund', action: 'billing_create_refund', input };
+    expect((await claude.call('request_access', asking)).failed).toBe(false);
+    const requestId = (await as('selin').query(api.requests.inbox, {})).yours[0].id;
+    const { attempt } = await get('selin', requestId);
+    expect(attempt?.facts).toMatchObject([
+      { value: 'hidden' },
+      { value: expect.stringMatching(/^Jule Peters and more .*… \(\d+ more characters\)$/) },
+      { value: '14.20' },
+    ]);
   });
 
   test('an action the owner keeps for people stays closed to agents', async () => {

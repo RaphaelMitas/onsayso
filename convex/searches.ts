@@ -13,7 +13,7 @@ const DAY = 24 * 60 * 60_000;
 const MAX_WINDOW_MS = 7 * DAY + 2 * 60 * 60_000;
 const MIN_WORDS = 3;
 const MAX_WORDS = 100;
-const MAX_SCANNED = 8000;
+const MAX_SCANNED = 2000;
 const MAX_SHOWN = 200;
 
 async function searchOf(ctx: QueryCtx, viewer: Doc<'people'>, searchId: string) {

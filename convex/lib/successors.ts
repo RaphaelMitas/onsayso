@@ -88,9 +88,9 @@ export async function handOver(ctx: MutationCtx, actor: Doc<'people'>, { tools, 
       to: person && id !== actor._id ? [person.email] : [],
       subject: `You run ${names[0]}${names.length > 1 ? ` and ${names.length - 1} more` : ''} now`,
       lines: [
-        `${actor.name} asked you to take over. From now on you decide who gets this:`,
+        `${actor.name} asked you to take over. From now on this is yours:`,
         ...names,
-        'Requests for it come to you.',
+        'You decide who gets a tool and who is in a group.',
       ],
       button: { label: 'See your tools and groups', path: '/' },
     };

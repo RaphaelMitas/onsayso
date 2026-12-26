@@ -4,12 +4,12 @@ import { internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
 import type { MutationCtx, QueryCtx } from './_generated/server';
 import { action, env, internalMutation, mutation, query } from './_generated/server';
-import { actionChanges, changed } from './lib/changeWords';
+import { actionChanges } from './lib/changeWords';
 import { DEMO_OFFICE } from './lib/demoCompany';
 import { openForOwner } from './lib/openAccess';
 import { askAgainAsChange } from './lib/becomeChange';
-import { nameOf } from './lib/present';
 import { refuse } from './lib/refuse';
+import { handOver } from './lib/successors';
 import { hashOf, newSecret } from './lib/secrets';
 import { log, requireAdmin } from './lib/viewer';
 import schema from './schema';
@@ -180,17 +180,13 @@ export const addTool = mutation({
     if (existing) {
       if (!(await isFree(ctx, existing))) refuse(`There is already a tool with the address "${slug}".`);
       await relink(ctx, existing, connectorId, offer);
-      await ctx.db.patch('tools', existing._id, { ownerId });
       await log(ctx, {
         kind: 'tool.changed',
         actorId: admin._id,
         toolId: existing._id,
         detail: `Connected through ${connector.name}`,
       });
-      const before = (await nameOf(ctx, existing.ownerId)) ?? '';
-      for (const detail of changed('Owner', before, owner.name)) {
-        await log(ctx, { kind: 'tool.changed', actorId: admin._id, toolId: existing._id, detail });
-      }
+      await handOver(ctx, admin, { tools: [{ id: existing._id, next: ownerId }], groups: [] });
       return await added(existing._id);
     }
 

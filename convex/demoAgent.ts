@@ -6,6 +6,7 @@ import { action, env, internalAction, internalMutation, internalQuery, query } f
 import type { Started } from './calls';
 import { carryOut, startAction } from './calls';
 import { covers, levelOn } from './lib/access';
+import { connectedSince } from './lib/connectedApps';
 import { checkOf } from './lib/gateway';
 import { nameOf } from './lib/present';
 import { refuse } from './lib/refuse';
@@ -100,6 +101,14 @@ export const begin = internalMutation({
   handler: async (ctx): Promise<Started> => {
     const person = await requirePerson(ctx);
     const tool = (await toolCalled(ctx, 'billing')) ?? refuse('The demo company has no "billing".');
+    if ((await connectedSince(ctx, person._id, agent)) === null) {
+      await ctx.db.insert('agentsSeen', {
+        personId: person._id,
+        agent: agent.name,
+        verified: false,
+        lastUsedAt: Date.now(),
+      });
+    }
     const started = await tryRefund(ctx, person, tool);
     if (started.type !== 'refused' || !started.locked) return started;
     const { level } = started.locked;

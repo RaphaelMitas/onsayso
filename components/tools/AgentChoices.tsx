@@ -105,6 +105,9 @@ function ActionChoice({ tool, action, apps }: ActionChoiceProps) {
           {owner} {isYours ? 'keep' : 'keeps'} this for people. AI apps can’t do it.
         </p>
       )}
+      {action.check === 'ask' && tool.choices[action.name] === 'run' && (
+        <p className="mt-1.5 text-soft">This is for the AI apps you had when you chose it. A new one asks first.</p>
+      )}
       {!always && !isForPeople && apps.map((choice) => <AppGoesAhead key={choice.id} choice={choice} />)}
       <Problem>{problem}</Problem>
     </li>

@@ -3,12 +3,13 @@ import { mutation, query } from './_generated/server';
 import type { QueryCtx } from './_generated/server';
 import type { Doc, Id } from './_generated/dataModel';
 import { accessOf, grantsOn, levelIn, levelsWith, newRoster } from './lib/access';
-import { actionChanges, changed, toolChanges } from './lib/changeWords';
+import { actionChanges, isStricter, toolChanges } from './lib/changeWords';
 import { cloudAccountOf } from './lib/cloudAccount';
 import { closeAnswered, passSelfGain, waitingOn } from './lib/openAccess';
 import { nameOf, reason, subjectCard } from './lib/present';
-import { askAgainAsChange, forgetGoAheads, isStricter } from './lib/becomeChange';
+import { askAgainAsChange, forgetGoAheads } from './lib/becomeChange';
 import { refuse } from './lib/refuse';
+import { handOver } from './lib/successors';
 import { log, needsAdmin, requireAdmin, requirePerson, requireToolRunner, runsTool } from './lib/viewer';
 import { actionCheck, level } from './schema';
 
@@ -200,17 +201,13 @@ export const update = mutation({
     status: v.optional(v.union(v.literal('active'), v.literal('paused'))),
     ownerId: v.optional(v.id('people')),
   },
-  handler: async (ctx, { toolId, ...change }) => {
+  handler: async (ctx, { toolId, ownerId, ...change }) => {
     const { person, tool } = await requireToolRunner(ctx, toolId);
     if (tool.status === 'draft' && change.status) await requireAdmin(ctx);
     if (change.status === 'active' && tool.pausedByAdmin && !person.isAdmin) {
       refuse('An admin paused this tool. Only an admin can turn it on again.');
     }
-    if (change.ownerId) {
-      await requireAdmin(ctx);
-      const owner = await ctx.db.get('people', change.ownerId);
-      if (owner?.status !== 'active') refuse('Choose someone who is active.');
-    }
+    if (ownerId) await requireAdmin(ctx);
     if (change.name !== undefined && !change.name.trim()) refuse('Enter a name.');
     if (change.allowGroups === false) {
       const grants = await grantsOn(ctx, toolId);
@@ -221,13 +218,11 @@ export const update = mutation({
     const pausedByAdmin = change.status === 'paused' && (person.isAdmin || tool.pausedByAdmin === true);
     await ctx.db.patch('tools', toolId, { ...change, ...(change.status ? { pausedByAdmin } : {}) });
     if (change.status === 'active') await closeAnswered(ctx, await waitingOn(ctx, toolId), person._id);
-    const owners = change.ownerId
-      ? changed('Owner', (await nameOf(ctx, tool.ownerId)) ?? '', (await nameOf(ctx, change.ownerId)) ?? '')
-      : [];
     const switched = change.status === undefined || change.status === tool.status ? [] : [statusWords[change.status]];
-    for (const detail of [...toolChanges(tool, change), ...owners, ...switched]) {
+    for (const detail of [...toolChanges(tool, change), ...switched]) {
       await log(ctx, { kind: 'tool.changed', actorId: person._id, toolId, detail });
     }
+    if (ownerId) await handOver(ctx, person, { tools: [{ id: toolId, next: ownerId }], groups: [] });
   },
 });
 

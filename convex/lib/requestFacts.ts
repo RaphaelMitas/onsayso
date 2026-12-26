@@ -3,8 +3,8 @@ import type { Doc } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
 import type { Level, Roster, Subject } from './access';
 import { activePeople, covers, grantsOn, levelsWith, peopleIn } from './access';
-import { factsOf, readInput } from './input';
-import { maskedInputs } from './mask';
+import { factsOf, gapsIn, readInput } from './input';
+import { maskedInput } from './mask';
 import { passFrom } from './passes';
 import { nameOf } from './present';
 
@@ -36,11 +36,18 @@ export function reasonsOf(request: Doc<'requests'>) {
 export async function attemptOf(ctx: QueryCtx, { attempt }: Doc<'requests'>) {
   const action = attempt && (await ctx.db.get('actions', attempt.actionId));
   if (!action) return null;
+  const input = attempt.input ? readInput(attempt.input) : null;
+  const missing = input ? gapsIn(action.inputSchema, attempt.input) : [];
+  const isSomethingKnown = input !== null && (missing.length === 0 || Object.keys(input).length > 0);
   return {
     label: attempt.label,
-    facts: attempt.input ? factsOf(action.inputSchema, readInput(maskedInputs(readInput(attempt.input)))) : [],
-    needsOk: action.check !== 'run',
-    canOnce: attempt.input !== '' && action.enabled && action.check !== 'people',
+    facts: [
+      ...(input ? factsOf(action.inputSchema, maskedInput(input)) : []),
+      ...missing.map(({ label }) => ({ label, value: 'not known yet' })),
+    ],
+    missing: missing.map(({ label }) => label.toLowerCase()),
+    needsOk: action.check !== 'run' || missing.length > 0,
+    canOnce: isSomethingKnown && action.enabled && action.check !== 'people',
   };
 }
 

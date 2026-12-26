@@ -1,9 +1,10 @@
 import { paginationOptsValidator } from 'convex/server';
 import { v } from 'convex/values';
 import type { Doc, Id } from './_generated/dataModel';
-import type { MutationCtx, QueryCtx } from './_generated/server';
+import type { MutationCtx } from './_generated/server';
 import { mutation, query } from './_generated/server';
-import { stopAgents } from './agentKeys';
+import { shutOut } from './agentKeys';
+import { connectedApps } from './lib/connectedApps';
 import { joinGroup } from './lib/membership';
 import { closeAnswered, waitingOf } from './lib/openAccess';
 import { findPeople } from './lib/people';
@@ -16,7 +17,6 @@ const SEARCH_LIMIT = 20;
 const MAX_FOUND = 100;
 const MAX_NAME = 100;
 const MAX_INVITED = 100;
-const MAX_KEYS = 100;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export const me = query({
@@ -165,18 +165,6 @@ export const inviteMany = mutation({
   },
 });
 
-async function aiAppsOf(ctx: QueryCtx, personId: Id<'people'>) {
-  const keys = await ctx.db
-    .query('agentKeys')
-    .withIndex('by_person', (q) => q.eq('personId', personId).eq('revoked', false))
-    .take(MAX_KEYS);
-  const seen = await ctx.db
-    .query('agentsSeen')
-    .withIndex('by_person', (q) => q.eq('personId', personId))
-    .take(MAX_KEYS);
-  return keys.length + seen.filter(({ keyId }) => keyId === undefined).length;
-}
-
 export const leaving = query({
   args: { personId: v.id('people') },
   handler: async (ctx, { personId }) => {
@@ -188,7 +176,7 @@ export const leaving = query({
     return {
       tools: await Promise.all(tools.map((tool) => forTool(tool, person))),
       groups: await Promise.all(groups.map((group) => forGroup(group, person))),
-      aiApps: await aiAppsOf(ctx, personId),
+      aiApps: (await connectedApps(ctx, personId)).length,
       requests: (await waitingOf(ctx, personId)).length,
     };
   },
@@ -208,7 +196,7 @@ async function change(
     wanted.status === undefined ? null : wanted.status === 'active' ? 'Access resumed' : 'Access paused',
   ];
   await log(ctx, { kind: 'person.changed', actorId: admin._id, personId, detail: detail.filter(Boolean).join(', ') });
-  if (wanted.status === 'suspended') await stopAgents(ctx, personId);
+  if (wanted.status === 'suspended') await shutOut(ctx, personId);
   if (wanted.status === 'active') await closeAnswered(ctx, await waitingOf(ctx, personId));
 }
 

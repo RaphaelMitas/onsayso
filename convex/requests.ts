@@ -8,9 +8,9 @@ import { assertGrantable } from './grants';
 import type { Level } from './lib/access';
 import { covers, grantsOn, groupsOf, highest, levelOn, newRoster, sameSubject } from './lib/access';
 import { levelWords } from './lib/describe';
-import { readInput } from './lib/input';
+import { labelOf, readInput } from './lib/input';
 import { limits } from './lib/limits';
-import { maskedLabel } from './lib/mask';
+import { maskedInput } from './lib/mask';
 import { approve, setGrant, waitingOf, waitingOn } from './lib/openAccess';
 import { exactInput, openPass, passFrom, unusedPasses } from './lib/passes';
 import { nameOf, personCard, subjectCard } from './lib/present';
@@ -64,8 +64,7 @@ type Ask = {
 const trimmed = (text: string | undefined) => text?.trim().slice(0, MAX_REASON) || undefined;
 
 function keptAttempt({ action, input }: Attempt) {
-  const label = action.confirmLabel ? maskedLabel(action.confirmLabel, readInput(input)) : action.title;
-  return { actionId: action._id, input: exactInput(input), label };
+  return { actionId: action._id, input: exactInput(input), label: labelOf(action, maskedInput(readInput(input))) };
 }
 
 export async function askFor(ctx: MutationCtx, args: Ask): Promise<{ requestId: Id<'requests'>; outcome: AskOutcome }> {

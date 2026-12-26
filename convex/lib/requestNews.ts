@@ -3,10 +3,13 @@ import type { QueryCtx } from '../_generated/server';
 import type { Progress } from '../mcpData';
 import { covers } from './access';
 import { levelWords } from './describe';
+import { gapsIn, gapWords } from './input';
+import { passFrom } from './passes';
 import { nameOf } from './present';
 import { awaitsAnswer, passOf } from './requestFacts';
 import { agentName } from './toolNames';
 import { deciderOf } from './viewer';
+import { actionsOf } from '../tools';
 
 type Asked = { request: Doc<'requests'>; tool: Doc<'tools'> };
 
@@ -32,14 +35,25 @@ const told = (ok: boolean, text: string): Progress => ({ type: 'decided', ok, te
 
 async function onceNews(ctx: QueryCtx, { request, tool }: Asked, by: string): Promise<Progress> {
   const state = await passOf(ctx, request);
-  if (state === 'gone') return told(false, `${by} allowed this once, but took it back before it was used.`);
+  const pass = await passFrom(ctx, request._id);
+  const action = pass && (await ctx.db.get('actions', pass.actionId));
+  if (state === 'gone' || !action) {
+    return told(false, `${by} allowed this once, but it was taken back before it was used.`);
+  }
   if (state === 'used') return told(true, `${by} allowed this once, and it was used. Nothing else is open.`);
-  const action = request.attempt && (await ctx.db.get('actions', request.attempt.actionId));
-  const name = action ? agentName(tool, action) : '';
-  return told(
-    true,
-    `${by} allowed exactly this, once: ${request.attempt?.label ?? ''}. Send the same action again: call run_action with action "${name}" and exactly the same input. Nothing else was opened.`,
+  const gaps = gapsIn(action.inputSchema, pass.input);
+  const lookUps = (await actionsOf(ctx, tool._id)).filter(
+    ({ level, enabled, inputSchema }) => level === 'look' && enabled && gapsIn(inputSchema, pass.input).length === 0,
   );
+  const send = `call run_action with action "${agentName(tool, action)}" and exactly this input: ${pass.input}`;
+  const steps =
+    gaps.length === 0
+      ? `Now ${send}.`
+      : [
+          `Still missing: ${gapWords(gaps)}. You may look that up with what you already sent${lookUps.length > 0 ? `, for example with ${lookUps.map((each) => agentName(tool, each)).join(' or ')}` : ''}. If you can't find it, ask the person.`,
+          `Then ${send}, plus what was missing.`,
+        ].join(' ');
+  return told(true, `${by} allowed exactly this, once: ${pass.label}. ${steps} Nothing else was opened.`);
 }
 
 export async function requestNews(ctx: QueryCtx, request: Doc<'requests'>): Promise<Progress | null> {

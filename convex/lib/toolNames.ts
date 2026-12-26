@@ -4,6 +4,7 @@ import { actionsOf, visibleTools } from '../tools';
 import type { Level } from './access';
 import { accessOf, levelIn, ruleFor } from './access';
 import { choiceFor } from './agentChoice';
+import { connectedSince } from './connectedApps';
 import type { Agent } from './gateway';
 
 const MAX_PAUSED = 500;
@@ -13,6 +14,7 @@ export const BUILT_IN = ['find_tools', 'request_access', 'wait_for', 'run_action
 export type AgentAction = {
   tool: Doc<'tools'>;
   action: Doc<'actions'>;
+  held: Level | null;
   name: string;
   rule: ReturnType<typeof ruleFor>;
   usable: boolean;
@@ -32,14 +34,15 @@ export async function toolsForAgent(
     .query('agentSettings')
     .withIndex('by_person', (q) => q.eq('personId', person._id))
     .take(MAX_CHOICES);
+  const caller = agent && { agent, connectedSince: await connectedSince(ctx, person._id, agent) };
   return await Promise.all(
     tools.map(async (tool) => {
       const held = levelIn(access.get(tool._id));
       const choices = settings.filter(({ toolId }) => toolId === tool._id);
       const actions = (await actionsOf(ctx, tool._id)).map((action): AgentAction => {
         const chosen = choices.filter(({ key }) => key === action.name);
-        const rule = ruleFor({ tool, action, held, choice: choiceFor(chosen, agent) });
-        return { tool, action, name: agentName(tool, action), rule, usable: rule === 'run' || rule === 'ask' };
+        const rule = ruleFor({ tool, action, held, choice: choiceFor(chosen, caller) });
+        return { tool, action, held, name: agentName(tool, action), rule, usable: rule === 'run' || rule === 'ask' };
       });
       return { tool, held, actions: actions.filter(({ name }) => !BUILT_IN.includes(name)) };
     }),

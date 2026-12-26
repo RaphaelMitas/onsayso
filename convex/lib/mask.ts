@@ -1,7 +1,7 @@
 import type { ActionInput } from './input';
-import { fillLabel } from './input';
 
-const MAX_LENGTH = 2000;
+const MAX_KEPT = 2000;
+const MAX_VALUE = 500;
 const HIDDEN = 'hidden';
 
 const SECRET_KEY =
@@ -39,7 +39,7 @@ function mask(value: unknown): unknown {
   return (typeof value === 'string' || typeof value === 'number') && looksSecret(String(value)) ? HIDDEN : value;
 }
 
-function maskFields(fields: object) {
+function maskFields(fields: object): ActionInput {
   return Object.fromEntries(
     Object.entries(fields).map(([key, inner]) => [key, SECRET_KEY.test(key) ? HIDDEN : mask(inner)]),
   );
@@ -47,10 +47,22 @@ function maskFields(fields: object) {
 
 export const maskedText = (text: string) => (looksSecret(text) ? HIDDEN : text);
 
-export function maskedInputs(input: ActionInput) {
-  return JSON.stringify(maskFields(input)).slice(0, MAX_LENGTH);
+function shortened(value: unknown) {
+  const text = typeof value === 'string' ? value : JSON.stringify(value);
+  return text.length > MAX_VALUE ? `${text.slice(0, MAX_VALUE)}… (${text.length - MAX_VALUE} more characters)` : value;
 }
 
-export function maskedLabel(template: string, input: ActionInput) {
-  return fillLabel(template, maskFields(input)).slice(0, MAX_LENGTH);
+export function maskedInput(input: ActionInput): ActionInput {
+  return Object.fromEntries(Object.entries(maskFields(input)).map(([name, value]) => [name, shortened(value)]));
+}
+
+export function keptText(input: ActionInput) {
+  const kept: ActionInput = {};
+  let left = MAX_KEPT;
+  for (const [name, value] of Object.entries(maskedInput(input))) {
+    left -= JSON.stringify([name, value]).length;
+    if (left < 0) return JSON.stringify({ ...kept, '…': 'There was more than fits here.' });
+    kept[name] = value;
+  }
+  return JSON.stringify(kept);
 }

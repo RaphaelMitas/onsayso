@@ -29,13 +29,13 @@ describe('the person sees the link before the agent waits', () => {
     const { agentOf, waitingCheck } = await newCompanyWithAgents();
     const { call, client } = await agentOf('mira');
     const waitFor = (await client.listTools()).tools.find(({ name }) => name === 'wait_for');
-    expect(waitFor?.inputSchema.required).toEqual(['id', 'personHasLink']);
+    expect(waitFor?.inputSchema.required).toEqual(['id']);
     const asked = await call('rider_edit_rider_email', jule);
     const { id } = await waitingCheck('mira');
     expect(asked.text).toContain(`Write to Mira Adler, as normal text outside of any tool call`);
     expect(asked.text).toContain(`${appUrl}/checks/${id}`);
-    const early = await call('wait_for', { id, personHasLink: false });
-    expect(early.text).toContain('Not waiting yet.');
+    const early = await call('wait_for', { id });
+    expect(early.text).toContain('Nobody has decided yet.');
     expect(early.text).toContain(
       `Change the email of Jule Peters to jule@new.example needs your OK: ${appUrl}/checks/${id}`,
     );
@@ -45,21 +45,24 @@ describe('the person sees the link before the agent waits', () => {
     const { agentOf, waitingRequest } = await newCompanyWithAgents();
     const { call } = await agentOf('mira');
     const id = await waitingRequest();
-    const { text } = await call('wait_for', { id, personHasLink: false });
+    const { text } = await call('wait_for', { id });
     expect(text).toContain(
       `Selin Kaya has not decided about Billing admin yet. The request is here: ${appUrl}/requests/${id}`,
     );
   });
 
-  test('the first wait is short and repeats the text, in case the person never got it', async () => {
-    const { agentOf, waitingCheck } = await newCompanyWithAgents();
+  test('only the first wait returns at once, the second one really waits', async () => {
+    const { as, agentOf, waitingCheck, runScheduled } = await newCompanyWithAgents();
     const { call } = await agentOf('mira');
     await call('rider_edit_rider_email', jule);
     const { id } = await waitingCheck('mira');
-    const { text } = await call('wait_for', { id, personHasLink: true });
-    expect(text).toContain('Still waiting.');
-    expect(text).toContain(`needs your OK: ${appUrl}/checks/${id}`);
-  }, 12_000);
+    await call('wait_for', { id });
+    const second = call('wait_for', { id });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    await as('mira').mutation(api.checks.decide, { checkId: id, go: true, remember: false });
+    await runScheduled();
+    expect((await second).text).toContain('Mira Adler said yes and it is done.');
+  });
 
   test('two waiting changes share one link', async () => {
     const { agentOf } = await newCompanyWithAgents();
@@ -119,6 +122,44 @@ test('find_tools says for every action what happens for this person, and never b
   const refused = await call('rider_find_ride', { ride: '88213' });
   expect(refused.text).toContain(`Only Mira Adler can turn it on again: ${appUrl}/tools/rider`);
   expect(refused.text).not.toContain('Lena');
+});
+
+test('locked actions show their fields and how to ask for just one time', async () => {
+  const { agentOf } = await newCompanyWithAgents();
+  const { call } = await agentOf('mira');
+  const locked = JSON.parse((await call('find_tools', { words: 'refund' })).text)[0].actions;
+  expect(locked.find(({ action }: { action: string }) => action === 'billing_create_refund')).toMatchObject({
+    now: expect.stringContaining('action "billing_create_refund" and the input you know'),
+    input: { required: ['ride', 'rider', 'amount'] },
+  });
+  expect((await call('billing_find_payment', { ride: '88213' })).text).toContain('One yes covers both.');
+});
+
+test('what no yes can open is said first, and nobody is asked for it', async () => {
+  const { t, as, toolId, actionId, agentOf } = await newCompanyWithAgents();
+  const { call } = await agentOf('mira');
+  const billing = await toolId('billing');
+  await as('mira').mutation(api.agentSettings.set, { toolId: billing, action: 'find_payment', choice: 'never' });
+  const refunds = await actionId('billing', 'create_refund');
+  await as('selin').mutation(api.tools.updateAction, { actionId: refunds, check: 'people' });
+  await t.run(async (ctx) => {
+    for (const { _id } of await ctx.db.query('requests').take(10)) await ctx.db.delete('requests', _id);
+  });
+  const actions = actionsIn((await call('find_tools', { words: 'refund' })).text);
+  const now = (name: string) => actions.find(({ action }) => action === name)?.now;
+  expect(now('billing_create_refund')).toContain('for people only');
+  expect(now('billing_create_refund')).toContain('Selin Kaya decides who can do it in the browser');
+  expect(now('billing_find_payment')).toContain('turned off for AI apps by Mira Adler');
+  const asking = { tool: 'billing', level: 'change', reason: 'Refund ride 88213', input: { ride: '88213' } };
+  for (const [action, says] of [
+    ['billing_create_refund', 'for people only'],
+    ['billing_find_payment', 'Only Mira Adler can turn it on again'],
+  ]) {
+    const answer = await call('request_access', { ...asking, action });
+    expect(answer.failed).toBe(true);
+    expect(answer.text).toContain(says);
+  }
+  expect(await t.run(async (ctx) => await ctx.db.query('requests').first())).toBeNull();
 });
 
 describe('after the owner said yes', () => {
@@ -336,13 +377,17 @@ describe('"from now on, without asking"', () => {
     expect((await claude.call('rider_edit_rider_email', amir)).text).toContain('needs an OK');
   });
 
-  test('a choice from before, without an app, still counts for all apps, and "never" beats it', async () => {
+  test('"Go ahead" is for the apps connected when it was chosen, and "never" beats everything', async () => {
     const company = await newCompanyWithAgents();
-    const { t, as, personId, toolId, agentOf } = company;
-    const place = { personId: await personId('mira'), toolId: await toolId('rider'), key: 'edit_rider_email' };
-    await t.run(async (ctx) => await ctx.db.insert('agentSettings', { ...place, choice: 'run' }));
+    const { as, toolId, agentOf } = company;
+    const place = { toolId: await toolId('rider'), key: 'edit_rider_email' };
     const cursor = await agentOf('mira', 'Cursor');
+    await as('mira').mutation(api.agentSettings.set, { toolId: place.toolId, action: place.key, choice: 'run' });
+    const later = await agentOf('mira', 'Windsurf');
     expect((await cursor.call('rider_edit_rider_email', amir)).text).toContain('is now amir@new.example');
+    expect((await later.call('rider_edit_rider_email', amir)).text).toContain('needs an OK');
+    const { id } = await company.waitingCheck('mira');
+    await as('mira').mutation(api.checks.decide, { checkId: id, go: false, remember: false });
     await as('mira').mutation(api.agentSettings.set, { toolId: place.toolId, action: place.key, choice: 'ask' });
     const claude = await letClaudeEdit(company);
     await as('mira').mutation(api.agentSettings.set, { toolId: place.toolId, action: place.key, choice: 'never' });
@@ -385,10 +430,16 @@ describe('an app that calls and calls', () => {
     expect(pause.agent).toBe('Claude');
     expect(pause.until).toBeGreaterThan(Date.now() + 9 * 60_000);
     expect(await as('lena').query(api.loops.paused, {})).toEqual([]);
-    const loops = await t.run(async (ctx) =>
-      (await ctx.db.query('events').take(50)).filter(({ kind }) => kind === 'agent.looped'),
+    await expect(as('mira').query(api.loops.recent, {})).rejects.toThrow('Only admins');
+    expect(await as('jonas').query(api.loops.recent, {})).toMatchObject([
+      { person: { name: 'Mira Adler' }, detail: expect.stringContaining('Claude made far too many calls') },
+    ]);
+    const mails = await t.run(async (ctx) =>
+      (await ctx.db.system.query('_scheduled_functions').take(500)).filter(({ name }) => name.startsWith('notify')),
     );
-    expect(loops).toHaveLength(1);
+    expect(mails.map(({ args }) => args[0].mails)).toMatchObject([
+      [{ to: ['jonas@rackline.example'], subject: 'Claude of Mira Adler looked stuck and was paused' }],
+    ]);
     const stopped = await looping.call('tickets_find_tickets');
     expect(stopped).toMatchObject({ failed: true });
     expect(stopped.text).toContain('paused for 10 more minutes');

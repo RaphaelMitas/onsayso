@@ -10,7 +10,7 @@ import { peopleWords } from '@/convex/lib/describe';
 import { agentsOnly, doorWords } from '@/lib/doors';
 import { useIsWide } from '@/lib/useIsWide';
 import { useRun } from '@/lib/useRun';
-import { doingWords, firstName, upperFirst } from '@/lib/words';
+import { doingWords, firstName, joinWords, upperFirst } from '@/lib/words';
 import { Button } from '../ui/Button';
 import { Choices, Segmented } from '../ui/Choices';
 import { TextField } from '../ui/Fields';
@@ -136,7 +136,7 @@ export function DecideForm({ request, heading, news, onRead, onDecided }: Decide
   const who = group ? `For all ${peopleWords(group.size)} in ${group.name}` : `For ${name} only`;
   const doors = tool.browser === 'own' ? 'through agents' : doorWords(tool.browser);
   const always = `${who}, until you close it: ${doing}, ${doors}.`;
-  const once = `${request.agent ?? 'The agent'} may do exactly what is written above, one time. Nothing else opens, also not in the browser.${attempt?.needsOk ? ` ${name} still has to say yes first.` : ''}`;
+  const once = `${request.agent ?? 'The agent'} may do exactly what is written above, one time. Nothing else opens, also not in the browser.${attempt?.missing.length ? ` The ${joinWords(attempt.missing)} can be looked up first, for this only.` : ''}${attempt?.needsOk ? ` ${name} still has to say yes first.` : ''}`;
 
   return (
     <div className="grid gap-6 max-md:gap-4">

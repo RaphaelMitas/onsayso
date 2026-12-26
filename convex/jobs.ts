@@ -5,7 +5,7 @@ import type { MutationCtx } from './_generated/server';
 import { internalMutation, internalQuery, mutation, query } from './_generated/server';
 import { UNKNOWN } from './calls';
 import { connectorWith } from './connectors';
-import { jobOf, ruleOn } from './lib/gateway';
+import { agentOf, jobOf, ruleOn } from './lib/gateway';
 import { CLAIM_WITHIN_MS, REPORT_WITHIN_MS } from './lib/jobTimes';
 import type { Outcome } from './lib/outcome';
 import { clip, outcome } from './lib/outcome';
@@ -13,7 +13,7 @@ import { clip, outcome } from './lib/outcome';
 const MAX_WAITING = 50;
 const OFFLINE = 'The office connector is offline, so nothing happened. Try again later.';
 
-async function settle(ctx: MutationCtx, job: Doc<'jobs'>, result: Outcome) {
+export async function settle(ctx: MutationCtx, job: Doc<'jobs'>, result: Outcome) {
   await ctx.db.patch('jobs', job._id, { status: 'answered', result: JSON.stringify(result) });
 }
 
@@ -74,7 +74,14 @@ export const claim = mutation({
     const tool = await ctx.db.get('tools', job.toolId);
     const person = await ctx.db.get('people', job.personId);
     if (call?.status !== 'running' || tool?.connectorId !== connector._id || !person) return null;
-    const rule = await ruleOn(ctx, { personId: person._id, actionId: job.actionId, door: call.door, callId: call._id });
+    const rule = await ruleOn(ctx, {
+      personId: person._id,
+      actionId: job.actionId,
+      door: call.door,
+      agent: call.door === 'agent' ? agentOf(call) : undefined,
+      input: job.input,
+      callId: call._id,
+    });
     if (!rule.allowed) {
       await settle(ctx, job, { ok: false, ended: 'refused', problem: rule.problem });
       return null;

@@ -245,6 +245,7 @@ export default defineSchema({
       v.object({ text: v.string(), by: v.id('people'), at: v.number(), answer: v.optional(v.string()) }),
     ),
     agentToldAt: v.optional(v.number()),
+    awaitedAt: v.optional(v.number()),
     escalated: v.boolean(),
     reminders: v.optional(v.number()),
     remindedAt: v.optional(v.number()),
@@ -314,6 +315,7 @@ export default defineSchema({
       v.literal('unknown'),
     ),
     expiresAt: v.number(),
+    awaitedAt: v.optional(v.number()),
   })
     .index('by_person', ['personId', 'status'])
     .index('by_call', ['callId']),
@@ -355,6 +357,7 @@ export default defineSchema({
     result: v.optional(v.string()),
   })
     .index('by_connector', ['connectorId', 'status'])
+    .index('by_person', ['personId', 'status'])
     .index('by_call', ['callId']),
 
   accounts: defineTable({
@@ -482,7 +485,8 @@ export default defineSchema({
   })
     .index('by_tool', ['toolId'])
     .index('by_person', ['personId'])
-    .index('by_actor', ['actorId']),
+    .index('by_actor', ['actorId'])
+    .index('by_kind', ['kind']),
 
   sampleRecords: defineTable({
     slug: v.string(),

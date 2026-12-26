@@ -3,11 +3,13 @@ import type { Doc, Id } from './_generated/dataModel';
 import type { MutationCtx, QueryCtx } from './_generated/server';
 import { mutation, query } from './_generated/server';
 import { grantsFor, groupsOf, includedGroups, newRoster, peopleIn } from './lib/access';
+import { changed } from './lib/changeWords';
 import { gainsFrom, joinGroup, keepCompany, membershipOf, noteOwnGainByIncluding } from './lib/membership';
 import { closeAnswered, waitingOn } from './lib/openAccess';
 import { findPeople } from './lib/people';
 import { nameOf, personCard } from './lib/present';
 import { refuse } from './lib/refuse';
+import { handOver } from './lib/successors';
 import { log, requirePerson } from './lib/viewer';
 import { groupGrew } from './notify';
 
@@ -150,19 +152,17 @@ async function refuseTakenName(ctx: MutationCtx, name: string, except?: Id<'grou
 
 export const update = mutation({
   args: { groupId: v.id('groups'), name: v.optional(v.string()), managerId: v.optional(v.id('people')) },
-  handler: async (ctx, { groupId, ...change }) => {
+  handler: async (ctx, { groupId, managerId, ...args }) => {
     const { actor, group } = await requireManaged(ctx, groupId);
-    if (change.name !== undefined) {
-      change.name = change.name.trim();
-      if (!change.name) refuse('Enter a name.');
-      await refuseTakenName(ctx, change.name, groupId);
+    if (args.name !== undefined) {
+      const name = args.name.trim() || refuse('Enter a name.');
+      await refuseTakenName(ctx, name, groupId);
+      await ctx.db.patch('groups', groupId, { name });
+      for (const detail of changed('Name of a group', `“${group.name}”`, `“${name}”`)) {
+        await log(ctx, { kind: 'group.changed', actorId: actor._id, groupId, detail });
+      }
     }
-    if (change.managerId) {
-      const next = await ctx.db.get('people', change.managerId);
-      if (next?.status !== 'active') refuse('Choose someone who is active.');
-    }
-    await ctx.db.patch('groups', groupId, change);
-    await log(ctx, { kind: 'group.changed', actorId: actor._id, groupId, detail: `Changed the group ${group.name}` });
+    if (managerId) await handOver(ctx, actor, { tools: [], groups: [{ id: groupId, next: managerId }] });
   },
 });
 

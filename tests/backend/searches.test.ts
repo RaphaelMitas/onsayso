@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { api, internal } from '@/convex/_generated/api';
 import { newCompanyWithAgents } from './agent';
+import { newCompany } from './company';
 
 const DAY = 24 * 60 * 60_000;
 const firstPage = { numItems: 20, cursor: null };
@@ -73,6 +74,25 @@ describe('what happened in a tool', () => {
     expect(await found('jonas', searchId)).toBeNull();
   });
 });
+
+test('a busy tool with long inputs can be searched, and the answer says that older ones are missing', async () => {
+  const { t, as, toolId, personId } = await newCompany({ transactionLimits: true });
+  const [rider, mira] = [await toolId('rider'), await personId('mira')];
+  const text = 'a '.repeat(1000);
+  const call = { personId: mira, toolId: rider, toolName: 'Rider accounts', actionTitle: 'Look up a ride' };
+  const details = { agent: 'Claude', agentVerified: true, door: 'agent' as const, account: 'none' as const };
+  for (let batch = 0; batch < 5; batch += 1) {
+    await t.run(async (ctx) => {
+      const inputs = JSON.stringify({ ride: '88213', text });
+      const row = { ...call, ...details, inputs, label: text, status: 'done' as const };
+      for (let index = 0; index < 1000; index += 1) await ctx.db.insert('calls', row);
+    });
+  }
+  const days = { from: Date.now() - DAY, to: Date.now() + DAY };
+  const search = { toolId: rider, ...days, words: '88213', reason: 'The rider complained' };
+  const searchId = await as('lena').mutation(api.searches.open, search);
+  expect(await as('lena').query(api.searches.get, { searchId })).toMatchObject({ isCut: true });
+}, 30_000);
 
 describe('a second person who has to agree', () => {
   test('nothing opens and nobody is shown before the yes', async () => {

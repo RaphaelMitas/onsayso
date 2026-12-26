@@ -25,7 +25,7 @@ export function resourceMetadata() {
 function notSignedIn(error?: 'invalid_token') {
   const about = `resource_metadata="${env.CONVEX_SITE_URL}/.well-known/oauth-protected-resource/mcp"`;
   return Response.json(
-    { error: 'Sign in, or use a key from the page "Connect your agent".' },
+    { error: 'Sign in, or use a key from the page "Connect your AI app".' },
     { status: 401, headers: { 'WWW-Authenticate': `Bearer ${error ? `error="${error}", ` : ''}${about}` } },
   );
 }

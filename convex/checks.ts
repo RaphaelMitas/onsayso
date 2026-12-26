@@ -5,11 +5,11 @@ import type { Doc, Id } from './_generated/dataModel';
 import type { MutationCtx, QueryCtx } from './_generated/server';
 import { internalMutation, mutation, query } from './_generated/server';
 import { letAppRun } from './agentSettings';
-import { appOf, UNKNOWN_AGENT } from './lib/agentChoice';
+import { UNKNOWN_AGENT } from './lib/agentChoice';
 import type { Agent } from './lib/gateway';
-import { endCall, recordCall, ruleOn, startCall } from './lib/gateway';
+import { agentOf, endCall, recordCall, ruleOn, startCall } from './lib/gateway';
 import { appLink } from './lib/links';
-import { factsOf, fillLabel, inputProblem, readInput } from './lib/input';
+import { factsOf, inputProblem, labelOf, readInput } from './lib/input';
 import { refuse } from './lib/refuse';
 import { requirePerson } from './lib/viewer';
 import schema from './schema';
@@ -35,19 +35,6 @@ type CheckCard = {
 const CHECK_MS = 15 * 60_000;
 const MAX_WAITING = 20;
 const GONE = 'This check no longer exists.';
-
-const MAX_IN_LABEL = 60;
-const VALUES_IN_LABEL = 2;
-
-export function labelOf({ confirmLabel, title, inputSchema }: Doc<'actions'>, sent: string) {
-  const input = readInput(sent);
-  if (confirmLabel) return fillLabel(confirmLabel, input);
-  const values = factsOf(inputSchema, input)
-    .map(({ value }) => value)
-    .filter((value) => value !== '' && value.length <= MAX_IN_LABEL)
-    .slice(0, VALUES_IN_LABEL);
-  return values.length > 0 ? `${title}: ${values.join(', ')}` : title;
-}
 
 export async function waitingChecks(ctx: QueryCtx, personId: Id<'people'>) {
   return await ctx.db
@@ -81,7 +68,7 @@ export async function openCheck(
   },
 ) {
   const { personId, action, input } = args;
-  const confirmLabel = labelOf(action, input);
+  const confirmLabel = labelOf(action, readInput(input));
   const waiting = await waitingChecks(ctx, personId);
   const same = waiting.find((check) => check.actionId === action._id && check.input === input);
   if (same) return { checkId: same._id, confirmLabel, message: await messageFor(ctx, same, confirmLabel) };
@@ -105,7 +92,7 @@ async function checkCard(ctx: QueryCtx, check: Doc<'checks'>): Promise<CheckCard
   const action = await ctx.db.get('actions', check.actionId);
   const tool = action && (await ctx.db.get('tools', action.toolId));
   if (!call || !tool) return null;
-  const label = check.input === undefined ? (call.label ?? action.title) : labelOf(action, check.input);
+  const label = check.input === undefined ? (call.label ?? action.title) : labelOf(action, readInput(check.input));
   return {
     id: check._id,
     status: check.status,
@@ -184,15 +171,14 @@ async function assertCanRemember(ctx: QueryCtx, check: Doc<'checks'>) {
 
 async function rememberFor(ctx: MutationCtx, check: Doc<'checks'>) {
   const { action, call } = await askedBy(ctx, check);
-  const app = appOf({ name: call.agent, keyId: call.keyId });
-  await letAppRun(ctx, { personId: check.personId, toolId: action.toolId, key: action.name, app });
+  await letAppRun(ctx, { personId: check.personId, action, agent: agentOf(call) });
 }
 
 async function goAhead(ctx: MutationCtx, check: Doc<'checks'>): Promise<boolean> {
   const { _id, callId, personId, actionId, input = '{}' } = check;
-  const { action } = await askedBy(ctx, check);
+  const { action, call } = await askedBy(ctx, check);
   await ctx.db.patch('calls', callId, { confirmedAt: Date.now() });
-  const rule = await ruleOn(ctx, { personId, actionId, door: 'agent', input });
+  const rule = await ruleOn(ctx, { personId, actionId, door: 'agent', agent: agentOf(call), input });
   const problem = rule.allowed ? inputProblem(action.inputSchema, input) : rule.problem;
   if (problem) {
     await endCall(ctx, callId, { status: rule.allowed ? 'failed' : 'refused', problem });

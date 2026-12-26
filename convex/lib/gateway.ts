@@ -6,10 +6,11 @@ import type { agent, callStatus, door } from '../schema';
 import { accessOf, covers, levelIn, ruleFor } from './access';
 import { choiceFor } from './agentChoice';
 import { countEnding, countPerson } from './counts';
-import { inputProblem, readInput } from './input';
+import { connectedSince } from './connectedApps';
+import { inputProblem, labelOf, readInput } from './input';
 import { appLink } from './links';
-import { maskedInputs, maskedLabel, maskedText } from './mask';
-import { openPass, spendPass } from './passes';
+import { keptText, maskedInput, maskedText } from './mask';
+import { hasGaps, openPass, passOnTheWay, spendPass } from './passes';
 import { pausedProblem } from './pause';
 import { nameOf } from './present';
 import { countUse } from './usage';
@@ -31,6 +32,14 @@ const MAX_APPS = 200;
 const KNOWN_AGENTS = ['Claude', 'ChatGPT', 'Cursor', 'Codex', 'Copilot', 'Gemini', 'Windsurf', 'Zed'];
 
 export const browser: Agent = { name: 'Browser', verified: true };
+
+export const agentOf = ({ agent, agentVerified, keyId }: Doc<'calls'>): Agent => ({
+  name: agent,
+  verified: agentVerified,
+  keyId,
+});
+
+export const notConnected = (app: string) => `${app} is not connected any more, so nothing was done.`;
 
 function usageLabel(call: Doc<'calls'>) {
   if (call.door === 'browser') return browser.name;
@@ -59,8 +68,16 @@ export async function ruleOn(
   const paused = args.door === 'browser' ? null : await pausedProblem(ctx);
   if (paused) return no(paused);
   if (!tool) return no('This tool no longer exists.');
+  const caller = args.agent && {
+    agent: args.agent,
+    connectedSince: await connectedSince(ctx, person._id, args.agent),
+  };
+  if (caller?.connectedSince === null) return no(notConnected(caller.agent.name));
   const held = levelIn((await accessOf(ctx, person)).get(tool._id));
-  const pass = args.door === 'agent' && !covers(held, action.level) ? await openPass(ctx, args) : null;
+  const isOpen = covers(held, action.level);
+  const pass = args.door === 'agent' && !isOpen ? await openPass(ctx, args) : null;
+  const isAllowed =
+    isOpen || pass !== null || (args.door === 'agent' && (await passOnTheWay(ctx, { ...args, action })));
   const choices =
     args.door === 'browser'
       ? []
@@ -72,8 +89,8 @@ export async function ruleOn(
   const rule = ruleFor({
     tool,
     action: isForPeople && args.door === 'browser' ? { ...action, check: 'run' } : action,
-    held: pass ? action.level : held,
-    choice: choiceFor(choices, args.agent),
+    held: isAllowed ? action.level : held,
+    choice: choiceFor(choices, caller),
   });
   if (rule === 'unavailable') return no(`${tool.name} is not available right now.`);
   const owner = await nameOf(ctx, tool.ownerId);
@@ -81,7 +98,10 @@ export async function ruleOn(
     return no(`"${action.title}" is turned off in ${tool.name}. ${owner}, who runs it, can turn it on.`);
   }
   if (rule === 'never' && isForPeople) {
-    return no(`"${action.title}" in ${tool.name} is for people only, not for agents.`);
+    const inBrowser = isOpen
+      ? `${person.name} can do it in the browser.`
+      : `${owner} decides who can do it in the browser.`;
+    return no(`"${action.title}" in ${tool.name} is for people only, AI apps can't do it. ${inBrowser}`);
   }
   if (rule === 'never') {
     return no(
@@ -91,15 +111,15 @@ export async function ruleOn(
   if (rule === 'locked') {
     return no(`"${action.title}" in ${tool.name} is locked for ${person.name}. ${owner} decides who can use it.`, true);
   }
-  return { allowed: true, mode: rule, passId: pass?._id };
+  return { allowed: true, mode: pass && hasGaps(action, pass) ? 'ask' : rule, passId: pass?._id };
 }
 
 function keptInput(tool: Doc<'tools'>, action: Doc<'actions'> | undefined, sent: string | undefined) {
   if (!tool.logInputs || sent === undefined) return {};
   const input = readInput(sent);
-  const inputs = maskedInputs(input);
+  const inputs = keptText(input);
   if (!action?.confirmLabel || inputProblem(action.inputSchema, sent)) return { inputs };
-  return { inputs, label: maskedLabel(action.confirmLabel, input) };
+  return { inputs, label: labelOf(action, maskedInput(input)) };
 }
 
 export async function recordCall(
