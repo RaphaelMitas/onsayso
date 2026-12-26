@@ -1,129 +1,117 @@
 'use client';
 
-import { useAction, useMutation, useQuery } from 'convex/react';
+import { useAction, useMutation } from 'convex/react';
 import type { FunctionReturnType } from 'convex/server';
+import type { FormEvent } from 'react';
 import { useState } from 'react';
 import { api } from '@/convex/_generated/api';
+import type { Id } from '@/convex/_generated/dataModel';
 import { useNow } from '@/lib/useNow';
 import { useRun } from '@/lib/useRun';
-import { dayMonth, momentWords } from '@/lib/words';
+import { agentName, dayMonth, sinceWords } from '@/lib/words';
 import { Button } from '../ui/Button';
-import { CopyBlock } from '../ui/Copy';
-import { ConfirmDialog, Dialog } from '../ui/Dialog';
+import { ConfirmDialog } from '../ui/Dialog';
 import { TextField } from '../ui/Fields';
-import { PlusIcon } from '../ui/icons';
+import { AgentMark } from '../ui/marks';
+import { Problem } from '../ui/Message';
 import { notify } from '../ui/Notice';
 import { Section } from '../ui/Page';
-import { Empty, Row, Rows } from '../ui/Rows';
+import { Row, Rows } from '../ui/Rows';
+import { Status } from '../ui/Status';
 
-type Key = FunctionReturnType<typeof api.agentKeys.list>[number];
+export type App = FunctionReturnType<typeof api.connection.get>['apps'][number];
 
-export function Keys({ needed, onCreated }: { needed: boolean; onCreated: (key: string) => void }) {
-  const keys = useQuery(api.agentKeys.list);
-  const now = useNow();
-  const [creating, setCreating] = useState(false);
-  const [revoking, setRevoking] = useState<Key | null>(null);
+type MakeKeyProps = { name: string | null; onMade: (made: { key: string; name: string }) => void };
+
+export function MakeKey({ name, onMade }: MakeKeyProps) {
+  const create = useAction(api.agentKeys.create);
+  const { run, pending, problem } = useRun();
+  const [typed, setTyped] = useState('');
+  const chosen = name ?? typed.trim();
+  const make = (event: FormEvent) => {
+    event.preventDefault();
+    void run(async () => onMade({ ...(await create({ name: chosen })), name: chosen }));
+  };
   return (
-    <Section
-      title="Personal keys"
-      note={
-        needed
-          ? 'Your agent uses a key to act as you. Make one per agent, so you can take each one back.'
-          : 'Only for agents that can’t sign in through the browser. Whoever has the key acts as you.'
-      }
-      aside={
-        <Button onClick={() => setCreating(true)}>
-          <PlusIcon className="size-4" />
-          Create key
-        </Button>
-      }
-    >
-      {keys && keys.length > 0 ? (
-        <Rows>
-          {keys.map((key) => (
-            <Row
-              key={key.id}
-              title={key.name}
-              meta={`Made on ${dayMonth(key.createdAt)}, ${key.lastUsedAt ? `last used ${momentWords(key.lastUsedAt, now)}` : 'never used'}`}
-              aside={
-                <Button onClick={() => setRevoking(key)} aria-label={`Take back ${key.name}`}>
-                  Take back
-                </Button>
-              }
-            />
-          ))}
-        </Rows>
-      ) : (
-        keys && <Empty>{needed ? 'No key yet. Create one first, the steps below need it.' : 'You have no keys.'}</Empty>
+    <form onSubmit={make} className="grid max-w-md justify-items-start gap-3">
+      {!name && (
+        <div className="w-full">
+          <TextField
+            label="What is your AI app called?"
+            hint="This name shows up in your activity."
+            value={typed}
+            onValueChange={setTyped}
+            maxLength={40}
+            required
+          />
+        </div>
       )}
-      {creating && <CreateKey onCreated={onCreated} onClose={() => setCreating(false)} />}
-      {revoking && <RevokeKey item={revoking} onClose={() => setRevoking(null)} />}
+      <Problem>{problem}</Problem>
+      <Button type="submit" look="primary" pending={pending} disabled={!chosen}>
+        Create my key
+      </Button>
+    </form>
+  );
+}
+
+export function YourApps({ apps }: { apps: App[] }) {
+  const now = useNow();
+  const [leaving, setLeaving] = useState<{ keyId: Id<'agentKeys'>; name: string } | null>(null);
+  if (apps.length === 0) return null;
+  return (
+    <Section title="Your AI apps" note="Each of them can do what you can do, never more.">
+      <Rows>
+        {apps.map(({ id, name, verified, keyId, madeAt, lastUsedAt }) => (
+          <Row
+            key={id}
+            mark={<AgentMark />}
+            title={keyId ? name : agentName(name, verified)}
+            meta={
+              lastUsedAt ? (
+                <>
+                  <Status tone="ok">Connected</Status>
+                  <span aria-hidden="true"> · </span>last used {sinceWords(lastUsedAt, now)}
+                </>
+              ) : (
+                <>
+                  <Status tone="off">Not used yet</Status>
+                  <span aria-hidden="true"> · </span>key made on {dayMonth(madeAt)}
+                </>
+              )
+            }
+            aside={
+              keyId && (
+                <Button onClick={() => setLeaving({ keyId, name })} aria-label={`Disconnect ${name}`}>
+                  Disconnect
+                </Button>
+              )
+            }
+          />
+        ))}
+      </Rows>
+      {leaving && <Disconnect {...leaving} onClose={() => setLeaving(null)} />}
     </Section>
   );
 }
 
-function CreateKey({ onCreated, onClose }: { onCreated: (key: string) => void; onClose: () => void }) {
-  const create = useAction(api.agentKeys.create);
-  const { run, ...state } = useRun();
-  const [name, setName] = useState('');
-  const [key, setKey] = useState<string | null>(null);
-
-  if (key) {
-    return (
-      <Dialog title="Your new key" onClose={onClose}>
-        <p>Copy it now. It is shown only this once. The steps on this page contain it until you leave.</p>
-        <CopyBlock label="Personal key" text={key} />
-        <Button look="primary" className="justify-self-start" onClick={onClose}>
-          Done
-        </Button>
-      </Dialog>
-    );
-  }
-  const submit = () =>
-    run(async () => {
-      const created = await create({ name });
-      setKey(created.key);
-      onCreated(created.key);
-    });
-  return (
-    <ConfirmDialog
-      title="Create a personal key"
-      confirm="Create key"
-      disabled={!name.trim()}
-      onConfirm={() => void submit()}
-      onClose={onClose}
-      {...state}
-    >
-      <TextField
-        label="Which agent is it for?"
-        hint="This name shows up in your activity, for example Claude or Cursor."
-        value={name}
-        onValueChange={setName}
-        maxLength={40}
-        required
-      />
-    </ConfirmDialog>
-  );
-}
-
-function RevokeKey({ item, onClose }: { item: Key; onClose: () => void }) {
+function Disconnect({ keyId, name, onClose }: { keyId: Id<'agentKeys'>; name: string; onClose: () => void }) {
   const revoke = useMutation(api.agentKeys.revoke);
   const { run, ...state } = useRun();
   const confirm = () =>
     run(async () => {
-      await revoke({ keyId: item.id });
-      notify(`${item.name} can no longer act as you`);
+      await revoke({ keyId });
+      notify(`${name} can no longer act for you`);
     });
   return (
     <ConfirmDialog
-      title={`Take back the key for ${item.name}?`}
-      confirm="Take it back"
+      title={`Disconnect ${name}?`}
+      confirm="Disconnect"
       danger
       onConfirm={confirm}
       onClose={onClose}
       {...state}
     >
-      <p>{item.name} loses access to all your tools right away. You can create a new key any time.</p>
+      <p>{name} loses access to all your tools right away. You can connect it again any time.</p>
     </ConfirmDialog>
   );
 }

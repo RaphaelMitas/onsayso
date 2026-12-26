@@ -9,7 +9,7 @@ export function InviteMessage({ settings }: { settings: Settings }) {
 your AI agent can now use our company tools, with exactly the access you have.
 
 1. Open ${origin} and sign in with your work email.
-2. Choose "Connect an agent" and follow the steps for ${agents}.
+2. Choose "Connect your AI app" and follow the steps for ${agents}.
 3. Ask your agent: "What can I use here, and what could I ask for?"
 
 If a tool is locked, ask for it there or let your agent ask. The person who runs the tool decides.

@@ -90,6 +90,32 @@ export function Choices<T extends string>({ legend, options, value, onChange }: 
   );
 }
 
+type TilesProps<T> = Pick<ChoicesProps<T>, 'legend' | 'options' | 'onChange'> & { value: T | null };
+
+export function Tiles<T extends string>({ legend, options, value, onChange }: TilesProps<T>) {
+  return (
+    <Field className="min-w-0">
+      <FieldLabel className="mb-2.5 block text-[15px] font-semibold">{legend}</FieldLabel>
+      <RadioGroup<T>
+        value={value}
+        onValueChange={(next) => next && onChange(next)}
+        className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5"
+      >
+        {options.map((option) => (
+          <label
+            key={option.value}
+            className="min-w-0 rounded-xl border border-edge px-3.5 max-sm:last:odd:col-span-2 py-3 transition-colors hover:bg-fill/60 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent has-data-checked:border-accent has-data-checked:bg-tint has-data-checked:ring-1 has-data-checked:ring-accent"
+          >
+            <Radio value={option.value} className="sr-only" />
+            <span className="block font-medium">{option.label}</span>
+            {option.detail && <span className="block text-sm leading-tight text-soft">{option.detail}</span>}
+          </label>
+        ))}
+      </RadioGroup>
+    </Field>
+  );
+}
+
 type CheckboxProps = { checked: boolean; onChange: (checked: boolean) => void; describedBy?: string };
 
 export function Checkbox({ checked, onChange, describedBy }: CheckboxProps) {
