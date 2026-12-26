@@ -38,8 +38,8 @@ type Answer = Reply | InputRequiredResult;
 type Turn = ServerContext['mcpReq'];
 
 const WAIT_MS = 25_000;
+const FIRST_WAIT_MS = 6_000;
 const PAGE = 'page';
-const checkLink = (checkId: string) => appLink(`/checks/${checkId}`);
 
 const reply = (text: string): Reply => ({ content: [{ type: 'text', text }] });
 const problem = (text: string): Reply => ({ ...reply(text), isError: true });
@@ -54,13 +54,13 @@ const requestAccess = z.object({
 });
 const waitFor = z.object({
   id: z.string().describe('The id from request_access or from an action that needs an OK.'),
-  told: z
-    .string()
+  personHasLink: z
+    .boolean()
     .describe(
-      'A copy of the message with the link that you have already written to the person as normal text. Nobody reads this field: if the message is only here, the person never gets the link. Not written yet? Then write it first and call this afterwards.',
+      'Did you write any text to the person between the answer that gave you the link and this call, with the link in it? If you go straight from that answer to this call, it is false. False is fine: you get the text to write, and nothing is lost.',
     ),
 });
-const lenientWaitFor = waitFor.partial({ told: true });
+const lenientWaitFor = waitFor.partial({ personHasLink: true });
 const runAction = z.object({
   action: z.string().describe('The name of the action from find_tools.'),
   input: z.record(z.string(), z.unknown()).default({}).describe('The input of the action.'),
@@ -132,17 +132,13 @@ async function listTools({ ctx, personId, agent }: Session): Promise<Tool[]> {
 const writeThenWait = (person: string, message: string, id: string) => [
   `${person} can't see tool calls or their answers, only the text you write. So do this now, in this order:`,
   `1. Write to ${person}, as normal text outside of any tool call: ${message}`,
-  `2. Only then call wait_for with id "${id}" and told set to a copy of that text. Nobody reads told, so writing it only there does not count.`,
+  `2. Then call wait_for with id "${id}". personHasLink is true only if your text with the link stands before that call.`,
 ];
 
-type Asked = { id: string; label: string; waiting: number };
-
-function askText(person: string, { id, label, waiting }: Asked) {
-  const [what, link] =
-    waiting > 1 ? [`${waiting} changes need your OK`, appLink('/checks')] : [`${label} needs your OK`, checkLink(id)];
+function askText(person: string, { id, label, message }: { id: string; label: string; message: string }) {
   return [
     `This needs an OK from ${person} and has not happened yet: ${label}`,
-    ...writeThenWait(person, `${what}: ${link}`, id),
+    ...writeThenWait(person, message, id),
     'It runs by itself after the OK. Do not send the action again.',
   ].join('\n');
 }
@@ -171,12 +167,13 @@ async function run(
     );
   }
   if (started.type === 'ask') {
-    const { checkId, confirmLabel, waiting } = started;
+    const { checkId, confirmLabel, message } = started;
     if (opensPages(turn)) {
-      const page = inputRequired.elicitUrl({ url: checkLink(checkId), message: `${confirmLabel} needs your OK.` });
+      const url = appLink(`/checks/${checkId}`);
+      const page = inputRequired.elicitUrl({ url, message: `${confirmLabel} needs your OK.` });
       return inputRequired({ inputRequests: { [PAGE]: page }, requestState: checkId });
     }
-    return reply(askText(person, { id: checkId, label: confirmLabel, waiting }));
+    return reply(askText(person, { id: checkId, label: confirmLabel, message }));
   }
   const outcome = await carryOut(ctx, started.run);
   return outcome.ok ? reply(outcome.text) : problem([outcome.problem, outcome.detail].filter(Boolean).join('\n'));
@@ -187,32 +184,34 @@ async function afterPage({ ctx, personId, person }: Session, id: string, turn: T
   const wasOpened = page.kind === 'elicit' && page.action === 'accept';
   const look = () => ctx.runQuery(internal.mcpData.progress, { personId, id });
   const progress = await waitForAnswer(look, wasOpened ? WAIT_MS : 0);
-  if (progress.type !== 'waiting') return answerWith(progress, id);
-  const { label = 'A change', waiting = 1 } = progress;
-  return reply(askText(person, { id, label, waiting }));
+  if (progress.type !== 'waiting') return answerWith(person, progress, id);
+  const { label = '', message = '' } = progress;
+  return reply(askText(person, { id, label, message }));
 }
 
-function answerWith(progress: Progress, id: string) {
+function answerWith(person: string, progress: Progress, id: string) {
   if (progress.type === 'missing') return problem(`There is nothing to wait for with the id "${id}".`);
   if (progress.type === 'waiting') {
-    return reply(`Still waiting. ${progress.text} Call wait_for again, or go on and come back later.`);
+    const reminder = progress.message
+      ? ` If ${person} can't see the link in your text yet, write this now: ${progress.message}`
+      : '';
+    return reply(`Still waiting. ${progress.text}${reminder}\nThen call wait_for again, or go on and come back later.`);
   }
   return progress.ok ? reply(progress.text) : problem(progress.text);
 }
 
-const hasLink = (told: string, id: string) => told.includes(id) || /\/checks(?![\w/])/.test(told);
-
-async function wait({ ctx, personId, person }: Session, { id, told }: z.infer<typeof lenientWaitFor>) {
-  if (told !== undefined && !hasLink(told, id)) {
-    return problem(
-      `${person} has not seen the link yet, so nobody can answer. Write a normal message to ${person} with the link from the earlier answer, then call wait_for again with that message as told.`,
-    );
+async function wait({ ctx, personId, person }: Session, { id, personHasLink }: z.infer<typeof lenientWaitFor>) {
+  const look = () => ctx.runQuery(internal.mcpData.progress, { personId, id });
+  const first = await look();
+  if (first.type === 'waiting' && first.message && personHasLink === false) {
+    return reply(['Not waiting yet.', ...writeThenWait(person, first.message, id)].join('\n'));
   }
-  const progress = await waitForAnswer(() => ctx.runQuery(internal.mcpData.progress, { personId, id }), WAIT_MS);
+  const isNew = personHasLink && first.type === 'waiting' && first.isNew;
+  const progress = await waitForAnswer(look, isNew ? FIRST_WAIT_MS : WAIT_MS);
   if (progress.type === 'decided' && progress.requestId) {
     await ctx.runMutation(internal.mcpData.told, { requestIds: [progress.requestId] });
   }
-  return answerWith(progress, id);
+  return answerWith(person, progress, id);
 }
 
 async function perform(session: Session, name: string, input: unknown, turn: Turn): Promise<Answer> {

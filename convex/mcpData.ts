@@ -13,7 +13,7 @@ import { toolsForAgent, usableActions } from './lib/toolNames';
 import { schemaWithWhy } from './lib/why';
 import { pauseOf, pauseWords } from './loops';
 import { openRequest } from './requests';
-import { labelOf, waitingChecks } from './checks';
+import { labelOf, messageFor } from './checks';
 import { agent, level } from './schema';
 import { toolCalled, visibleTools } from './tools';
 
@@ -179,7 +179,7 @@ export const ask = internalMutation({
 
 export type Progress =
   | { type: 'missing' }
-  | { type: 'waiting'; text: string; label?: string; waiting?: number }
+  | { type: 'waiting'; text: string; label?: string; message?: string; isNew?: boolean }
   | { type: 'decided'; ok: boolean; text: string; requestId?: Id<'requests'> };
 
 async function nowOpen(ctx: QueryCtx, person: Doc<'people'>, tool: Doc<'tools'>) {
@@ -223,14 +223,17 @@ export async function requestProgress(ctx: QueryCtx, request: Doc<'requests'>): 
   return { type: 'decided', ok: true, text: await openedText(ctx, request, tool) };
 }
 
+const NEW_MS = 15_000;
+const isNew = ({ _creationTime }: { _creationTime: number }) => Date.now() - _creationTime < NEW_MS;
+
 async function checkProgress(ctx: QueryCtx, check: Doc<'checks'>): Promise<Progress> {
   const call = await ctx.db.get('calls', check.callId);
   const person = await nameOf(ctx, check.personId);
   if (check.status === 'waiting') {
     const action = await ctx.db.get('actions', check.actionId);
-    const label = action && check.input !== undefined ? labelOf(action, check.input) : call?.actionTitle;
-    const { length } = await waitingChecks(ctx, check.personId);
-    return { type: 'waiting', text: `${person} has not decided yet.`, label, waiting: length };
+    const label = action && check.input !== undefined ? labelOf(action, check.input) : 'A change';
+    const message = await messageFor(ctx, check, label);
+    return { type: 'waiting', text: `${person} has not decided yet.`, label, message, isNew: isNew(check) };
   }
   if (check.status === 'running') return { type: 'waiting', text: `${person} said yes. It is running.` };
   const answer = (ok: boolean, text: string) => ({
@@ -253,6 +256,10 @@ export const progress = internalQuery({
     const request = requestId && (await ctx.db.get('requests', requestId));
     if (request?.personId === personId) {
       const progress = await requestProgress(ctx, request);
+      if (progress.type === 'waiting') {
+        const message = `${progress.text} The request is here: ${appLink(`/requests/${request._id}`)}`;
+        return { ...progress, message, isNew: isNew(request) };
+      }
       return progress.type === 'decided' && request.status !== 'waiting'
         ? { ...progress, requestId: request._id }
         : progress;

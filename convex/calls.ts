@@ -32,7 +32,7 @@ export type Run = {
 export type Started =
   | { type: 'refused'; problem: string; locked: { slug: string; level: Level } | null }
   | { type: 'run'; run: Run }
-  | { type: 'ask'; checkId: Doc<'checks'>['_id']; confirmLabel: string; waiting: number };
+  | { type: 'ask'; checkId: Doc<'checks'>['_id']; confirmLabel: string; message: string };
 
 function runOf(call: Pick<Run, 'callId' | 'personId' | 'input'>, tool: Doc<'tools'>, action: Doc<'actions'>): Run {
   return {

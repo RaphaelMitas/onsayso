@@ -25,19 +25,41 @@ const actionsIn = (text: string): { action: string; now: string }[] =>
   JSON.parse(text).flatMap((tool: { actions: { action: string; now: string }[] }) => tool.actions);
 
 describe('the person sees the link before the agent waits', () => {
-  test('the answer says what to write, and waiting needs the message with the link', async () => {
+  test('the answer says what to write, and waiting starts only when the person has the link', async () => {
     const { agentOf, waitingCheck } = await newCompanyWithAgents();
     const { call, client } = await agentOf('mira');
     const waitFor = (await client.listTools()).tools.find(({ name }) => name === 'wait_for');
-    expect(waitFor?.inputSchema.required).toEqual(['id', 'told']);
+    expect(waitFor?.inputSchema.required).toEqual(['id', 'personHasLink']);
     const asked = await call('rider_edit_rider_email', jule);
     const { id } = await waitingCheck('mira');
     expect(asked.text).toContain(`Write to Mira Adler, as normal text outside of any tool call`);
     expect(asked.text).toContain(`${appUrl}/checks/${id}`);
-    const early = await call('wait_for', { id, told: 'I asked for an OK.' });
-    expect(early).toMatchObject({ failed: true });
-    expect(early.text).toContain('has not seen the link yet');
+    const early = await call('wait_for', { id, personHasLink: false });
+    expect(early.text).toContain('Not waiting yet.');
+    expect(early.text).toContain(
+      `Change the email of Jule Peters to jule@new.example needs your OK: ${appUrl}/checks/${id}`,
+    );
   });
+
+  test('the same for a request, whose link goes to the owner', async () => {
+    const { agentOf, waitingRequest } = await newCompanyWithAgents();
+    const { call } = await agentOf('mira');
+    const id = await waitingRequest();
+    const { text } = await call('wait_for', { id, personHasLink: false });
+    expect(text).toContain(
+      `Selin Kaya has not decided about Billing admin yet. The request is here: ${appUrl}/requests/${id}`,
+    );
+  });
+
+  test('the first wait is short and repeats the text, in case the person never got it', async () => {
+    const { agentOf, waitingCheck } = await newCompanyWithAgents();
+    const { call } = await agentOf('mira');
+    await call('rider_edit_rider_email', jule);
+    const { id } = await waitingCheck('mira');
+    const { text } = await call('wait_for', { id, personHasLink: true });
+    expect(text).toContain('Still waiting.');
+    expect(text).toContain(`needs your OK: ${appUrl}/checks/${id}`);
+  }, 12_000);
 
   test('two waiting changes share one link', async () => {
     const { agentOf } = await newCompanyWithAgents();

@@ -8,6 +8,7 @@ import { letAppRun } from './agentSettings';
 import { appOf, UNKNOWN_AGENT } from './lib/agentChoice';
 import type { Agent } from './lib/gateway';
 import { endCall, recordCall, ruleOn, startCall } from './lib/gateway';
+import { appLink } from './lib/links';
 import { factsOf, fillLabel, inputProblem, readInput } from './lib/input';
 import { refuse } from './lib/refuse';
 import { requirePerson } from './lib/viewer';
@@ -56,6 +57,17 @@ export async function waitingChecks(ctx: QueryCtx, personId: Id<'people'>) {
     .take(MAX_WAITING);
 }
 
+export async function messageFor(
+  ctx: QueryCtx,
+  { _id, personId }: Pick<Doc<'checks'>, '_id' | 'personId'>,
+  label: string,
+) {
+  const { length } = await waitingChecks(ctx, personId);
+  return length > 1
+    ? `${length} changes need your OK: ${appLink('/checks')}`
+    : `${label} needs your OK: ${appLink(`/checks/${_id}`)}`;
+}
+
 export async function openCheck(
   ctx: MutationCtx,
   args: {
@@ -72,7 +84,7 @@ export async function openCheck(
   const confirmLabel = labelOf(action, input);
   const waiting = await waitingChecks(ctx, personId);
   const same = waiting.find((check) => check.actionId === action._id && check.input === input);
-  if (same) return { checkId: same._id, confirmLabel, waiting: waiting.length };
+  if (same) return { checkId: same._id, confirmLabel, message: await messageFor(ctx, same, confirmLabel) };
   if (waiting.length === MAX_WAITING) refuse('Too many actions are waiting for an OK. Decide those first.');
   const callId = await recordCall(ctx, { ...args, status: 'waiting' });
   const expiresAt = Date.now() + CHECK_MS;
@@ -85,7 +97,7 @@ export async function openCheck(
     expiresAt,
   });
   await ctx.scheduler.runAt(expiresAt, internal.checks.expire, { checkId });
-  return { checkId, confirmLabel, waiting: waiting.length + 1 };
+  return { checkId, confirmLabel, message: await messageFor(ctx, { _id: checkId, personId }, confirmLabel) };
 }
 
 async function checkCard(ctx: QueryCtx, check: Doc<'checks'>): Promise<CheckCard | null> {

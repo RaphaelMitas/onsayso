@@ -98,8 +98,7 @@ test('several changes wait in one place, with their exact values and one yes for
   await expect(mira.getByRole('button', { name: 'Show it' })).toBeVisible();
   await mira.getByRole('button', { name: 'Yes to all 2' }).click();
   await expect(mira.getByText('You said yes to 2.')).toBeFocused();
-  const told = `Please look at ${linkIn(first, 'checks')}`;
-  expect(await claude.call('wait_for', { id: idIn(linkIn(first, 'checks')), told })).toContain(
+  expect(await claude.call('wait_for', { id: idIn(linkIn(first, 'checks')), personHasLink: true })).toContain(
     'is now jule@new.example',
   );
   await expect(mira).toHaveTitle(/^\(1\) /);
