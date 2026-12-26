@@ -12,7 +12,7 @@ import { Choices } from '../ui/Choices';
 import { ConfirmDialog } from '../ui/Dialog';
 import { TextArea } from '../ui/Fields';
 import { ToolMark } from '../ui/marks';
-import { useNotify } from '../ui/Notice';
+import { notify } from '../ui/Notice';
 
 type Tool = { id: Id<'tools'>; slug: string; name: string; level: Level | null; browser: Doc<'tools'>['browser'] };
 
@@ -20,7 +20,6 @@ export function RequestDialog({ tool, decider, onClose }: { tool: Tool; decider:
   const actions = useQuery(api.tools.get, { slug: tool.slug })?.actions ?? [];
   const make = useMutation(api.requests.make);
   const { run, ...state } = useRun();
-  const notify = useNotify();
   const [level, setLevel] = useState<Level>(tool.level ? 'change' : 'look');
   const [reason, setReason] = useState('');
 
@@ -32,7 +31,6 @@ export function RequestDialog({ tool, decider, onClose }: { tool: Tool; decider:
     run(async () => {
       await make({ toolId: tool.id, level, reason });
       notify(`${decider} has your request`);
-      onClose();
     });
 
   return (
@@ -41,7 +39,7 @@ export function RequestDialog({ tool, decider, onClose }: { tool: Tool; decider:
       mark={<ToolMark slug={tool.slug} name={tool.name} />}
       confirm="Send request"
       disabled={!reason.trim()}
-      onConfirm={() => void send()}
+      onConfirm={send}
       onClose={onClose}
       {...state}
     >
@@ -49,7 +47,7 @@ export function RequestDialog({ tool, decider, onClose }: { tool: Tool; decider:
         label="What do you need it for?"
         hint={`${decider} reads this and decides.`}
         value={reason}
-        onChange={(event) => setReason(event.target.value)}
+        onValueChange={setReason}
         maxLength={500}
         required
       />

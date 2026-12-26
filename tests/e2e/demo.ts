@@ -64,7 +64,7 @@ export const test = base.extend<{ demo: Demo }>({
     const starter = await as('Jonas Weil');
     await starter.getByRole('button', { name: /start (the demo )?over/i }).click();
     await starter.getByRole('dialog').getByRole('button', { name: 'Start over' }).click();
-    await expect(starter.getByText('The demo is back at the start')).toBeVisible();
+    await expect(starter.getByRole('region', { name: 'Notifications' })).toContainText('The demo is back at the start');
     await provide({ as, connectAgent });
     for (const { page, problems } of pages) {
       expect(problems).toEqual([]);
@@ -76,7 +76,7 @@ export const test = base.extend<{ demo: Demo }>({
 export { expect };
 
 export const linkIn = (text: string, path: string) => {
-  const found = new RegExp(`http://localhost:3000(/${path}/\\w+)`).exec(text);
+  const found = new RegExp(`http://localhost:\\d+(/${path}/\\w+)`).exec(text);
   if (!found) throw new Error(`No link to ${path} in: ${text}`);
   return found[1];
 };

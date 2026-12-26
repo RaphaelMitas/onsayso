@@ -93,7 +93,7 @@ function NewGroup({ onClose }: { onClose: () => void }) {
         label="Name"
         hint="Something everyone recognises, for example Refund crew."
         value={name}
-        onChange={(event) => setName(event.target.value)}
+        onValueChange={setName}
         maxLength={60}
         required
       />

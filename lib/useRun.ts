@@ -16,10 +16,13 @@ export function useRun() {
     setProblem(null);
     try {
       await work();
+      return true;
     } catch (error) {
       setProblem(problemOf(error));
+      return false;
+    } finally {
+      setPending(false);
     }
-    setPending(false);
   }
 
   return { run, pending, problem };

@@ -1,3 +1,4 @@
+import { Avatar, AvatarFallback } from '@ui-sdk/react/avatar';
 import type { Infer } from 'convex/values';
 import type { subject } from '@/convex/schema';
 import { ConnectIcon } from './icons';
@@ -17,12 +18,12 @@ type Size = keyof typeof sizes;
 
 export function ToolMark({ slug, name, size = 'normal' }: { slug: string; name: string; size?: Size }) {
   return (
-    <span
+    <Avatar
       aria-hidden="true"
       className={`grid flex-none place-items-center font-semibold ${size === 'large' ? 'rounded-xl' : 'rounded-lg'} ${sizes[size]} ${letters[size]} ${tileFor(slug)}`}
     >
-      {name.charAt(0).toUpperCase()}
-    </span>
+      <AvatarFallback>{name.charAt(0).toUpperCase()}</AvatarFallback>
+    </Avatar>
   );
 }
 
@@ -30,12 +31,12 @@ export function PersonMark({ name, size = 'normal' }: { name: string; size?: Siz
   const words = name.split(' ');
   const last = words.length > 1 ? words[words.length - 1].charAt(0) : '';
   return (
-    <span
+    <Avatar
       aria-hidden="true"
       className={`grid flex-none place-items-center rounded-full border border-edge bg-fill font-semibold ${sizes[size]} ${initials[size]}`}
     >
-      {`${words[0].charAt(0)}${last}`.toUpperCase()}
-    </span>
+      <AvatarFallback>{`${words[0].charAt(0)}${last}`.toUpperCase()}</AvatarFallback>
+    </Avatar>
   );
 }
 

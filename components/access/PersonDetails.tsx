@@ -12,7 +12,7 @@ import { Button, ButtonLink } from '../ui/Button';
 import { ConfirmDialog } from '../ui/Dialog';
 import { TextArea } from '../ui/Fields';
 import { Problem } from '../ui/Message';
-import { useNotify } from '../ui/Notice';
+import { notify } from '../ui/Notice';
 import { Section } from '../ui/Page';
 import { Row, Rows } from '../ui/Rows';
 import { AccessMap } from './AccessMap';
@@ -46,7 +46,6 @@ export function ManagePerson({ person }: { person: Person }) {
   const { me } = useViewer();
   const update = useMutation(api.people.update);
   const { run, pending, problem } = useRun();
-  const notify = useNotify();
   const [open, setOpen] = useState<'record' | 'admin' | 'pause' | null>(null);
   const close = () => setOpen(null);
   const name = firstName(person.name);
@@ -170,7 +169,7 @@ function OpenRecord({ person, onClose }: { person: Person; onClose: () => void }
         label="Why do you need to see it?"
         hint={`${name} sees your name and this reason. The record stays open for 30 minutes.`}
         value={reason}
-        onChange={(event) => setReason(event.target.value)}
+        onValueChange={setReason}
         maxLength={300}
         required
       />

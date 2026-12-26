@@ -150,7 +150,6 @@ function RemoveLeaver({ group, leaver, onClose }: RemoveLeaverProps) {
   const confirm = () =>
     run(async () => {
       await leaver.remove();
-      onClose();
     });
   const isGroup = leaver.type === 'group';
   const tools = joinWords(group.tools.map((tool) => tool.name));
@@ -159,7 +158,7 @@ function RemoveLeaver({ group, leaver, onClose }: RemoveLeaverProps) {
       title={`Remove ${leaver.name} from ${group.name}?`}
       confirm="Remove"
       danger
-      onConfirm={() => void confirm()}
+      onConfirm={confirm}
       onClose={onClose}
       {...state}
     >

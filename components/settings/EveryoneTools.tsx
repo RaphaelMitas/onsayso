@@ -32,7 +32,7 @@ export function EveryoneTools() {
             aside={
               <Segmented<Level | 'ask'>
                 label={`${name} for everyone`}
-                value={level ?? 'ask'}
+                value={(changes.find(({ tool }) => tool.id === id) ?? { level }).level ?? 'ask'}
                 disabled={!allowGroups}
                 onChange={(next) =>
                   setChanges([

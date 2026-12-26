@@ -10,7 +10,7 @@ import { useRun } from '@/lib/useRun';
 import { Button } from '../ui/Button';
 import { Switch } from '../ui/Choices';
 import { Problem } from '../ui/Message';
-import { useNotify } from '../ui/Notice';
+import { notify } from '../ui/Notice';
 import { Section } from '../ui/Page';
 import { Empty } from '../ui/Rows';
 import type { AppAction, Chosen } from './ActionPicker';
@@ -56,7 +56,6 @@ type AddActionsProps = { tool: ToolDetails; actions: AppAction[]; onClose: () =>
 function AddActions({ tool, actions, onClose }: AddActionsProps) {
   const addActions = useAction(api.cloud.addActions);
   const { run, pending, problem } = useRun();
-  const notify = useNotify();
   const [chosen, setChosen] = useState<Chosen>({});
   const picked = choicesOf(chosen);
   const words = plural(picked.length, 'action', 'actions');
@@ -90,7 +89,6 @@ function AddActions({ tool, actions, onClose }: AddActionsProps) {
 function ActionRow({ action }: { action: Action }) {
   const update = useMutation(api.tools.updateAction);
   const { run, pending, problem } = useRun();
-  const notify = useNotify();
   const save = (change: Omit<FunctionArgs<typeof api.tools.updateAction>, 'actionId'>) =>
     void run(async () => {
       await update({ actionId: action.id, ...change });
@@ -106,11 +104,11 @@ function ActionRow({ action }: { action: Action }) {
         <Switch
           label={`${action.title} is on`}
           checked={action.enabled}
-          disabled={pending}
+          pending={pending}
           onChange={(enabled) => save({ enabled })}
         />
       </div>
-      {action.enabled && <ActionRules title={action.title} rules={action} disabled={pending} onChange={save} />}
+      {action.enabled && <ActionRules title={action.title} rules={action} pending={pending} onChange={save} />}
       <Problem>{problem}</Problem>
     </li>
   );

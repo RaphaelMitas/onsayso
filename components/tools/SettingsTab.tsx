@@ -14,7 +14,7 @@ import { CopyBlock } from '../ui/Copy';
 import { ConfirmDialog, Dialog } from '../ui/Dialog';
 import { TextArea, TextField } from '../ui/Fields';
 import { Problem } from '../ui/Message';
-import { useNotify } from '../ui/Notice';
+import { notify } from '../ui/Notice';
 import { Section } from '../ui/Page';
 import type { PickedPerson } from '../ui/PersonPicker';
 import { PersonPicker } from '../ui/PersonPicker';
@@ -26,7 +26,6 @@ export function SettingsTab({ tool }: { tool: ToolDetails }) {
   const { me } = useViewer();
   const update = useMutation(api.tools.update);
   const { run, pending, problem } = useRun();
-  const notify = useNotify();
   const [open, setOpen] = useState<'pause' | 'owner' | 'key' | null>(null);
   const [owner, setOwner] = useState<PickedPerson | null>(null);
   const close = () => {
@@ -50,14 +49,14 @@ export function SettingsTab({ tool }: { tool: ToolDetails }) {
             label="Allow groups and everyone"
             detail="When this is off, each person has to be added by name."
             checked={tool.allowGroups}
-            disabled={pending}
+            pending={pending}
             onChange={(allowGroups) => save({ allowGroups }, 'Saved')}
           />
           <SwitchRow
             label="Record what agents send"
             detail="Keeps the details of each action, for example a ride number, in the person’s own record. What the tool answers is not recorded."
             checked={tool.logInputs}
-            disabled={pending}
+            pending={pending}
             onChange={(logInputs) => save({ logInputs }, 'Saved')}
           />
         </Rows>
@@ -149,7 +148,6 @@ export function SettingsTab({ tool }: { tool: ToolDetails }) {
 function DetailsForm({ tool }: { tool: ToolDetails }) {
   const update = useMutation(api.tools.update);
   const { run, pending, problem } = useRun();
-  const notify = useNotify();
   const [name, setName] = useState(tool.name);
   const [description, setDescription] = useState(tool.description);
   const save = (event: FormEvent) => {
@@ -162,13 +160,13 @@ function DetailsForm({ tool }: { tool: ToolDetails }) {
   return (
     <Section title="Name and description">
       <form onSubmit={save} className="grid max-w-lg gap-4">
-        <TextField label="Name" value={name} onChange={(event) => setName(event.target.value)} required />
+        <TextField label="Name" value={name} onValueChange={setName} required />
         <TextArea
           label="Description"
           hint="Agents read this too, to find the right tool."
           rows={2}
           value={description}
-          onChange={(event) => setDescription(event.target.value)}
+          onValueChange={setDescription}
         />
         <Problem>{problem}</Problem>
         <Button

@@ -141,7 +141,7 @@ function DeclineForm({ request, onDecided, onBack }: DeclineFormProps) {
         label={`What should ${name} do instead?`}
         hint={`${name} sees this${request.agent ? `, and so does ${request.agent}` : ''}.`}
         value={note}
-        onChange={(event) => setNote(event.target.value)}
+        onValueChange={setNote}
         maxLength={500}
         autoFocus
         required

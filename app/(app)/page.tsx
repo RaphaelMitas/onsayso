@@ -52,7 +52,7 @@ export default function ToolsPage() {
         )
       }
     >
-      <SearchField label="Search tools" value={text} onChange={(event) => setText(event.target.value)} />
+      <SearchField label="Search tools" value={text} onValueChange={setText} />
 
       {found.length === 0 && (
         <Empty>

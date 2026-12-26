@@ -1,7 +1,9 @@
 'use client';
 
+import { Button as BaseButton } from '@ui-sdk/react/button';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@ui-sdk/react/tooltip';
 import Link from 'next/link';
-import type { ComponentProps, MouseEvent } from 'react';
+import type { ComponentProps } from 'react';
 
 const looks = {
   primary: 'border-ink bg-ink text-onink hover:opacity-85',
@@ -13,25 +15,20 @@ const looks = {
 type Look = keyof typeof looks;
 
 export function buttonClass(look: Look = 'secondary', className = '') {
-  return `inline-flex min-h-8.5 max-md:min-h-11 pointer-coarse:min-h-11 items-center justify-center gap-1.5 rounded-lg border px-3 py-1 text-center font-medium transition-colors ${looks[look]} ${className}`;
+  return `inline-flex min-h-8.5 max-md:min-h-11 pointer-coarse:min-h-11 items-center justify-center gap-1.5 rounded-lg border px-3 py-1 text-center font-medium transition-colors data-disabled:cursor-not-allowed data-disabled:opacity-45 ${looks[look]} ${className}`;
 }
 
-type ButtonProps = ComponentProps<'button'> & { look?: Look; pending?: boolean };
+type BaseProps = Omit<ComponentProps<typeof BaseButton>, 'className'> & { className?: string };
 
-export function Button({ look, pending = false, className, type = 'button', onClick, ...props }: ButtonProps) {
-  const press = (event: MouseEvent<HTMLButtonElement>) => {
-    if (pending) event.preventDefault();
-    else onClick?.(event);
-  };
+type ButtonProps = BaseProps & { look?: Look; pending?: boolean };
+
+export function Button({ look, pending = false, disabled, className, ...props }: ButtonProps) {
   return (
-    <button
-      type={type}
-      aria-disabled={pending || undefined}
-      onClick={press}
-      className={buttonClass(
-        look,
-        `disabled:cursor-not-allowed disabled:opacity-45 aria-disabled:cursor-progress aria-disabled:opacity-60 ${className ?? ''}`,
-      )}
+    <BaseButton
+      disabled={disabled || pending}
+      focusableWhenDisabled={pending}
+      aria-busy={pending || undefined}
+      className={buttonClass(look, `aria-busy:cursor-progress! aria-busy:opacity-60! ${className ?? ''}`)}
       {...props}
     />
   );
@@ -41,14 +38,21 @@ export function ButtonLink({ look, className, ...props }: ComponentProps<typeof 
   return <Link className={buttonClass(look, className)} {...props} />;
 }
 
-export function IconButton({ label, className = '', ...props }: ComponentProps<'button'> & { label: string }) {
+export function IconButton({ label, className = '', ...props }: BaseProps & { label: string }) {
   return (
-    <button
-      type="button"
-      aria-label={label}
-      title={label}
-      className={`grid size-8.5 flex-none place-items-center rounded-lg text-soft hover:bg-fill hover:text-ink max-md:size-11 pointer-coarse:size-11 ${className}`}
-      {...props}
-    />
+    <Tooltip type="label">
+      <TooltipTrigger
+        render={
+          <BaseButton
+            focusableWhenDisabled
+            className={`grid size-8.5 flex-none place-items-center rounded-lg text-soft hover:bg-fill hover:text-ink data-disabled:pointer-events-none data-disabled:opacity-30 max-md:size-11 pointer-coarse:size-11 ${className}`}
+            {...props}
+          />
+        }
+      />
+      <TooltipContent className="origin-(--transform-origin) rounded-md bg-ink px-2 py-1 text-xs font-medium text-onink transition-[opacity,scale] duration-150 data-ending-style:scale-95 data-ending-style:opacity-0 data-instant:transition-none data-starting-style:scale-95 data-starting-style:opacity-0">
+        {label}
+      </TooltipContent>
+    </Tooltip>
   );
 }

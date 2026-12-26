@@ -1,3 +1,4 @@
+import { Meter, MeterIndicator, MeterTrack, MeterValue } from '@ui-sdk/react/meter';
 import type { FunctionReturnType } from 'convex/server';
 import type { api } from '@/convex/_generated/api';
 
@@ -14,6 +15,8 @@ const other = { name: 'Other agents', color: 'bg-series-other' };
 const seriesOf = (name: string) => series.find((entry) => name.startsWith(entry.name)) ?? other;
 
 const number = new Intl.NumberFormat('en-GB');
+
+const usesWords = (uses: number) => `${number.format(uses)} ${uses === 1 ? 'use' : 'uses'}`;
 
 function grouped({ through }: ToolUsage) {
   return [...series, other].flatMap((entry) => {
@@ -45,22 +48,22 @@ export function UsageBar({ tool, most }: { tool: ToolUsage; most: number }) {
   const parts = grouped(tool);
   return (
     <div className="grid gap-1.5">
-      <div className="flex h-6 items-center gap-2.5">
-        <div className="flex-1">
-          <div
-            aria-hidden="true"
-            className="flex h-3.5 min-w-2 gap-0.5 overflow-hidden rounded-r-sm"
-            style={{ width: `${(tool.uses / most) * 100}%` }}
-          >
+      <Meter
+        aria-label={tool.name}
+        value={tool.uses}
+        max={most}
+        format={usesWords}
+        className="flex h-6 items-center gap-2.5"
+      >
+        <MeterTrack className="flex-1">
+          <MeterIndicator className="flex h-3.5 min-w-2 gap-0.5 overflow-hidden rounded-r-sm transition-[width] duration-300">
             {parts.map((part) => (
               <span key={part.name} className={part.color} style={{ flexGrow: part.uses }} />
             ))}
-          </div>
-        </div>
-        <span className="w-24 text-right font-medium tabular-nums">
-          {number.format(tool.uses)} {tool.uses === 1 ? 'use' : 'uses'}
-        </span>
-      </div>
+          </MeterIndicator>
+        </MeterTrack>
+        <MeterValue className="w-24 text-right font-medium tabular-nums" />
+      </Meter>
       <p className="text-soft">{parts.map((part) => `${part.name} ${number.format(part.uses)}`).join(', ')}</p>
     </div>
   );

@@ -12,7 +12,7 @@ import { CopyBlock } from '../ui/Copy';
 import { ConfirmDialog, Dialog } from '../ui/Dialog';
 import { TextField } from '../ui/Fields';
 import { PlusIcon } from '../ui/icons';
-import { useNotify } from '../ui/Notice';
+import { notify } from '../ui/Notice';
 import { Section } from '../ui/Page';
 import { Empty, Row, Rows } from '../ui/Rows';
 
@@ -98,7 +98,7 @@ function CreateKey({ onCreated, onClose }: { onCreated: (key: string) => void; o
         label="Which agent is it for?"
         hint="This name shows up in your activity, for example Claude or Cursor."
         value={name}
-        onChange={(event) => setName(event.target.value)}
+        onValueChange={setName}
         maxLength={40}
         required
       />
@@ -109,19 +109,17 @@ function CreateKey({ onCreated, onClose }: { onCreated: (key: string) => void; o
 function RevokeKey({ item, onClose }: { item: Key; onClose: () => void }) {
   const revoke = useMutation(api.agentKeys.revoke);
   const { run, ...state } = useRun();
-  const notify = useNotify();
   const confirm = () =>
     run(async () => {
       await revoke({ keyId: item.id });
       notify(`${item.name} can no longer act as you`);
-      onClose();
     });
   return (
     <ConfirmDialog
       title={`Take back the key for ${item.name}?`}
       confirm="Take it back"
       danger
-      onConfirm={() => void confirm()}
+      onConfirm={confirm}
       onClose={onClose}
       {...state}
     >

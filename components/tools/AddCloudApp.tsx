@@ -42,12 +42,7 @@ export function AddCloudApp() {
       <div className="grid gap-4">
         <form onSubmit={search} className="flex gap-2">
           <div className="flex-1">
-            <SearchField
-              label="Search apps, for example Linear"
-              value={text}
-              onChange={(event) => setText(event.target.value)}
-              required
-            />
+            <SearchField label="Search apps, for example Linear" value={text} onValueChange={setText} required />
           </div>
           <Button type="submit" pending={pending}>
             Search
@@ -121,13 +116,13 @@ function AppForm({ app, actions, onBack }: { app: App; actions: AppAction[]; onB
         }
       >
         <div className="grid max-w-lg gap-4">
-          <TextField label="Name" value={name} onChange={(event) => setName(event.target.value)} required />
+          <TextField label="Name" value={name} onValueChange={setName} required />
           <TextArea
             label="What is it for in your company?"
             hint="Agents read this too, to find the right tool."
             rows={2}
             value={description}
-            onChange={(event) => setDescription(event.target.value)}
+            onValueChange={setDescription}
           />
         </div>
       </Section>

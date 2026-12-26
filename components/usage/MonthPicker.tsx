@@ -23,12 +23,7 @@ export function MonthPicker({ month, latest, onChange }: MonthPickerProps) {
       <span aria-live="polite" className="min-w-32 text-center font-medium">
         {monthWords(month)}
       </span>
-      <IconButton
-        label="Next month"
-        disabled={month >= latest}
-        className="disabled:opacity-30"
-        onClick={() => onChange(shifted(month, 1))}
-      >
+      <IconButton label="Next month" disabled={month >= latest} onClick={() => onChange(shifted(month, 1))}>
         <NextIcon />
       </IconButton>
     </div>

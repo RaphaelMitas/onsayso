@@ -10,7 +10,7 @@ import { firstName, joinWords, levelLabel } from '@/lib/words';
 import { useViewer } from '../shell/viewer';
 import { ConfirmDialog, Dialog } from '../ui/Dialog';
 import { GroupMark, PersonMark, ToolMark } from '../ui/marks';
-import { useNotify } from '../ui/Notice';
+import { notify } from '../ui/Notice';
 import { RowsLoading } from '../ui/Page';
 import type { PickedPerson } from '../ui/PersonPicker';
 import { PersonPicker } from '../ui/PersonPicker';
@@ -39,7 +39,6 @@ function ConfirmPerson({ group, person, onClose }: AddProps & { person: PickedPe
   const preview = useQuery(api.groups.previewAdd, { groupId: group.id, personId: person.id });
   const add = useMutation(api.groups.addMember);
   const { run, ...state } = useRun();
-  const notify = useNotify();
   const name = firstName(person.name);
   const told = [
     ...new Set((preview?.gains ?? []).flatMap(({ owner }) => (owner && owner !== me.name ? [firstName(owner)] : []))),
@@ -90,7 +89,6 @@ export function AddDirectoryGroup({ group, onClose }: AddProps) {
   const groups = useQuery(api.groups.list);
   const include = useMutation(api.groups.includeGroup);
   const { run, ...state } = useRun();
-  const notify = useNotify();
   const [text, setText] = useState('');
   const [picked, setPicked] = useState<{ id: GroupDetails['id']; name: string; size: number } | null>(null);
   const taken = group.included.map((inner) => inner.id);
@@ -121,14 +119,13 @@ export function AddDirectoryGroup({ group, onClose }: AddProps) {
     run(async () => {
       await include({ groupId: group.id, includedId: picked.id, include: true });
       notify(`${picked.name} is in ${group.name}`);
-      onClose();
     });
   return (
     <ConfirmDialog
       title={`Add everyone in ${picked.name}?`}
       mark={<GroupMark />}
       confirm={`Add ${peopleWords(picked.size)}`}
-      onConfirm={() => void confirm()}
+      onConfirm={confirm}
       onClose={onClose}
       {...state}
     >

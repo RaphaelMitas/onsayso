@@ -1,5 +1,6 @@
 'use client';
 
+import { Button as BaseButton } from '@ui-sdk/react/button';
 import { useQuery } from 'convex/react';
 import { useState } from 'react';
 import { leave } from '@/app/actions';
@@ -23,14 +24,14 @@ export function DemoBar() {
         You are <strong className="font-semibold text-ink">{me.name}</strong>
         <span className="max-sm:hidden">. Everything here is invented.</span>
       </p>
-      <button className={link} onClick={() => setOpen('switch')}>
+      <BaseButton className={link} onClick={() => setOpen('switch')}>
         <span className="max-sm:hidden">Be someone else</span>
         <span className="sm:hidden">Switch</span>
-      </button>
-      <button className={link} onClick={() => setOpen('restart')}>
+      </BaseButton>
+      <BaseButton className={link} onClick={() => setOpen('restart')}>
         <span className="max-sm:hidden">Start the demo over</span>
         <span className="sm:hidden">Start over</span>
-      </button>
+      </BaseButton>
       {open === 'switch' && <SwitchDialog onClose={close} />}
       {open === 'restart' && <RestartDialog onClose={close} />}
     </div>

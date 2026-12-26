@@ -1,5 +1,14 @@
+'use client';
+
+import { Checkbox as BaseCheckbox, CheckboxIndicator } from '@ui-sdk/react/checkbox';
+import { Field, FieldLabel } from '@ui-sdk/react/field';
+import { Radio, RadioGroup, RadioIndicator } from '@ui-sdk/react/radio';
+import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from '@ui-sdk/react/segmented-control';
+import { Switch as BaseSwitch, SwitchThumb } from '@ui-sdk/react/switch';
 import type { ReactNode } from 'react';
-import { useId } from 'react';
+import { DoneIcon } from './icons';
+
+const mark = 'transition-[opacity,scale] data-starting-style:scale-50 data-starting-style:opacity-0';
 
 type Option<T> = { value: T; label: string; disabled?: boolean };
 
@@ -17,34 +26,30 @@ export function Segmented<T extends string>({
   options,
   value,
   onChange,
-  disabled = false,
+  disabled,
   describedBy,
 }: SegmentedProps<T>) {
-  const name = useId();
   return (
-    <fieldset
-      disabled={disabled}
+    <SegmentedControl<T>
+      aria-label={label}
       aria-describedby={describedBy}
-      className="flex w-fit max-w-full min-w-0 rounded-[9px] bg-fill p-0.75 max-sm:w-full"
+      value={value}
+      onValueChange={(next) => next && onChange(next)}
+      disabled={disabled}
+      className="relative isolate flex w-fit max-w-full min-w-0 rounded-[9px] bg-fill p-0.75 max-sm:w-full"
     >
-      <legend className="sr-only">{label}</legend>
+      <SegmentedControlIndicator className="absolute top-(--segmented-control-indicator-top) left-(--segmented-control-indicator-left) -z-1 h-(--segmented-control-indicator-height) w-(--segmented-control-indicator-width) rounded-md border border-edge bg-raised transition-[left,width] duration-200 not-data-visible:hidden data-[activation-direction=none]:transition-none" />
       {options.map((option) => (
-        <label
+        <SegmentedControlItem
           key={option.value}
-          className="flex min-h-7 items-center justify-center rounded-md border border-transparent px-2.5 py-0.5 text-center leading-tight font-medium text-soft transition-colors hover:text-ink has-checked:border-edge has-checked:bg-raised has-checked:text-ink has-focus-visible:outline-2 has-focus-visible:outline-offset-1 has-focus-visible:outline-accent has-disabled:cursor-not-allowed has-disabled:opacity-45 has-disabled:hover:text-soft max-sm:min-h-10 max-sm:flex-auto max-sm:px-1.5 pointer-coarse:min-h-10"
+          value={option.value}
+          disabled={option.disabled}
+          className="flex min-h-7 items-center justify-center rounded-md border border-transparent px-2.5 py-0.5 text-center leading-tight font-medium text-soft transition-colors hover:text-ink focus-visible:outline-offset-1 data-checked:text-ink data-disabled:cursor-not-allowed data-disabled:opacity-45 data-disabled:hover:text-soft max-sm:min-h-10 max-sm:flex-auto max-sm:px-1.5 pointer-coarse:min-h-10"
         >
-          <input
-            type="radio"
-            name={name}
-            className="sr-only"
-            checked={option.value === value}
-            disabled={option.disabled}
-            onChange={() => onChange(option.value)}
-          />
           {option.label}
-        </label>
+        </SegmentedControlItem>
       ))}
-    </fieldset>
+    </SegmentedControl>
   );
 }
 
@@ -53,24 +58,26 @@ type Choice<T> = { value: T; label: string; detail?: string; mark?: ReactNode; a
 type ChoicesProps<T> = { legend: string; options: Choice<T>[]; value: T; onChange: (value: T) => void };
 
 export function Choices<T extends string>({ legend, options, value, onChange }: ChoicesProps<T>) {
-  const name = useId();
   return (
-    <fieldset className="min-w-0">
-      <legend className="mb-2 font-semibold">{legend}</legend>
-      <div className="divide-y divide-line overflow-hidden rounded-lg border border-edge">
+    <Field className="min-w-0">
+      <FieldLabel className="mb-2 block font-semibold">{legend}</FieldLabel>
+      <RadioGroup<T>
+        value={value}
+        onValueChange={(next) => next && onChange(next)}
+        className="divide-y divide-line overflow-hidden rounded-lg border border-edge"
+      >
         {options.map((option) => (
           <label
             key={option.value}
-            className="flex min-h-11 items-center gap-3 px-3 py-2.5 transition-colors hover:bg-fill/60 has-checked:bg-tint has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-accent"
+            className="flex min-h-11 items-center gap-3 px-3 py-2.5 transition-colors hover:bg-fill/60 has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-accent has-data-checked:bg-tint"
           >
-            <input
-              type="radio"
-              name={name}
+            <Radio
+              value={option.value}
               autoFocus={option.autoFocus}
-              className="size-4 flex-none accent-accent outline-none"
-              checked={option.value === value}
-              onChange={() => onChange(option.value)}
-            />
+              className="grid size-4 flex-none place-items-center rounded-full border border-soft bg-raised outline-none data-checked:border-accent data-checked:bg-accent"
+            >
+              <RadioIndicator className={`size-1.5 rounded-full bg-onink ${mark}`} />
+            </Radio>
             {option.mark}
             <span className="min-w-0">
               <span className="block font-medium">{option.label}</span>
@@ -78,26 +85,42 @@ export function Choices<T extends string>({ legend, options, value, onChange }: 
             </span>
           </label>
         ))}
-      </div>
-    </fieldset>
+      </RadioGroup>
+    </Field>
   );
 }
 
-type SwitchProps = { label: string; checked: boolean; onChange: (checked: boolean) => void; disabled?: boolean };
+type CheckboxProps = { checked: boolean; onChange: (checked: boolean) => void; describedBy?: string };
 
-export function Switch({ label, checked, onChange, disabled }: SwitchProps) {
+export function Checkbox({ checked, onChange, describedBy }: CheckboxProps) {
   return (
-    <span className="relative inline-grid place-items-center max-md:size-11 pointer-coarse:size-11">
-      <input
-        type="checkbox"
-        role="switch"
+    <BaseCheckbox
+      checked={checked}
+      onCheckedChange={(next) => onChange(next === true)}
+      aria-describedby={describedBy}
+      className="mt-0.5 grid size-4.5 flex-none place-items-center rounded border border-soft bg-raised text-onink data-checked:border-accent data-checked:bg-accent"
+    >
+      <CheckboxIndicator className={mark}>
+        <DoneIcon className="size-3.5 stroke-[2.5]" />
+      </CheckboxIndicator>
+    </BaseCheckbox>
+  );
+}
+
+type SwitchProps = { label: string; checked: boolean; onChange: (checked: boolean) => void; pending?: boolean };
+
+export function Switch({ label, checked, onChange, pending }: SwitchProps) {
+  return (
+    <span className="grid flex-none place-items-center max-md:size-11 pointer-coarse:size-11">
+      <BaseSwitch
         aria-label={label}
         checked={checked}
-        disabled={disabled}
-        onChange={(event) => onChange(event.target.checked)}
-        className="peer h-5.5 w-9.5 cursor-pointer appearance-none rounded-full bg-edge transition-colors checked:bg-accent disabled:cursor-not-allowed disabled:opacity-50"
-      />
-      <span className="pointer-events-none absolute left-1/2 size-4.5 -translate-x-[17px] rounded-full bg-raised transition-transform peer-checked:-translate-x-px" />
+        readOnly={pending}
+        onCheckedChange={(next) => onChange(next)}
+        className="relative h-5.5 w-9.5 rounded-full bg-edge p-0.5 transition-colors before:absolute before:-inset-x-1 before:-inset-y-3 data-checked:bg-accent data-readonly:cursor-progress data-readonly:opacity-60"
+      >
+        <SwitchThumb className="block size-4.5 rounded-full bg-raised transition-transform data-checked:translate-x-4" />
+      </BaseSwitch>
     </span>
   );
 }

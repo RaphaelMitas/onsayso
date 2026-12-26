@@ -1,5 +1,6 @@
 'use client';
 
+import { Button } from '@ui-sdk/react/button';
 import { useQuery } from 'convex/react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -24,7 +25,7 @@ import {
   WatchIcon,
 } from '../ui/icons';
 import { PersonMark } from '../ui/marks';
-import { NoticeProvider } from '../ui/Notice';
+import { Notices } from '../ui/Notice';
 import { DemoBar } from './DemoBar';
 import { useViewer } from './viewer';
 
@@ -171,8 +172,7 @@ function BottomBar() {
           </li>
         ))}
         <li>
-          <button
-            type="button"
+          <Button
             className={tab}
             aria-haspopup="dialog"
             aria-current={[...rest, ...extra].some(isActive) ? 'page' : undefined}
@@ -180,7 +180,7 @@ function BottomBar() {
           >
             <MoreIcon className="size-5.5" />
             More
-          </button>
+          </Button>
         </li>
       </ul>
       {open && (
@@ -199,7 +199,7 @@ function BottomBar() {
 export function Shell({ children }: { children: ReactNode }) {
   const { company } = useViewer();
   return (
-    <NoticeProvider>
+    <>
       <a
         href="#content"
         className="sr-only z-40 rounded-lg bg-ink px-3 py-2 text-onink focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
@@ -214,6 +214,7 @@ export function Shell({ children }: { children: ReactNode }) {
         </div>
       </div>
       <BottomBar />
-    </NoticeProvider>
+      <Notices />
+    </>
   );
 }
