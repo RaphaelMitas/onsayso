@@ -18,7 +18,8 @@ export async function stuckRequests(ctx: QueryCtx) {
   const stuck = await Promise.all(
     waiting.map(async (request) => {
       const tool = await ctx.db.get('tools', request.toolId);
-      return tool?.status === 'active' && (await needsAdmin(ctx, request, tool));
+      const person = await ctx.db.get('people', request.personId);
+      return person?.status === 'active' && tool?.status === 'active' && (await needsAdmin(ctx, request, tool));
     }),
   );
   return stuck.filter(Boolean).length;

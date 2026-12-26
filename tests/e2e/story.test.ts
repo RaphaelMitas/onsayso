@@ -127,7 +127,6 @@ test('declining tells Mira what to do instead', async ({ demo }) => {
   await mira.goto('/tools/billing');
   await mira.getByRole('button', { name: 'Request access' }).click();
   await mira.getByRole('dialog').getByRole('textbox').fill('Refund ride 88213, the dock never locked.');
-  await expect(mira.getByRole('button', { name: 'Send request' })).toBeDisabled();
   await mira.getByRole('dialog').getByText('Look up and change', { exact: true }).click();
   await mira.getByRole('dialog').locator('button[type=submit]').click();
   await expect(mira.getByRole('img', { name: /You asked for Billing admin and are waiting for Selin/ })).toBeVisible();
@@ -170,6 +169,23 @@ test('a yes to less than the agent needs leaves a way on', async ({ demo }) => {
   await page.getByRole('button', { name: 'Open for Mira' }).click();
   await page.getByRole('button', { name: 'Be Mira and see what happens' }).click();
   await expect(page.getByRole('button', { name: 'Ask again' })).toBeVisible();
+});
+
+test('the story goes on after a yes for once, also when nobody was looking', async ({ demo }) => {
+  const noor = await demo.as('Noor Haddad');
+  await noor.goto('/watch');
+  await noor.getByRole('button', { name: 'Send' }).click();
+  await expect(noor.getByText(/I asked Selin, who decides/)).toBeVisible();
+  await noor.goto('about:blank');
+  const selin = await demo.as('Selin Kaya');
+  await selin.getByRole('link', { name: /^Decide: Noor/ }).click();
+  await selin.getByRole('button', { name: 'Allow this once' }).click();
+  await expect(selin.getByRole('heading', { name: 'You allowed this once for Noor' })).toBeVisible();
+  await noor.goto('/watch');
+  await noor.getByRole('link', { name: 'Look at it' }).click();
+  await noor.getByRole('button', { name: /refund €14\.20 to Jule Peters/i }).click();
+  await noor.getByRole('link', { name: 'Back to the story' }).click();
+  await expect(noor.getByText('Done. €14.20 is on its way back to Jule Peters.')).toBeVisible();
 });
 
 test('the scripted agent carries on by itself after the yes', async ({ demo }) => {
@@ -258,6 +274,11 @@ test('a wish for a tool waits until an admin answers it', async ({ demo }) => {
   await jonas.getByRole('button', { name: 'Name a tool for: A map of all docks' }).click();
   await jonas.getByRole('option').filter({ hasText: 'Dock console' }).click();
   await expect(wish).toContainText('Dock console does this');
+  await noor.getByRole('link', { name: 'Groups' }).click();
+  const news = noor.getByRole('status').filter({ hasText: 'Jonas says Dock console does what you asked for' });
+  await news.getByRole('link', { name: 'See it' }).click();
+  await expect(noor.getByRole('heading', { name: 'Dock console', level: 1 })).toBeVisible();
+  await expect(news).toHaveCount(0);
 });
 
 test('closing the second step of a dialog puts the keyboard back where it started', async ({ demo }) => {
@@ -303,7 +324,9 @@ test('several are declined with one note and one undo, and a closed access is no
   await selin.getByRole('button', { name: 'Decline and send' }).click();
   await expect(selin.getByText('Nobody is waiting for you.')).toBeVisible();
   await expect(selin.getByRole('heading', { name: 'Requests' })).toBeFocused();
-  await selin.getByRole('region', { name: 'Notifications' }).getByRole('button', { name: 'Undo' }).click();
+  const notice = selin.getByRole('region', { name: 'Notifications' });
+  await notice.getByRole('button', { name: 'Undo' }).click();
+  await expect(notice).toHaveText('2 requests wait again');
   await selin.getByRole('link', { name: /Mira Adler/ }).click();
   await selin.getByText('From now on').click();
   await selin.getByRole('button', { name: 'Open for Mira' }).click();

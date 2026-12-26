@@ -11,6 +11,7 @@ import type { RequestDetails } from '@/components/requests/RequestReason';
 import { RequestReason } from '@/components/requests/RequestReason';
 import { RequestResult } from '@/components/requests/RequestResult';
 import { ToolMark } from '@/components/ui/marks';
+import { Hint } from '@/components/ui/Message';
 import { Missing, Page, PageLoading } from '@/components/ui/Page';
 import { api } from '@/convex/_generated/api';
 import { doingWords, firstName } from '@/lib/words';
@@ -86,7 +87,12 @@ function WaitingRequest({ live, mark, isBack, onDecided }: WaitingRequestProps) 
         </div>
         <RequestReason request={request} />
         {isMine && <MyRequest request={request} />}
-        {request.canDecide && (
+        {request.isPaused && !isMine && (
+          <Hint>
+            {firstName(person.name)} is paused. This request waits until {firstName(person.name)} is back.
+          </Hint>
+        )}
+        {request.canDecide && !request.isPaused && (
           <DecideForm
             key={version}
             request={request}

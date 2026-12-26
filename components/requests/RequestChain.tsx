@@ -18,8 +18,9 @@ function endingOf({ became }: RequestDetails): { state: ChainState; note: string
 
 export function RequestChain({ request }: { request: RequestDetails }) {
   const { me } = useViewer();
-  const { person, tool, agent, status, once } = request;
-  const state = status === 'approved' && !once && !request.openNow ? 'locked' : states[status];
+  const { person, tool, agent, status, once, question } = request;
+  const isClosed = status === 'approved' && !once && !request.openNow;
+  const state = question?.isOpen ? 'asked' : isClosed ? 'locked' : states[status];
   const ending = endingOf(request);
   return (
     <Chain
@@ -27,7 +28,7 @@ export function RequestChain({ request }: { request: RequestDetails }) {
       viewer={me.name}
       agent={agent}
       tool={tool}
-      owner={request.decidedBy ?? request.decider?.name ?? 'The owner'}
+      owner={request.decidedBy ?? (question?.isOpen ? question.by : null) ?? request.decider?.name ?? 'The owner'}
       state={ending?.state ?? (once ? passStates[once] : state)}
       note={ending?.note ?? (once ? passNotes[once] : undefined)}
     />

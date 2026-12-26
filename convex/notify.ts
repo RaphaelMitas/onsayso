@@ -1,6 +1,7 @@
 import { v } from 'convex/values';
 import type { Doc, Id } from './_generated/dataModel';
 import type { MutationCtx, QueryCtx } from './_generated/server';
+import { internal } from './_generated/api';
 import { internalAction, internalMutation } from './_generated/server';
 import { grantsFor } from './lib/access';
 import { levelWords } from './lib/describe';
@@ -10,6 +11,7 @@ import { firstName, nameOf } from './lib/present';
 import { awaitsAnswer, isForAsker, replacedLabel, writerOf } from './lib/requestFacts';
 import type { AskOutcome } from './lib/requestNews';
 import { goOnWords } from './lib/requestNews';
+import { SCRIPTED_AGENT } from './lib/scriptedAgent';
 import { otherAdmins, tell } from './lib/tell';
 import { deciderOf } from './lib/viewer';
 import type { WhileAway } from './lib/whileAway';
@@ -138,6 +140,9 @@ export async function answerTakenBack(ctx: MutationCtx, requestId: Id<'requests'
 
 export async function requestDecided(ctx: MutationCtx, requestId: Id<'requests'>) {
   const found = await loadRequest(ctx, requestId);
+  if (found?.request.agent === SCRIPTED_AGENT) {
+    await ctx.scheduler.runAfter(0, internal.demoAgent.carryOn, { requestId });
+  }
   if (!found || found.request.decidedBy === found.person._id) return;
   const { request, tool } = found;
   const by = firstName((await nameOf(ctx, request.decidedBy)) ?? 'Someone');
@@ -197,7 +202,14 @@ export async function ownerIsBack(ctx: MutationCtx, owner: Doc<'people'>, { did,
   await tell(ctx, [owner], {
     subject: summary,
     lines: [`${summary}.`, 'You can change every answer on the page of the tool.'],
-    quote: { label: 'This was decided for you:', text: rows.map(({ words }) => words).join('\n') },
+    quote: {
+      label: 'This was decided for you:',
+      text: rows
+        .map(({ words, forAsker: name }) =>
+          name ? `Look closely, this is for ${firstName(name)} personally: ${words}` : words,
+        )
+        .join('\n'),
+    },
     button: { label: 'See each answer', path: '/' },
   });
 }

@@ -72,13 +72,13 @@ function NothingToAsk({ scene }: { scene: Scene }) {
   );
 }
 
-function pictureOf({ check, isOpen, request }: Scene): Pick<ComponentProps<typeof Chain>, 'state' | 'note'> {
+function pictureOf({ check, isAllowed, request }: Scene): Pick<ComponentProps<typeof Chain>, 'state' | 'note'> {
   if (check) {
     const state = pictures[check.status];
     const notes = { stopped: 'Nothing was refunded', open: 'Working on it' };
     return { state, note: state === 'stopped' || state === 'open' ? notes[state] : undefined };
   }
-  if (isOpen) return { state: 'open' };
+  if (isAllowed) return { state: 'open' };
   const states = { waiting: 'waiting', declined: 'stopped', approved: 'locked', withdrawn: 'locked' } as const;
   return { state: request ? states[request.status] : 'locked' };
 }
@@ -108,7 +108,7 @@ function showLatest(node: HTMLElement | null) {
   node?.scrollIntoView({ block: 'nearest' });
 }
 
-function comingAfter({ hasStarted, isOpen, check, owner, tool }: Scene, name: string) {
+function comingAfter({ hasStarted, isAllowed, check, owner, tool }: Scene, name: string) {
   const steps = [
     `${name} asks the AI app.`,
     `${tool.name} is locked, so the AI app asks ${firstName(owner.name)}.`,
@@ -117,22 +117,22 @@ function comingAfter({ hasStarted, isOpen, check, owner, tool }: Scene, name: st
     'The refund is made, and the record says who, what and when.',
   ].map((text, index) => ({ number: index + 1, text }));
   if (check) return check.status === 'waiting' ? steps.slice(4) : [];
-  if (isOpen) return steps.slice(3);
+  if (isAllowed) return steps.slice(3);
   return steps.slice(hasStarted ? 2 : 1);
 }
 
 function Conversation({ scene }: { scene: Scene }) {
   const { me } = useViewer();
   const { results } = usePaginatedQuery(api.activity.mine, {}, { initialNumItems: RECENT_CALLS });
-  const { wish, hasStarted, isOpen, check, request, tool } = scene;
+  const { wish, hasStarted, isOpen, isAllowed, check, request, tool } = scene;
   const own = results.filter(({ agent }) => agent === SCRIPTED_AGENT);
   const call = check && own[0];
   const isFinished = check && check.status !== 'waiting' && check.status !== 'running';
-  const isAllowed = request?.status === 'approved' && (isOpen || check !== null);
+  const hasYes = request?.status === 'approved' && (isAllowed || check !== null);
   const isDone = isFinished && call?.status === 'done';
   const askedAt = own[1]?.status === 'refused' ? own[1].at : call?.at;
   const took = isDone && askedAt ? (call.confirmedAt ?? call.at) - askedAt : undefined;
-  const stage = [hasStarted, isOpen, request?.status, check?.status, call?.id].join();
+  const stage = [hasStarted, isAllowed, request?.status, check?.status, call?.id].join();
   return (
     <div className="grid gap-8">
       <Picture scene={scene} took={took} />
@@ -141,8 +141,8 @@ function Conversation({ scene }: { scene: Scene }) {
           <p>{wish}</p>
           {!hasStarted && <Say label="Send" />}
         </Said>
-        {hasStarted && !isOpen && !check && <Locked scene={scene} />}
-        {hasStarted && isAllowed && (
+        {hasStarted && !isAllowed && !check && <Locked scene={scene} />}
+        {hasStarted && hasYes && (
           <>
             <Locked scene={scene} />
             <Said by={request.decidedBy ?? scene.owner.name}>
@@ -154,7 +154,7 @@ function Conversation({ scene }: { scene: Scene }) {
             </Said>
           </>
         )}
-        {hasStarted && isOpen && !check && (
+        {hasStarted && isAllowed && !check && (
           <Said by={SCRIPTED_AGENT} isAgent>
             <p>Going on with the refund.</p>
             <div className="animate-late">
@@ -194,9 +194,9 @@ function Say({ label, look = 'primary' }: { label: string; look?: 'primary' | 's
 }
 
 function Locked({ scene }: { scene: Scene }) {
-  const { owner, tool, request, isOpen } = scene;
+  const { owner, tool, request, isAllowed } = scene;
   const isStuck =
-    !request || request.status === 'withdrawn' || (request.status === 'approved' && !isOpen && !scene.check);
+    !request || request.status === 'withdrawn' || (request.status === 'approved' && !isAllowed && !scene.check);
   return (
     <>
       <Said by={SCRIPTED_AGENT} isAgent>

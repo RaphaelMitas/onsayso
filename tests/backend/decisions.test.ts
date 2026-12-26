@@ -372,6 +372,7 @@ describe('asking what for', () => {
     expect(yours).toHaveLength(0);
     expect(asked).toMatchObject([{ id: requestId, question: 'Which ride?' }]);
     expect((await as('mira').query(api.requests.counts, {})).yours).toBe(1);
+    expect((await as('mira').query(api.tools.get, { slug: 'billing' }))?.request?.hasQuestion).toBe(true);
     expect(await as('mira').query(api.requests.news, {})).toMatchObject([
       { question: 'Which ride?', askedBy: 'Selin Kaya' },
     ]);
@@ -452,6 +453,99 @@ describe('undo', () => {
     await as('selin').mutation(api.grants.set, { toolId: await toolId('billing'), subject, level: 'look' });
     await expect(undo()).rejects.toThrow('has changed since then');
   });
+});
+
+test('undoing several puts back what still can be, and names the rest', async () => {
+  const { as, ask, get, personId, toolId } = await company();
+  const [mira, karla, noor] = [
+    await ask('mira', 'change', 'Refund ride 88213'),
+    await ask('karla', 'change', 'Refund ride 88190'),
+    await ask('noor', 'change', 'Refund ride 88101'),
+  ];
+  const requestIds = [mira, karla, noor];
+  const requests = requestIds.map((requestId) => ({ requestId, seen: { level: 'change' as const, version: 0 } }));
+  await as('selin').mutation(api.requests.decideTogether, { requests, decision: { type: 'open' } });
+  const close = async (key: string) => {
+    const subject = { type: 'person' as const, id: await personId(key) };
+    await as('selin').mutation(api.grants.set, { toolId: await toolId('billing'), subject, level: null });
+  };
+  await close('karla');
+  await close('noor');
+  const problem = 'This has changed since then. Look at who can use Billing admin.';
+  expect(await as('selin').mutation(api.requests.undo, { requestIds })).toEqual({
+    undone: 1,
+    problem: `Karla and Noor: ${problem}`,
+  });
+  expect((await get('selin', mira)).status).toBe('waiting');
+  expect((await get('selin', karla)).status).toBe('approved');
+  await expect(as('selin').mutation(api.requests.undo, { requestIds: [karla, noor] })).rejects.toThrow(
+    `Karla and Noor: ${problem}`,
+  );
+});
+
+test('undo is only offered where it works', async () => {
+  const { as, ask, get, decide, personId, toolId } = await company();
+  const mira = { type: 'person' as const, id: await personId('mira') };
+  const billing = await toolId('billing');
+  const requestId = await ask('mira', 'change', 'Refund');
+  await as('selin').mutation(api.grants.set, { toolId: billing, subject: mira, level: 'change' });
+  expect(await get('selin', requestId)).toMatchObject({ status: 'approved', decidedBy: 'Selin Kaya', undoUntil: null });
+  await as('selin').mutation(api.grants.set, { toolId: billing, subject: mira, level: null });
+  const again = await ask('mira', 'change', 'Refund, once more');
+  await decide('selin', again, { type: 'decline' });
+  expect((await get('selin', again)).undoUntil).toBeGreaterThan(Date.now());
+  await ask('mira', 'change', 'Please');
+  expect((await get('selin', again)).undoUntil).toBeNull();
+});
+
+test('undo puts back who opened it before and the request it came from', async () => {
+  const { as, ask, decide, personId, toolId } = await company();
+  const [mira, billing] = [await personId('mira'), await toolId('billing')];
+  const subject = { type: 'person' as const, id: mira };
+  await decide('jonas', await ask('mira', 'look', 'Check ride 88213'), { type: 'open', subject, level: 'look' });
+  const row = async () =>
+    (await as('selin').query(api.tools.whoCanUse, { toolId: billing })).rows.find(({ name }) => name === 'Mira Adler');
+  const before = await row();
+  expect(before).toMatchObject({ openedBy: 'Jonas Weil', asked: { reason: 'Check ride 88213' } });
+  const more = await ask('mira', 'change', 'Refund ride 88213');
+  await decide('selin', more, { type: 'open', subject, level: 'change' });
+  expect(await row()).toMatchObject({ openedBy: 'Selin Kaya', asked: { reason: 'Refund ride 88213' } });
+  await as('selin').mutation(api.requests.undo, { requestIds: [more] });
+  expect(await row()).toEqual(before);
+});
+
+test('a decided request still says that it was for the person who asked, and who took it back', async () => {
+  const { as, t, claude, decide, get, requestId, tried } = await triedRefund();
+  await claude.call('request_access', { ...tried, input: { ...refund, rider: 'Mira Adler' } });
+  await decide('selin', requestId, { type: 'once' });
+  await t.mutation(internal.requests.forgetAttempt, { requestId });
+  expect((await get('selin', requestId)).facts?.isForAsker).toBe(true);
+  await as('jonas').mutation(api.passes.takeBack, { requestId });
+  const takenBack = { by: 'Jonas Weil', at: expect.any(Number) };
+  expect(await get('selin', requestId)).toMatchObject({ once: 'gone', takenBack });
+  expect(await as('selin').query(api.requests.decided, {})).toMatchObject([{ isForAsker: true, takenBack }]);
+  expect((await as('mira').query(api.requests.mine, {}))[0]).toMatchObject({ takenBack });
+});
+
+test('requests of a paused person wait out of sight until the person is back', async () => {
+  const { as, ask, get, decide, personId, toolId } = await company();
+  const [mira, billing] = [await personId('mira'), await toolId('billing')];
+  const subject = { type: 'person' as const, id: mira };
+  await decide('selin', await ask('mira', 'look', 'Check'), { type: 'open', subject, level: 'look' });
+  const requestId = await ask('mira', 'change', 'Refund ride 88213');
+  const seen = async () => ({
+    count: (await as('selin').query(api.requests.counts, {})).yours,
+    listed: (await as('selin').query(api.requests.inbox, {})).yours.length,
+    found: (await as('selin').query(api.find.everything, { text: 'mira' })).requests.length,
+  });
+  expect(await seen()).toEqual({ count: 1, listed: 1, found: 1 });
+  await as('jonas').mutation(api.people.update, { personId: mira, status: 'suspended' });
+  expect(await seen()).toEqual({ count: 0, listed: 0, found: 0 });
+  expect(await get('selin', requestId)).toMatchObject({ isPaused: true, facts: { before: { isClosed: false } } });
+  await as('jonas').mutation(api.people.update, { personId: mira, status: 'active' });
+  expect(await seen()).toEqual({ count: 1, listed: 1, found: 1 });
+  await as('selin').mutation(api.grants.set, { toolId: billing, subject, level: null });
+  expect((await get('selin', requestId)).facts?.before?.isClosed).toBe(true);
 });
 
 test('several requests are opened together, each only for its person', async () => {
@@ -688,13 +782,38 @@ describe('a stand-in', () => {
     expect(await report()).toMatchObject({
       did: 'Greta opened 1 and declined 1',
       rows: [
-        { words: 'Greta Lind opened Billing admin for Mira Adler' },
-        { words: 'Greta Lind declined Billing admin for Noor Haddad' },
+        {
+          words: 'Greta Lind opened Billing admin for Mira Adler until you close it: look things up. Not used yet.',
+        },
+        { words: 'Greta Lind declined Billing admin for Noor Haddad: look things up.' },
       ],
     });
     expect(await as('greta').query(api.standIns.report, {})).toBeNull();
     await as('selin').mutation(api.standIns.reportRead, {});
     expect(await report()).toBeNull();
+  });
+
+  test('the report says what the owner would have seen, what is for the asker personally first', async () => {
+    const { as, t, decide, agentOf, personId, ask, toolId } = await away();
+    const subject = { type: 'person' as const, id: await personId('mira') };
+    await decide('greta', await ask('mira', 'look', 'Checking'), { type: 'open', subject, level: 'look' });
+    await as('mira').action(api.tickets.open, { toolId: await toolId('billing') });
+    const noor = await agentOf('noor');
+    const input = { ...refund, rider: 'Noor Haddad' };
+    const tried = { tool: 'billing', level: 'change', reason: 'Mine', action: 'billing_create_refund', input };
+    await noor.call('request_access', tried);
+    const [{ id }] = (await as('greta').query(api.requests.inbox, {})).yours;
+    await decide('greta', id, { type: 'once' });
+    await t.mutation(internal.requests.forgetAttempt, { requestId: id });
+    await as('selin').mutation(api.standIns.clear, {});
+    const rows = async () => (await as('selin').query(api.standIns.report, {}))?.rows;
+    const once = 'Greta Lind allowed Noor Haddad once, in Billing admin: Refund €14.20 to Noor Haddad.';
+    expect(await rows()).toMatchObject([
+      { forAsker: 'Noor Haddad', words: `${once} Not used yet.` },
+      { forAsker: null, words: expect.stringMatching(/look things up\. Used\.$/) },
+    ]);
+    await as('selin').mutation(api.passes.takeBack, { requestId: id });
+    expect((await rows())?.[0].words).toBe(`${once} Taken back by Selin Kaya, not used.`);
   });
 
   test('nothing is reported when nothing was decided', async () => {

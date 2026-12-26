@@ -15,12 +15,12 @@ export function RequestReason({ request }: { request: RequestDetails }) {
   const facts = attempt?.facts.filter(({ value }) => !attempt.label.includes(value)) ?? [];
   const written = (agent: string | null) => `Written by ${agent ?? (request.isMine ? 'you' : request.person.name)}`;
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <figure>
         <blockquote className="border-l-2 border-ink pl-4 text-lg leading-7 whitespace-pre-wrap wrap-anywhere">
           “{latest.reason}”
         </blockquote>
-        <figcaption className="mt-1 pl-4.5 text-soft">
+        <figcaption className="mt-1 pl-4.5 text-soft wrap-anywhere">
           {written(latest.agent)} {momentWords(latest.at, now)}
           {question && !question.isOpen && `. ${question.by} had asked: “${question.text}”`}
         </figcaption>
@@ -41,7 +41,7 @@ export function RequestReason({ request }: { request: RequestDetails }) {
         </div>
       )}
       {attempt && (
-        <div className="rounded-lg bg-fill px-3.5 py-2.5">
+        <div className="min-w-0 rounded-lg bg-fill px-3.5 py-2.5 wrap-anywhere">
           <p>
             {attempt.agent ?? 'The AI app'} wanted to: <span className="font-semibold">{attempt.label}</span>
           </p>

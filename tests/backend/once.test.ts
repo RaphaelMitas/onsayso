@@ -164,7 +164,7 @@ describe('the receipt', () => {
     await as('mira').mutation(api.checks.decide, { checkId, go: true, remember: false });
     await runScheduled();
     const label = `Refund €14.20 to ${rider}`;
-    expect((await request()).became).toEqual({ label, isForAsker, status: 'done' });
+    expect(await request()).toMatchObject({ became: { label, status: 'done' }, facts: { isForAsker } });
     const forWhom = isForAsker ? '. This is for Mira personally' : '';
     expect(await history()).toContain(`Used what was allowed once: ${label}${forWhom}`);
   });
@@ -176,8 +176,12 @@ describe('the receipt', () => {
     await letRefundsRun();
     await once();
     await claude.call('billing_create_refund', { ...refund, amount: '9.10' });
-    expect((await request()).became).toMatchObject({ label: null, isForAsker: false });
-    expect(await request()).toMatchObject({ once: 'used', attempt: null });
+    expect(await request()).toMatchObject({
+      once: 'used',
+      attempt: null,
+      became: { label: null },
+      facts: { isForAsker: false },
+    });
     expect(await history()).toContain('Used what was allowed once');
     const [pass] = await passes();
     await t.mutation(internal.passes.forget, { passId: pass._id });

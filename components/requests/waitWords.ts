@@ -12,16 +12,29 @@ export function decidesWords({ decider, admins }: Deciders, what = '') {
   return `${firstName(decider.name)} decides${what}${why}.`;
 }
 
-export function waitWords({ escalated, ...deciders }: Deciders & { escalated: boolean }, sendsMail: boolean) {
-  const { decider, admins } = deciders;
-  const later = escalated
+type Waiting = Deciders & { escalated: boolean };
+
+export const HAS_QUESTION = 'You have a question to answer';
+
+export const mailWords = (sendsMail: boolean) =>
+  sendsMail
+    ? 'You get an email with the answer. You also see it on every page here.'
+    : 'There is no email. You see the answer on every page here.';
+
+export function laterWords({ decider, admins, escalated }: Waiting) {
+  if (!decider || admins.length === 0) return null;
+  return escalated
     ? `${adminNames(admins)} can decide too, because this has waited for more than one working day.`
     : `If there is no answer after one working day, ${adminNames(admins)} can decide too.`;
-  return [
-    decidesWords(deciders),
-    ...(decider && admins.length > 0 ? [later] : []),
-    sendsMail
-      ? 'You get an email with the answer. You also see it on every page here.'
-      : 'There is no email. You see the answer on every page here.',
-  ];
+}
+
+export const waitWords = (request: Waiting, sendsMail: boolean) => [
+  decidesWords(request),
+  laterWords(request),
+  mailWords(sendsMail),
+];
+
+export function listWords(requests: Waiting[], sendsMail: boolean) {
+  const later = requests.filter(({ escalated }) => !escalated).map(laterWords);
+  return [later.find(Boolean), mailWords(sendsMail)].filter(Boolean).join(' ');
 }

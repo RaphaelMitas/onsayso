@@ -320,9 +320,11 @@ describe('this week', () => {
     const company = await newCompany();
     const { t, as, personId } = company;
     await as('jonas').mutation(api.people.invite, { name: 'Ana Silva', email: 'ana@rackline.example' });
-    for (const key of ['selin', 'mira']) {
+    const pause = async (key: string) =>
       await as('jonas').mutation(api.people.update, { personId: await personId(key), status: 'suspended' });
-    }
+    await pause('selin');
+    expect((await week(company)).needs.stuckRequests).toBe(1);
+    await pause('mira');
     const lena = await personId('lena');
     await t.run(async (ctx) => {
       const settings = await ctx.db.query('settings').first();
@@ -330,7 +332,7 @@ describe('this week', () => {
       await ctx.db.insert('wishes', { text: 'A tool for maps', personId: lena, supporters: [], status: 'waiting' });
     });
     expect((await week(company)).needs).toMatchObject({
-      stuckRequests: 1,
+      stuckRequests: 0,
       tools: [{ slug: 'billing' }],
       groups: [{ name: 'Dock help' }],
       invited: [],

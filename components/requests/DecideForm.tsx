@@ -8,6 +8,7 @@ import { api } from '@/convex/_generated/api';
 import type { Level } from '@/convex/lib/access';
 import { peopleWords } from '@/convex/lib/describe';
 import { agentsOnly, doorWords } from '@/lib/doors';
+import { focusChosen } from '@/lib/focusOnMount';
 import { useRun } from '@/lib/useRun';
 import { doingWords, firstName, joinWords, upperFirst } from '@/lib/words';
 import { Button } from '../ui/Button';
@@ -48,10 +49,19 @@ export function DecideForm({ request, heading, news, onRead, onDecided }: Decide
 
   const { person, tool, can, attempt, question } = request;
   const name = firstName(person.name);
-  const isOnce = lasting === 'once';
+  const isOnce = lasting === 'once' && attempt?.canOnce === true;
   const owner = firstName(tool.owner ?? 'the owner');
   const canGiveMore = request.canManage || request.level === 'change';
   const isLess = level === 'look' && request.level === 'change';
+  const isNothingKnown = attempt === null || attempt.missing.length === attempt.facts.length;
+  const isVague = request.level === 'change' && !attempt?.canOnce && isNothingKnown;
+  const canAsk = !question?.isOpen && !request.isMine;
+  const askFirst = isVague && !question && canAsk;
+  const askButton = canAsk && (
+    <Button look={askFirst ? 'primary' : 'secondary'} onClick={() => setWriting('question')}>
+      Ask what for
+    </Button>
+  );
   const group = request.groups.find(({ subject }) => subject.type === 'group' && subject.id === scope);
 
   const send = async (decision: Decision) => {
@@ -72,7 +82,7 @@ export function DecideForm({ request, heading, news, onRead, onDecided }: Decide
   };
 
   const choices = (
-    <div className="grid gap-6">
+    <div ref={focusChosen} className="grid gap-6">
       <div className="grid gap-2">
         <Choices<string>
           legend="Who gets it?"
@@ -193,20 +203,19 @@ export function DecideForm({ request, heading, news, onRead, onDecided }: Decide
         ) : (
           <>
             {question?.isOpen && (
-              <p className="wrap-anywhere">
+              <p className="wrap-anywhere max-md:line-clamp-2">
                 <Status tone="wait">Waiting for {name}</Status>
                 <span className="text-soft"> to answer “{question.text}” You can still decide.</span>
               </p>
             )}
             <Problem>{problem}</Problem>
             <DecisionButtons>
-              <Button look="primary" pending={pending} onClick={() => void open()}>
+              {askFirst && askButton}
+              <Button look={askFirst ? 'secondary' : 'primary'} pending={pending} onClick={() => void open()}>
                 {isOnce ? 'Allow this once' : group ? `Open for ${peopleWords(group.size)}` : `Open for ${name}`}
               </Button>
               <Button onClick={() => setWriting('decline')}>Decline</Button>
-              {!question?.isOpen && !request.isMine && (
-                <Button onClick={() => setWriting('question')}>Ask what for</Button>
-              )}
+              {!askFirst && askButton}
             </DecisionButtons>
           </>
         )}

@@ -35,6 +35,14 @@ async function viewOf(ctx: QueryCtx, viewer: Doc<'people'>, viewId: string) {
   return view?.viewerId === viewer._id && !view.searchId && (view.open || view.status) ? view : null;
 }
 
+function toThemselves({ status, problem }: Doc<'calls'>, name: string) {
+  if (!problem || status !== 'refused') return problem ?? null;
+  return problem
+    .replace(/"([^"]*)"/g, '“$1”')
+    .replaceAll(name, 'you')
+    .replace(/(^|[.:] )you\b/g, '$1You');
+}
+
 export const mine = query({
   args: { paginationOpts: paginationOptsValidator },
   handler: async (ctx, { paginationOpts }) => {
@@ -44,7 +52,8 @@ export const mine = query({
       .withIndex('by_person', (q) => q.eq('personId', person._id))
       .order('desc')
       .paginate(paginationOpts);
-    return { ...calls, page: calls.page.map(callCard) };
+    const page = calls.page.map((call) => ({ ...callCard(call), problem: toThemselves(call, person.name) }));
+    return { ...calls, page };
   },
 });
 

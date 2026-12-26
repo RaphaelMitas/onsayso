@@ -63,6 +63,15 @@ describe('finding a tool in your own words', () => {
   });
 });
 
+test('problems are reported in the tool for it, if it is open to the person', async () => {
+  const { as, toolId } = await finder();
+  const helpDesk = async () => await as('noor').query(api.find.helpDesk, {});
+  expect(await helpDesk()).toEqual({ title: 'Create a ticket', tool: { slug: 'tickets', name: 'Tickets' } });
+  const everyone = { toolId: await toolId('tickets'), subject: { type: 'everyone' as const } };
+  await as('jonas').mutation(api.grants.set, { ...everyone, level: 'look' });
+  expect(await helpDesk()).toBeNull();
+});
+
 describe('what the search shows to whom', () => {
   test('only admins find people, because only they have a page for them', async () => {
     const { everything } = await finder();

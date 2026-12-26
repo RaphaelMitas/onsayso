@@ -2,7 +2,7 @@ import { v } from 'convex/values';
 import type { Doc, Id } from './_generated/dataModel';
 import type { QueryCtx } from './_generated/server';
 import { mutation, query } from './_generated/server';
-import { accessOf, levelIn } from './lib/access';
+import { accessOf, covers, levelIn } from './lib/access';
 import { hasAll, scoreOf, termsOf } from './lib/ownWords';
 import { nameOf } from './lib/present';
 import { canDecide, log, requirePerson, requireToolRunner, runsTool } from './lib/viewer';
@@ -16,6 +16,8 @@ const MAX_WORDS = 300;
 const MAX_EXAMPLES = 3;
 const MAX_EXAMPLE = 200;
 const ACTION_WEIGHT = 2;
+const PROBLEM_WORDS = ['ticket', 'problem', 'issue', 'incident', 'fault'];
+const REPORTS = /^(create|open|report|raise|file|add|submit)\b/i;
 
 async function actionsLike(ctx: QueryCtx, terms: string[]) {
   return await ctx.db
@@ -80,9 +82,9 @@ async function requestsLike(ctx: QueryCtx, person: Doc<'people'>, terms: string[
     if (!tool) continue;
     const isMine = request.personId === person._id;
     if (!isMine && !(await canDecide(ctx, person, { request, tool }))) continue;
-    const asker = await nameOf(ctx, request.personId);
-    if (!hasAll(terms, `${asker} ${tool.name} ${request.reason}`)) continue;
-    found.push({ id: request._id, person: isMine ? null : asker, tool: tool.name, status: request.status });
+    const asker = await ctx.db.get('people', request.personId);
+    if (asker?.status !== 'active' || !hasAll(terms, `${asker.name} ${tool.name} ${request.reason}`)) continue;
+    found.push({ id: request._id, person: isMine ? null : asker.name, tool: tool.name, status: request.status });
   }
   return found;
 }
@@ -127,6 +129,22 @@ export const everything = query({
         : [],
       requests: await requestsLike(ctx, person, terms),
     };
+  },
+});
+
+export const helpDesk = query({
+  args: {},
+  handler: async (ctx) => {
+    const access = await accessOf(ctx, await requirePerson(ctx));
+    const reports = (await actionsLike(ctx, PROBLEM_WORDS)).filter(
+      ({ toolId, title, level }) =>
+        level === 'change' && REPORTS.test(title) && covers(levelIn(access.get(toolId)), 'change'),
+    );
+    for (const { title, toolId } of reports) {
+      const tool = await ctx.db.get('tools', toolId);
+      if (tool?.status === 'active') return { title, tool: { slug: tool.slug, name: tool.name } };
+    }
+    return null;
   },
 });
 

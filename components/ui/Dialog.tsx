@@ -41,10 +41,14 @@ function noteOpener() {
   if (!(focused instanceof HTMLElement)) return false;
   const isNextStep = focused.matches('[role=dialog] *, [role=alertdialog] *');
   if (!isNextStep) {
-    opener = focused;
+    opener = focused.matches('body, h1') ? null : focused;
     openedAt = window.location.pathname;
   }
   return isNextStep;
+}
+
+export function endAtTitle() {
+  opener = null;
 }
 
 function whereItStarted() {

@@ -1,7 +1,7 @@
 'use client';
 
 import { Checkbox as BaseCheckbox, CheckboxIndicator } from '@ui-sdk/react/checkbox';
-import { Field, FieldLabel } from '@ui-sdk/react/field';
+import { Field, FieldError, FieldLabel } from '@ui-sdk/react/field';
 import { Radio, RadioGroup, RadioIndicator } from '@ui-sdk/react/radio';
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from '@ui-sdk/react/segmented-control';
 import { Switch as BaseSwitch, SwitchThumb } from '@ui-sdk/react/switch';
@@ -55,16 +55,23 @@ export function Segmented<T extends string>({
 
 type Choice<T> = { value: T; label: string; detail?: string; mark?: ReactNode; autoFocus?: boolean };
 
-type ChoicesProps<T> = { legend: string; options: Choice<T>[]; value: T | null; onChange: (value: T) => void };
+type ChoicesProps<T> = {
+  legend: string;
+  options: Choice<T>[];
+  value: T | null;
+  onChange: (value: T) => void;
+  ifMissing?: string;
+};
 
-export function Choices<T extends string>({ legend, options, value, onChange }: ChoicesProps<T>) {
+export function Choices<T extends string>({ legend, options, value, onChange, ifMissing }: ChoicesProps<T>) {
   return (
     <Field className="min-w-0">
       <FieldLabel className="mb-2 block font-semibold">{legend}</FieldLabel>
       <RadioGroup<T>
         value={value}
+        required={ifMissing !== undefined}
         onValueChange={(next) => next && onChange(next)}
-        className="divide-y divide-line overflow-hidden rounded-lg border border-edge"
+        className="divide-y divide-line overflow-hidden rounded-lg border border-edge data-invalid:border-no"
       >
         {options.map((option) => (
           <label
@@ -86,6 +93,7 @@ export function Choices<T extends string>({ legend, options, value, onChange }: 
           </label>
         ))}
       </RadioGroup>
+      {ifMissing && <FieldError className="mt-1.5 font-medium text-no">{ifMissing}</FieldError>}
     </Field>
   );
 }

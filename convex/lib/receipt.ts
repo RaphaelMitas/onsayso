@@ -18,7 +18,8 @@ export async function spendPass(ctx: MutationCtx, callId: Id<'calls'>, { passId,
   if (!person || !tool || !action) return;
   const label = tool.logInputs ? labelOf(action, maskedInput(readInput(input))) : '';
   const isForAsker = tool.logInputs && isNamedIn(input, person);
-  await ctx.db.patch('passes', passId, { usedAt: Date.now(), callId, label, isForAsker });
+  await ctx.db.patch('passes', passId, { usedAt: Date.now(), callId, label });
+  if (isForAsker) await ctx.db.patch('requests', pass.requestId, { forAsker: true });
   await ctx.scheduler.runAfter(LOOK_UP_MS, internal.passes.forget, { passId });
   if (!tool.logInputs) await forgetWords(ctx, pass.requestId);
   const forWhom = isForAsker ? `. This is for ${firstName(person.name)} personally` : '';
@@ -37,7 +38,6 @@ export async function receiptOf(ctx: QueryCtx, { _id, openedOnce }: Doc<'request
   const call = pass.callId && (await ctx.db.get('calls', pass.callId));
   return {
     label: pass.label || null,
-    isForAsker: pass.isForAsker === true,
     status: call?.status ?? null,
   };
 }

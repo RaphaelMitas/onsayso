@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { useState } from 'react';
 import { ConnectOffer } from '@/components/connect/ConnectOffer';
+import { listWords } from '@/components/requests/waitWords';
 import { useViewer } from '@/components/shell/viewer';
 import { LockedToolRow, OpenToolRow, SleepingToolRow, WaitingToolRow } from '@/components/tools/ToolRows';
 import { useAdding } from '@/components/tools/useAdding';
@@ -17,6 +18,7 @@ import { Page, PageLoading, Section } from '@/components/ui/Page';
 import { Empty, Rows } from '@/components/ui/Rows';
 import { WatchOffer } from '@/components/watch/WatchOffer';
 import { api } from '@/convex/_generated/api';
+import { plural } from '@/convex/lib/describe';
 import { useLatest } from '@/lib/useLatest';
 
 const SEARCH_FROM = 8;
@@ -49,6 +51,9 @@ export default function ToolsPage() {
   const active = tools.filter((tool) => tool.status === 'active');
   const sleeping = tools.filter((tool) => tool.status !== 'active');
   const asked = active.filter((tool) => tool.request?.status === 'waiting');
+  const unanswered = asked.flatMap(({ deciders, request }) =>
+    request && !request.hasQuestion ? [{ ...deciders, escalated: request.escalated }] : [],
+  );
   const open = active.filter((tool) => tool.level);
   const locked = active.filter((tool) => !tool.level && tool.request?.status !== 'waiting');
 
@@ -71,7 +76,8 @@ export default function ToolsPage() {
       {all.length >= SEARCH_FROM && (
         <div className="grid gap-3">
           <SearchField label="Search tools" value={text} onValueChange={setText} />
-          <p role="status" className="text-soft empty:hidden">
+          <p role="status" className="text-soft empty:-mt-3">
+            {hasMatch && <span className="sr-only">{plural(tools.length, 'tool', 'tools')} found</span>}
             {isSearching && !hasMatch && `Nothing matches “${wanted}”. Here is everything there is.`}
           </p>
         </div>
@@ -91,7 +97,7 @@ export default function ToolsPage() {
       {!wanted && (company.isDemo ? <WatchOffer /> : !me.hasAgent && <ConnectOffer />)}
 
       {asked.length > 0 && (
-        <Section title="You asked for these">
+        <Section title="You asked for these" note={unanswered.length > 0 && listWords(unanswered, company.sendsMail)}>
           <Rows>
             {asked.map((tool) => (
               <WaitingToolRow key={tool.id} tool={tool} />

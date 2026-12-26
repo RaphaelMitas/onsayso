@@ -129,6 +129,30 @@ test('on a phone the news sits above the page and every button stays free', asyn
   await expect.poll(covered).toBe(0);
 });
 
+test('asking from the search says what is missing at the field, and ends at the title of the page', async ({
+  demo,
+}) => {
+  const noor = await demo.as('Noor Haddad');
+  await noor.setViewportSize({ width: 390, height: 844 });
+  await noor.getByRole('button', { name: 'Search', exact: true }).click();
+  await noor.getByRole('combobox').fill('ask for billing');
+  await noor.getByRole('option', { name: 'Ask for Billing admin' }).click();
+  const asking = noor.getByRole('dialog', { name: 'Ask for Billing admin' });
+  await asking.getByRole('textbox').fill('Refund ride 88213.');
+  await asking.getByRole('button', { name: 'Send request' }).click();
+  await expect(asking.getByText('Choose what you want to do.')).toBeVisible();
+  await expect(asking.getByRole('radio', { name: /Look up only/ })).toBeFocused();
+  await asking.getByText('Look up and change', { exact: true }).click();
+  await asking.getByRole('button', { name: 'Send request' }).click();
+  await expect(noor.getByRole('heading', { name: 'Billing admin', level: 1 })).toBeFocused();
+  const notice = noor.getByRole('region', { name: 'Notifications' });
+  await expect(notice.getByText('Selin has your request', { exact: true })).toBeVisible();
+  const words = await notice.getByText('Selin has your request').boundingBox();
+  const button = await notice.getByRole('link', { name: 'See it' }).boundingBox();
+  expect(button?.y).toBeGreaterThan((words?.y ?? 0) + (words?.height ?? 0));
+  expect(button?.width).toBeGreaterThan(300);
+});
+
 test('an answer leaves by itself once its tool is opened', async ({ demo }) => {
   const mira = await demo.as('Mira Adler');
   await mira.goto('/tools/billing?ask=yes');
@@ -168,6 +192,7 @@ test('names come first in the search, and commands open their dialog', async ({ 
   await expect(jonas).toHaveTitle(/^Noor Haddad, Access/);
   for (const [text, option, dialog] of [
     ['invite', 'Invite people', 'Invite people'],
+    ['new group', 'Make a group', 'New group'],
     ['tool for a group', 'Open a tool for a group', 'Which group gets a tool?'],
     ['pause all', 'Pause all AI apps', 'Pause all AI apps?'],
   ]) {
@@ -195,8 +220,10 @@ test('a search without a result becomes a wish with the word already in it', asy
   const noor = await demo.as('Noor Haddad');
   await noor.keyboard.press('ControlOrMeta+k');
   await noor.keyboard.type('calendar');
-  await expect(noor.getByRole('option')).toHaveCount(1);
-  await expect(noor.getByRole('option')).toContainText('Ask for a tool we don’t have');
+  await expect(noor.getByRole('option')).toHaveText([
+    /Ask for a tool we don’t have/,
+    /Something not working\? Create a ticket/,
+  ]);
   await noor.keyboard.press('Enter');
   await expect(noor.getByRole('textbox', { name: /What do you need/ })).toHaveValue('calendar');
 });
@@ -211,7 +238,7 @@ test('picking a result keeps unsaved access changes until the person says so', a
   await expect(jonas.getByRole('option').first()).toContainText('Noor Haddad');
   await jonas.keyboard.press('Enter');
   await jonas.getByRole('alertdialog').getByRole('button', { name: 'Keep editing' }).click();
-  await expect(jonas.getByText('1 change not saved yet')).toBeVisible();
+  await expect(jonas.getByRole('status').filter({ hasText: '1 change not saved yet' })).toHaveCount(1);
   await expect(jonas.getByRole('dialog')).toHaveCount(0);
 });
 

@@ -7,6 +7,7 @@ import { plural } from '@/convex/lib/describe';
 import { clock, firstName } from '@/lib/words';
 import { ForAsker } from '../requests/ForAsker';
 import { askedTitle } from '../requests/outcomeWords';
+import { HAS_QUESTION } from '../requests/waitWords';
 import { ButtonLink } from '../ui/Button';
 import { PersonMark, ToolMark } from '../ui/marks';
 import { Section } from '../ui/Page';
@@ -39,7 +40,7 @@ export function WaitingForYou() {
     ...questions.map((request) => ({
       key: request.id,
       mark: <ToolMark slug={request.tool.slug} name={request.tool.name} />,
-      sentence: `Your request for ${request.tool.name} needs an answer from you`,
+      sentence: `${HAS_QUESTION} about ${request.tool.name}`,
       detail: `“${request.question}”`,
       href: `/requests/${request.id}`,
       button: 'Answer',
@@ -75,7 +76,7 @@ export function WaitingForYou() {
             className="flex flex-wrap items-center gap-x-3.5 gap-y-3 rounded-xl border border-edge bg-raised p-4 shadow-[0_1px_3px_rgb(0_0_0/0.06)]"
           >
             <span className="self-start">{mark}</span>
-            <div className="min-w-0 flex-1 basis-60">
+            <div className="min-w-0 flex-1 basis-60 wrap-anywhere">
               <p className="text-base font-semibold text-balance">{sentence}</p>
               <p className="mt-0.5 line-clamp-3 text-soft">{detail}</p>
               {wanted}

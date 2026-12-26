@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { DecidedRow, MyRequestRow, MyWishRow } from '@/components/requests/OutcomeRow';
 import { RequestRow } from '@/components/requests/RequestRow';
 import { StandIn } from '@/components/requests/StandIn';
+import { listWords } from '@/components/requests/waitWords';
 import { WaitingList } from '@/components/requests/WaitingList';
 import { useViewer } from '@/components/shell/viewer';
 import { Page, PageLoading, Section } from '@/components/ui/Page';
@@ -17,7 +18,7 @@ import { DAY } from '@/lib/words';
 const PER_PAGE = 10;
 
 export default function RequestsPage() {
-  const { me } = useViewer();
+  const { me, company } = useViewer();
   const inbox = useQuery(api.requests.inbox);
   const mine = useQuery(api.requests.mine);
   const standsIn = useQuery(api.standIns.mine);
@@ -28,6 +29,8 @@ export default function RequestsPage() {
   const { yours, others, asked } = inbox;
   const recent = wishes.answered.filter(({ askedAt }) => now - askedAt < 30 * DAY);
   const myWishes = [...wishes.waiting, ...recent].filter(({ isMine }) => isMine);
+  const waiting = mine.filter(({ status, question }) => status === 'waiting' && !question);
+  const isWaiting = waiting.length > 0 || myWishes.some(({ status }) => status === 'waiting');
   const hasAsked = mine.length + myWishes.length > 0;
   return (
     <Page
@@ -63,7 +66,7 @@ export default function RequestsPage() {
         </Section>
       )}
       {(hasAsked || !decides) && (
-        <Section title="You asked for">
+        <Section title="You asked for" note={isWaiting && listWords(waiting, company.sendsMail)}>
           {hasAsked ? (
             <Rows>
               {mine.map((request) => (
