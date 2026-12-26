@@ -27,7 +27,7 @@ export const get = query({
         lastUsedAt: key.lastUsedAt ?? null,
       })),
       ...seen
-        .filter(({ keyId }) => keyId === undefined)
+        .filter(({ keyId, stoppedAt }) => keyId === undefined && stoppedAt === undefined)
         .map((app) => ({
           id: app._id,
           name: app.agent,

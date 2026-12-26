@@ -92,9 +92,9 @@ describe('what the search shows to whom', () => {
 test('the page about connecting shows an AI app from its first call on, to its person only', async () => {
   const { as, agentOf } = await newCompanyWithAgents();
   const apps = async (key: string) => (await as(key).query(api.connection.get, {})).apps;
-  await as('mira').action(api.agentKeys.create, { name: 'Cursor' });
-  expect(await apps('mira')).toMatchObject([{ name: 'Cursor', lastUsedAt: null }]);
-  await agentOf('mira', 'Claude');
-  expect((await apps('mira')).find(({ name }) => name === 'Claude')?.lastUsedAt).toBeGreaterThan(0);
+  await as('karla').action(api.agentKeys.create, { name: 'Cursor' });
+  expect(await apps('karla')).toMatchObject([{ name: 'Cursor', lastUsedAt: null }]);
+  await agentOf('karla', 'Claude');
+  expect((await apps('karla')).find(({ name }) => name === 'Claude')?.lastUsedAt).toBeGreaterThan(0);
   expect(await apps('noor')).toEqual([]);
 });

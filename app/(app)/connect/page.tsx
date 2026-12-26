@@ -15,7 +15,8 @@ import {
   placeOf,
 } from '@/components/connect/clients';
 import type { App } from '@/components/connect/Keys';
-import { MakeKey, YourApps } from '@/components/connect/Keys';
+import { MakeKey } from '@/components/connect/Keys';
+import { AgentAccess } from '@/components/settings/AgentAccess';
 import { useViewer } from '@/components/shell/viewer';
 import { Button, ButtonLink, buttonClass } from '@/components/ui/Button';
 import { Tiles } from '@/components/ui/Choices';
@@ -34,6 +35,7 @@ type Connection = { address: string; hasSignIn: boolean; apps: App[] };
 type Chosen = (typeof clients)[number];
 
 export default function ConnectPage() {
+  const { me } = useViewer();
   const connection = useQuery(api.connection.get);
   const picked = clientWith(useSearchParams().get('app'));
   const router = useRouter();
@@ -50,7 +52,7 @@ export default function ConnectPage() {
         onChange={(value) => router.replace(`/connect?app=${value}`, { scroll: false })}
       />
       {picked && <Guide key={picked.value} client={picked} connection={connection} />}
-      <YourApps apps={connection.apps} />
+      <AgentAccess personId={me.id} />
     </Page>
   );
 }

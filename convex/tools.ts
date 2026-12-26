@@ -3,8 +3,8 @@ import { mutation, query } from './_generated/server';
 import type { QueryCtx } from './_generated/server';
 import type { Doc, Id } from './_generated/dataModel';
 import { accessOf, grantsOn, levelIn, levelsWith, newRoster } from './lib/access';
+import { actionChanges, changed, toolChanges } from './lib/changeWords';
 import { cloudAccountOf } from './lib/cloudAccount';
-import { levelWords } from './lib/describe';
 import { closeAnswered, passSelfGain, waitingOn } from './lib/openAccess';
 import { nameOf, reason, subjectCard } from './lib/present';
 import { askAgainAsChange, forgetGoAheads, isStricter } from './lib/becomeChange';
@@ -13,6 +13,7 @@ import { log, needsAdmin, requireAdmin, requirePerson, requireToolRunner, runsTo
 import { actionCheck, level } from './schema';
 
 const MAX_TOOLS = 500;
+const statusWords = { paused: 'Paused', active: 'Turned on' };
 export const MAX_ACTIONS = 200;
 
 export async function visibleTools(ctx: QueryCtx) {
@@ -66,6 +67,7 @@ function toolCard(tool: Doc<'tools'>) {
     description: tool.description,
     kind: tool.kind,
     status: tool.status,
+    pausedByAdmin: tool.pausedByAdmin === true,
     browser: tool.browser,
   };
 }
@@ -194,6 +196,9 @@ export const update = mutation({
   handler: async (ctx, { toolId, ...change }) => {
     const { person, tool } = await requireToolRunner(ctx, toolId);
     if (tool.status === 'draft' && change.status) await requireAdmin(ctx);
+    if (change.status === 'active' && tool.pausedByAdmin && !person.isAdmin) {
+      refuse('An admin paused this tool. Only an admin can turn it on again.');
+    }
     if (change.ownerId) {
       await requireAdmin(ctx);
       const owner = await ctx.db.get('people', change.ownerId);
@@ -206,14 +211,16 @@ export const update = mutation({
         refuse('Close this tool for groups and everyone first.');
       }
     }
-    await ctx.db.patch('tools', toolId, change);
+    const pausedByAdmin = change.status === 'paused' && (person.isAdmin || tool.pausedByAdmin === true);
+    await ctx.db.patch('tools', toolId, { ...change, ...(change.status ? { pausedByAdmin } : {}) });
     if (change.status === 'active') await closeAnswered(ctx, await waitingOn(ctx, toolId), person._id);
-    const detail = change.status
-      ? change.status === 'paused'
-        ? 'Paused'
-        : 'Turned on'
-      : `Changed ${Object.keys(change).join(', ')}`;
-    await log(ctx, { kind: 'tool.changed', actorId: person._id, toolId, detail });
+    const owners = change.ownerId
+      ? changed('Owner', (await nameOf(ctx, tool.ownerId)) ?? '', (await nameOf(ctx, change.ownerId)) ?? '')
+      : [];
+    const switched = change.status === undefined || change.status === tool.status ? [] : [statusWords[change.status]];
+    for (const detail of [...toolChanges(tool, change), ...owners, ...switched]) {
+      await log(ctx, { kind: 'tool.changed', actorId: person._id, toolId, detail });
+    }
   },
 });
 
@@ -232,15 +239,15 @@ export const updateAction = mutation({
     const { toolId } = action;
     await ctx.db.patch('actions', actionId, change);
     if (change.check && isStricter(change.check, action.check)) await forgetGoAheads(ctx, action);
-    if (change.level === undefined || change.level === action.level) {
-      await log(ctx, { kind: 'tool.changed', actorId: person._id, toolId, detail: `Changed "${action.title}"` });
-      return;
+    if (change.level === 'change' && action.level === 'look' && change.check === undefined) {
+      await askAgainAsChange(ctx, action);
     }
-    const detail = `Moved "${action.title}" from "${levelWords[action.level]}" to "${levelWords[change.level]}"`;
-    await log(ctx, { kind: 'tool.changed', actorId: person._id, toolId, detail });
-    if (change.level === 'change' && change.check === undefined) await askAgainAsChange(ctx, action);
-    if (change.level === 'look') {
-      await passSelfGain(ctx, { actor: person, toolId, detail: `${person.name}: ${detail}` });
+    const details = actionChanges(action, (await ctx.db.get('actions', actionId)) ?? action);
+    for (const detail of details) {
+      await log(ctx, { kind: 'tool.changed', actorId: person._id, toolId, detail });
+    }
+    if (change.level === 'look' && action.level === 'change') {
+      await passSelfGain(ctx, { actor: person, toolId, detail: `${person.name}: ${details.join('. ')}` });
     }
   },
 });

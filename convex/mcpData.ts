@@ -5,6 +5,7 @@ import { internalMutation, internalQuery } from './_generated/server';
 import { covers } from './lib/access';
 import { agoWords, levelWords } from './lib/describe';
 import { appLink } from './lib/links';
+import { pausedProblem } from './lib/pause';
 import { nameOf } from './lib/present';
 import { refuse } from './lib/refuse';
 import { loadSettings } from './lib/settings';
@@ -60,7 +61,7 @@ export const caller = internalQuery({
     return {
       name: person.name,
       company: (await loadSettings(ctx)).companyName,
-      paused: pause && pauseWords(pause, person.name),
+      paused: (await pausedProblem(ctx)) ?? (pause && pauseWords(pause, person.name)),
       news: await newsFor(ctx, personId, calling.name),
     };
   },

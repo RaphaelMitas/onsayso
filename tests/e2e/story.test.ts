@@ -236,3 +236,43 @@ test('a request that grows is read again, and one action can be allowed once', a
   await expect(mira.getByText('Done', { exact: true })).toBeVisible();
   expect(await run(refund)).toContain('is locked');
 });
+
+test('an admin stops every AI app at once, everyone sees it, and one click ends it', async ({ demo }) => {
+  const mira = await demo.as('Mira Adler');
+  const claude = await demo.connectAgent(mira, 'Claude');
+  const ride = { ride: '88213' };
+  expect(await claude.call('rider_find_ride', ride)).toContain('Jule Peters');
+  const jonas = await demo.as('Jonas Weil');
+  await jonas.getByRole('button', { name: 'Pause all AI apps' }).click();
+  await jonas.getByLabel('Why?').fill('Strange refunds since this morning');
+  await jonas.getByRole('dialog').getByRole('button', { name: 'Pause all AI apps' }).click();
+  await expect(mira.getByText('All AI apps are paused.')).toBeVisible();
+  expect(await claude.call('rider_find_ride', ride)).toContain('Strange refunds since this morning');
+  await jonas.getByRole('button', { name: 'Let them work again' }).click();
+  await expect(mira.getByText('All AI apps are paused.')).toBeHidden();
+  expect(await claude.call('rider_find_ride', ride)).toContain('Jule Peters');
+});
+
+test('a search in a tool needs the second person, and Mira sees who looked', async ({ demo }) => {
+  const jonas = await demo.as('Jonas Weil');
+  await jonas.goto('/settings');
+  await jonas.getByRole('button', { name: 'Name a person' }).click();
+  await jonas.getByRole('combobox', { name: 'Find a person' }).fill('Noor');
+  await jonas.getByRole('option').filter({ hasText: 'Noor Haddad' }).click();
+  await jonas.getByRole('button', { name: 'Name Noor Haddad' }).click();
+  await jonas.goto('/tools/rider?tab=history');
+  await jonas.getByRole('button', { name: 'Look into it' }).click();
+  await jonas.getByLabel('What to look for').fill('88213');
+  await jonas.getByLabel('Why do you need to know?').fill('The rider complained');
+  await jonas.getByRole('button', { name: 'Ask Noor Haddad' }).click();
+  await expect(jonas.getByText('Waiting for Noor Haddad.')).toBeVisible();
+  const noor = await demo.as('Noor Haddad');
+  await noor.getByRole('link', { name: 'See what it is about' }).click();
+  await noor.getByRole('button', { name: 'Agree', exact: true }).click();
+  await jonas.getByRole('button', { name: 'Open it now' }).click();
+  await expect(jonas.getByText('For Mira Adler')).toBeVisible();
+  const mira = await demo.as('Mira Adler');
+  await mira.goto('/activity');
+  await expect(mira.getByText(/Jonas Weil looked into Rider accounts/)).toBeVisible();
+  await expect(mira.getByText(/The rider complained.*Noor Haddad agreed to it/)).toBeVisible();
+});

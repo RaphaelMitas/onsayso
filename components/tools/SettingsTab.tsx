@@ -92,7 +92,9 @@ export function SettingsTab({ tool }: { tool: ToolDetails }) {
               tool.status === 'active'
                 ? 'Nobody can use it while it is paused. Everyone gets the same access back afterwards.'
                 : tool.status === 'paused'
-                  ? 'Nobody can use it right now.'
+                  ? tool.pausedByAdmin
+                    ? 'An admin paused it. Only an admin can turn it on again.'
+                    : 'Nobody can use it right now.'
                   : 'An admin turns new tools on.'
             }
             aside={
@@ -119,7 +121,7 @@ export function SettingsTab({ tool }: { tool: ToolDetails }) {
             {tool.browser === 'own'
               ? `Agents can’t use it from then on, whoever they work for. ${ownSignIn(tool.name)}`
               : `It stops for everyone right away ${doorWords(tool.browser)}.`}{' '}
-            You can turn it on again any time.
+            {me.isAdmin ? 'Only an admin can turn it on again.' : 'You can turn it on again any time.'}
           </p>
         </ConfirmDialog>
       )}

@@ -12,11 +12,14 @@ import { plural } from '@/convex/lib/describe';
 import { PausedApps } from '../checks/PausedApps';
 import { useWaitingCount, WaitingProvider } from '../checks/Waiting';
 import { Answers } from '../requests/Answers';
+import { Banners } from '../settings/Banners';
+import { PauseLink } from '../settings/StopSwitch';
 import { IconButton } from '../ui/Button';
 import { Dialog } from '../ui/Dialog';
 import {
   AccessIcon,
   ActivityIcon,
+  ChangesIcon,
   ConnectIcon,
   DoneIcon,
   GroupsIcon,
@@ -40,6 +43,7 @@ const usage = { href: '/usage', label: 'Usage', icon: UsageIcon };
 const manage: Item[] = [
   { href: '/access', label: 'Access', icon: AccessIcon },
   usage,
+  { href: '/changes', label: 'Changes', icon: ChangesIcon },
   { href: '/settings', label: 'Settings', icon: SettingsIcon },
 ];
 
@@ -112,6 +116,7 @@ function ManageLinks({ items, onNavigate }: { items: Item[]; onNavigate?: () => 
     <div>
       <h2 className="mb-1 px-2.5 text-xs font-semibold text-soft">Manage</h2>
       <SideLinks items={items} onNavigate={onNavigate} />
+      <PauseLink onPaused={onNavigate} />
     </div>
   );
 }
@@ -221,6 +226,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <Sidebar />
         <div className="min-w-0 flex-1 max-md:pb-[calc(3.5rem+env(safe-area-inset-bottom))]">
           {company.isDemo && <DemoBar />}
+          <Banners />
           <PausedApps />
           <main id="content">{children}</main>
         </div>

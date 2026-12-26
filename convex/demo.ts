@@ -2,7 +2,16 @@ import { v } from 'convex/values';
 import type { Doc, Id } from './_generated/dataModel';
 import type { MutationCtx } from './_generated/server';
 import { env, internalMutation, mutation, query } from './_generated/server';
-import { DEMO_DOCK, DEMO_OFFICE, demoAttempt, demoGroups, demoPeople, demoRecords, demoTools } from './lib/demoCompany';
+import {
+  DEMO_DOCK,
+  DEMO_OFFICE,
+  demoAttempt,
+  demoChanges,
+  demoGroups,
+  demoPeople,
+  demoRecords,
+  demoTools,
+} from './lib/demoCompany';
 import { refuse } from './lib/refuse';
 import { saveSettings } from './lib/settings';
 import { monthOf } from './lib/usage';
@@ -131,6 +140,13 @@ async function fill(ctx: MutationCtx, wiring?: Map<string, Wiring>) {
     toolId: billing,
     detail: 'Lena Okafor asked to look up and change things',
   });
+
+  for (const { actor, tool, detail } of demoChanges) {
+    const change = { kind: 'tool.changed' as const, actorId: pick(people, actor), toolId: pick(tools, tool), detail };
+    await ctx.db.insert('events', change);
+  }
+  const claude = { personId: mira, agent: 'Claude', verified: true, lastUsedAt: Date.now() };
+  await ctx.db.insert('agentsSeen', claude);
 
   const earlier = [
     { tool: 'rider', action: 'Look up a ride', door: 'agent', agent: 'Claude', inputs: '{"ride":"88213"}' },

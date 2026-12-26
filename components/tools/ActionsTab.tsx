@@ -5,6 +5,7 @@ import type { FunctionArgs } from 'convex/server';
 import { useState } from 'react';
 import { api } from '@/convex/_generated/api';
 import { summaryOf } from '@/convex/lib/actionAdvice';
+import { loosens } from '@/convex/lib/changeWords';
 import { plural } from '@/convex/lib/describe';
 import { useRun } from '@/lib/useRun';
 import { Button } from '../ui/Button';
@@ -15,7 +16,9 @@ import { Section } from '../ui/Page';
 import { Empty } from '../ui/Rows';
 import type { AppAction, Chosen } from './ActionPicker';
 import { ActionPicker, choicesOf } from './ActionPicker';
+import type { Rules } from './ActionRules';
 import { ActionRules } from './ActionRules';
+import { LoosenRule } from './LoosenRule';
 import type { ToolDetails } from './WhyChain';
 
 type Action = ToolDetails['actions'][number];
@@ -89,11 +92,17 @@ function AddActions({ tool, actions, onClose }: AddActionsProps) {
 function ActionRow({ action }: { action: Action }) {
   const update = useMutation(api.tools.updateAction);
   const { run, pending, problem } = useRun();
+  const [looser, setLooser] = useState<Rules | null>(null);
   const save = (change: Omit<FunctionArgs<typeof api.tools.updateAction>, 'actionId'>) =>
-    void run(async () => {
+    run(async () => {
       await update({ actionId: action.id, ...change });
       notify(`${action.title} updated`);
     });
+  const changeRules = (change: Partial<Rules>) => {
+    const after = { level: action.level, check: action.check, ...change };
+    if (loosens(action, after)) setLooser(after);
+    else void save(change);
+  };
   return (
     <li className="py-3">
       <div className="flex items-start gap-4">
@@ -105,11 +114,23 @@ function ActionRow({ action }: { action: Action }) {
           label={`${action.title} is on`}
           checked={action.enabled}
           pending={pending}
-          onChange={(enabled) => save({ enabled })}
+          onChange={(enabled) => void save({ enabled })}
         />
       </div>
-      {action.enabled && <ActionRules title={action.title} rules={action} pending={pending} onChange={save} />}
-      <Problem>{problem}</Problem>
+      {action.enabled && <ActionRules title={action.title} rules={action} pending={pending} onChange={changeRules} />}
+      {looser ? (
+        <LoosenRule
+          title={action.title}
+          before={action}
+          after={looser}
+          pending={pending}
+          problem={problem}
+          onConfirm={() => save(looser)}
+          onClose={() => setLooser(null)}
+        />
+      ) : (
+        <Problem>{problem}</Problem>
+      )}
     </li>
   );
 }

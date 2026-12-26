@@ -145,7 +145,7 @@ describe('nobody opens a tool for themselves', () => {
     });
     await as('selin').mutation(api.tools.updateAction, lower);
     const [latest] = await as('selin').query(api.tools.history, { toolId: billing });
-    expect(latest.detail).toBe('Moved "Issue refunds" from "look up and change things" to "look things up"');
+    expect(latest.detail).toBe('Issue refunds: changes things, now looks things up');
   });
 
   test('pausing a tool is no way around it', async () => {

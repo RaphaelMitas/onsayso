@@ -1,5 +1,6 @@
 import { v } from 'convex/values';
 import { mutation, query } from './_generated/server';
+import { stopAgents } from './agentKeys';
 import { activePeople } from './lib/access';
 import { closeAnswered, waitingOf } from './lib/openAccess';
 import { personCard } from './lib/present';
@@ -101,6 +102,7 @@ export const update = mutation({
       change.status === undefined ? null : change.status === 'active' ? 'Access resumed' : 'Access paused',
     ];
     await log(ctx, { kind: 'person.changed', actorId: admin._id, personId, detail: detail.filter(Boolean).join(', ') });
+    if (change.status === 'suspended') await stopAgents(ctx, personId);
     if (change.status === 'active') await closeAnswered(ctx, await waitingOf(ctx, personId));
   },
 });

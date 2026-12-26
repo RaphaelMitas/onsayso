@@ -262,3 +262,8 @@ export const demoAttempt = {
   label: 'Refund €4.80 to Amir Sadeghi',
   input: '{"amount":"4.80","ride":"88190","rider":"Amir Sadeghi"}',
 };
+
+export const demoChanges = [
+  { actor: 'jonas', tool: 'rider', detail: 'Owner: Jonas Weil, now Lena Okafor' },
+  { actor: 'selin', tool: 'billing', detail: 'Issue refunds: ask the person first, now always ask' },
+] as const;

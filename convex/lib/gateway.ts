@@ -9,6 +9,7 @@ import { inputProblem, readInput } from './input';
 import { appLink } from './links';
 import { maskedInputs, maskedLabel, maskedText } from './mask';
 import { openPass, spendPass } from './passes';
+import { pausedProblem } from './pause';
 import { nameOf } from './present';
 import { countUse } from './usage';
 
@@ -54,6 +55,8 @@ export async function ruleOn(
   const action = await ctx.db.get('actions', args.actionId);
   const tool = action && (await ctx.db.get('tools', action.toolId));
   if (person?.status !== 'active') return no('Your access is paused. Ask an admin.');
+  const paused = args.door === 'browser' ? null : await pausedProblem(ctx);
+  if (paused) return no(paused);
   if (!tool) return no('This tool no longer exists.');
   const held = levelIn((await accessOf(ctx, person)).get(tool._id));
   const pass = args.door === 'agent' && !covers(held, action.level) ? await openPass(ctx, args) : null;

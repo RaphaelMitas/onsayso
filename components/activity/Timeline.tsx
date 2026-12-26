@@ -2,6 +2,7 @@
 
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@ui-sdk/react/collapsible';
 import type { FunctionReturnType } from 'convex/server';
+import type { ReactNode } from 'react';
 import type { api } from '@/convex/_generated/api';
 import { callTitle, isVisit } from '@/lib/callSentence';
 import { useNow } from '@/lib/useNow';
@@ -13,7 +14,7 @@ import { Empty } from '../ui/Rows';
 import type { Tone } from '../ui/Status';
 import { Status } from '../ui/Status';
 
-export type Call = FunctionReturnType<typeof api.activity.mine>['page'][number];
+export type Call = FunctionReturnType<typeof api.activity.mine>['page'][number] & { person?: string };
 type Opening = FunctionReturnType<typeof api.activity.opened>[number];
 
 export const callStates = {
@@ -43,16 +44,31 @@ type TimelineProps = {
 };
 
 export function Timeline({ calls, openings = [], who, status, onMore, empty }: TimelineProps) {
-  const now = useNow();
   if (status === 'LoadingFirstPage') return <RowsLoading />;
   const loadedBackTo = status === 'Exhausted' ? 0 : (calls.at(-1)?.at ?? 0);
   const entries = [
-    ...calls.map((call) => ({ id: call.id, at: call.at, view: <CallEntry call={call} who={who} /> })),
+    ...calls.map((call) => ({ id: call.id, at: call.at, view: <CallEntry call={call} who={call.person ?? who} /> })),
     ...openings
       .filter(({ at }) => at >= loadedBackTo)
       .map((opening) => ({ id: opening.id, at: opening.at, view: <OpeningEntry opening={opening} /> })),
   ].sort((a, b) => b.at - a.at);
   if (entries.length === 0) return <Empty>{empty}</Empty>;
+  return (
+    <div className="grid gap-7">
+      <DayList entries={entries} />
+      {status !== 'Exhausted' && (
+        <Button className="justify-self-start" pending={status === 'LoadingMore'} onClick={onMore}>
+          Show earlier
+        </Button>
+      )}
+    </div>
+  );
+}
+
+type Entry = { id: string; at: number; view: ReactNode };
+
+export function DayList({ entries }: { entries: Entry[] }) {
+  const now = useNow();
   const days = Map.groupBy(entries, ({ at }) => dayWords(at, now));
   return (
     <div className="grid gap-7">
@@ -70,11 +86,6 @@ export function Timeline({ calls, openings = [], who, status, onMore, empty }: T
           </ol>
         </Section>
       ))}
-      {status !== 'Exhausted' && (
-        <Button className="justify-self-start" pending={status === 'LoadingMore'} onClick={onMore}>
-          Show earlier
-        </Button>
-      )}
     </div>
   );
 }
@@ -107,6 +118,7 @@ function CallEntry({ call, who }: { call: Call; who: string }) {
   const inputs = inputRows(call.inputs);
   const place = call.door === 'browser' ? `${call.tool}, in the browser` : call.tool;
   const details = [
+    call.person && call.door === 'agent' && `For ${call.person}`,
     call.label && place,
     call.confirmedAt && `${who} confirmed at ${clock(call.confirmedAt)}`,
     accounts[call.account],

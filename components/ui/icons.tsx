@@ -58,6 +58,14 @@ export const SettingsIcon = icon(
     <circle cx="8" cy="14" r="2" />
   </>,
 );
+export const ChangesIcon = icon(<path d="M4 5h8M4 10h12M4 15h6M14.5 13v4M12.5 15h4" />);
+export const PauseIcon = icon(<path d="M7 4.5v11M13 4.5v11" strokeWidth="2.5" />);
+export const CalendarIcon = icon(
+  <>
+    <rect x="3.5" y="4.5" width="13" height="12" rx="2" />
+    <path d="M3.5 8.5h13M7 3v3M13 3v3" />
+  </>,
+);
 export const MoreIcon = icon(<path d="M4 10h.01M10 10h.01M16 10h.01" strokeWidth="2.5" />);
 export const SearchIcon = icon(
   <>
@@ -96,4 +104,3 @@ export const PersonIcon = icon(
   </>,
 );
 export const PlayIcon = icon(<path d="M6.5 4.5v11l9-5.5-9-5.5Z" />);
-export const PauseIcon = icon(<path d="M7 5v10M13 5v10" strokeWidth="2" />);

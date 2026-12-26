@@ -368,13 +368,46 @@ test('admins see the state of the directory', async () => {
   stubWorkOS([{ users: staff(), groups: teams }]);
   await sync();
   expect(await state()).toBe('connected');
-  await t.mutation(internal.directory.note, { isApplied: false, problem: 'WorkOS did not accept the key' });
+  await t.mutation(internal.directory.note, { applied: null, problem: 'WorkOS did not accept the key' });
   expect(await state()).toBe('problem');
   vi.stubEnv('DEMO_JWKS', '{"keys":[]}');
   expect(await state()).toBe('sample');
 });
 
+test('who joined and left a group is written down, but not one line per person on the first update', async () => {
+  const { as, sync } = await realCompany();
+  stubWorkOS([{ users: staff(), groups: teams.slice(0, 1) }]);
+  await sync();
+  stubWorkOS([{ users: staff(), groups: [{ ...teams[0], members: ['demo_mira', 'demo_noor'] }] }]);
+  await sync();
+  const all = { from: 0, to: Number.MAX_SAFE_INTEGER, words: '', page: 'all' as const };
+  const { rows } = await as('jonas').query(api.changes.list, all);
+  const details = rows.map(({ detail }) => detail);
+  expect(details.filter((detail) => /says the company directory/.test(detail)).sort()).toEqual([
+    'Karla Voss left Support, says the company directory',
+    'Lena Okafor left Support, says the company directory',
+    'Noor Haddad joined Support, says the company directory',
+  ]);
+  expect(details).toContain('First update from the company directory: 12 people and 1 group');
+});
+
 describe('when the directory cannot be trusted', () => {
+  test('no people at all is a problem even when everyone here is paused already', async () => {
+    const { t, sync, settings } = await realCompany();
+    await t.run(async (ctx) => {
+      for (const { _id } of await ctx.db.query('people').take(100)) {
+        const isJonas = (await ctx.db.get('people', _id))?.subject === 'jonas';
+        await ctx.db.patch('people', _id, isJonas ? { directoryUserId: undefined } : { status: 'suspended' });
+      }
+      for (const { _id } of await ctx.db.query('groups').take(100)) {
+        await ctx.db.patch('groups', _id, { externalId: undefined });
+      }
+    });
+    stubWorkOS([{ users: [], groups: [] }]);
+    await expect(sync()).rejects.toThrow('suddenly has no people');
+    expect((await settings())?.directoryFailingSince).toEqual(expect.any(Number));
+  });
+
   test.each([
     ['is suddenly empty', [{ users: [], groups: [] }], 'empty or not connected'],
     ['was disconnected', [{ state: 'unlinked', users: staff(), groups: teams }], 'empty or not connected'],
@@ -405,7 +438,7 @@ describe('when the directory cannot be trusted', () => {
 
   test('without a directory the scheduled run stays quiet and forgets an old problem', async () => {
     const { t, settings } = await realCompany();
-    await t.mutation(internal.directory.note, { isApplied: false, problem: 'WorkOS did not accept the key' });
+    await t.mutation(internal.directory.note, { applied: null, problem: 'WorkOS did not accept the key' });
     await t.run(async (ctx) => {
       for (const person of await ctx.db.query('people').take(100)) {
         await ctx.db.patch('people', person._id, { directoryUserId: undefined });
