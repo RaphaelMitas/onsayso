@@ -51,9 +51,18 @@ export async function ruleOn(
           .query('agentSettings')
           .withIndex('by_person', (q) => q.eq('personId', person._id).eq('toolId', tool._id).eq('key', action.name))
           .unique();
-  const rule = ruleFor({ tool, action, held, choice: setting?.choice });
+  const isForPeople = action.check === 'people';
+  const rule = ruleFor({
+    tool,
+    action: isForPeople && args.door === 'browser' ? { ...action, check: 'run' } : action,
+    held,
+    choice: setting?.choice,
+  });
   if (rule === 'unavailable') return no(`${tool.name} is not available right now.`);
   if (rule === 'disabled') return no(`"${action.title}" is turned off.`);
+  if (rule === 'never' && isForPeople) {
+    return no(`"${action.title}" in ${tool.name} is for people only, not for agents.`);
+  }
   if (rule === 'never') {
     return no(`${person.name} turned "${action.title}" off for agents. Only ${person.name} can turn it on again.`);
   }

@@ -14,6 +14,7 @@ const checkOptions: { value: Rules['check']; label: string }[] = [
   { value: 'run', label: 'Agents go ahead' },
   { value: 'ask', label: 'Ask the person first' },
   { value: 'always', label: 'Always ask, no exceptions' },
+  { value: 'people', label: 'People only, not agents' },
 ];
 
 type ActionRulesProps = { title: string; rules: Rules; pending?: boolean; onChange: (change: Partial<Rules>) => void };

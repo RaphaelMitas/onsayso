@@ -32,7 +32,7 @@ export function highest(levels: Level[]): Level | null {
 }
 
 export function modeOf(check: Infer<typeof actionCheck>, choice: Infer<typeof agentChoice> | undefined) {
-  if (choice === 'never') return 'never';
+  if (choice === 'never' || check === 'people') return 'never';
   if (check === 'always') return 'ask';
   return choice ?? check;
 }

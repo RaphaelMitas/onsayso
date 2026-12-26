@@ -312,6 +312,18 @@ describe('asking the person first', () => {
     expect((await mira.call('rider_find_ride', { ride: '88213' })).text).toContain('needs an OK');
   });
 
+  test('an action for people only stays closed to agents, whatever the person chooses', async () => {
+    const { as, toolId, actionId, agentOf } = await newCompanyWithAgents();
+    const findPayment = { actionId: await actionId('billing', 'find_payment'), check: 'people' as const };
+    await as('selin').mutation(api.tools.updateAction, findPayment);
+    const billing = await toolId('billing');
+    await expect(
+      as('selin').mutation(api.agentSettings.set, { toolId: billing, action: 'find_payment', choice: 'run' }),
+    ).rejects.toThrow('for people only');
+    const selin = await agentOf('selin');
+    expect((await selin.call('billing_find_payment', { ride: '88213' })).text).toContain('for people only');
+  });
+
   test('a finished check forgets input and result', async () => {
     const { runScheduled, t, as, agentOf, waitingCheck } = await newCompanyWithAgents();
     const { call } = await agentOf('mira');

@@ -28,6 +28,7 @@ export const set = mutation({
     const person = await requirePerson(ctx);
     const known = (await actionsOf(ctx, toolId)).find((candidate) => candidate.name === action);
     if (!known) refuse('This action no longer exists.');
+    if (known.check === 'people') refuse('The owner keeps this for people only.');
     if (choice === 'run' && known.check === 'always') refuse('The owner wants a check every time.');
     await saveChoice(ctx, { personId: person._id, toolId, key: action, choice });
   },

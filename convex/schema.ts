@@ -9,7 +9,7 @@ export const subject = v.union(
   v.object({ type: v.literal('person'), id: v.id('people') }),
 );
 
-export const actionCheck = v.union(v.literal('run'), v.literal('ask'), v.literal('always'));
+export const actionCheck = v.union(v.literal('run'), v.literal('ask'), v.literal('always'), v.literal('people'));
 
 export const agentChoice = v.union(v.literal('run'), v.literal('ask'), v.literal('never'));
 
@@ -45,6 +45,19 @@ export const eventKind = v.union(
   v.literal('person.changed'),
   v.literal('record.opened'),
   v.literal('settings.changed'),
+  v.literal('agents.paused'),
+  v.literal('agents.resumed'),
+  v.literal('agent.looped'),
+  v.literal('agent.disconnected'),
+  v.literal('key.created'),
+  v.literal('key.revoked'),
+  v.literal('connector.changed'),
+  v.literal('standin.changed'),
+  v.literal('pass.given'),
+  v.literal('record.asked'),
+  v.literal('record.answered'),
+  v.literal('wish.made'),
+  v.literal('wish.answered'),
 );
 
 export default defineSchema({
@@ -56,6 +69,10 @@ export default defineSchema({
     setupDone: v.boolean(),
     directorySyncedAt: v.optional(v.number()),
     directoryError: v.optional(v.string()),
+    directoryAlertedAt: v.optional(v.number()),
+    agentsPaused: v.optional(v.object({ by: v.id('people'), at: v.number(), reason: v.string() })),
+    recordGuardianId: v.optional(v.id('people')),
+    retentionCut: v.optional(v.object({ days: v.number(), at: v.number() })),
   }),
 
   people: defineTable({
@@ -68,6 +85,8 @@ export default defineSchema({
     directoryId: v.optional(v.string()),
     directoryUserId: v.optional(v.string()),
     suspendedByDirectory: v.optional(v.boolean()),
+    standIn: v.optional(v.object({ personId: v.id('people'), until: v.number() })),
+    agentsStoppedAt: v.optional(v.number()),
   })
     .index('by_subject', ['subject'])
     .index('by_email', ['email'])
@@ -115,6 +134,9 @@ export default defineSchema({
     toolkit: v.optional(v.string()),
     account: v.optional(v.union(v.literal('personal'), v.literal('shared'))),
     connectorId: v.optional(v.id('connectors')),
+    words: v.optional(v.string()),
+    examples: v.optional(v.array(v.string())),
+    pausedByAdmin: v.optional(v.boolean()),
   })
     .index('by_slug', ['slug'])
     .index('by_owner', ['ownerId'])
@@ -157,6 +179,14 @@ export default defineSchema({
     note: v.optional(v.string()),
     openedLevel: v.optional(level),
     openedFor: v.optional(subject),
+    openedOnce: v.optional(v.boolean()),
+    attempt: v.optional(v.object({ actionId: v.id('actions'), input: v.string(), label: v.string() })),
+    earlier: v.optional(
+      v.array(v.object({ level, reason: v.string(), agent: v.optional(v.string()), at: v.number() })),
+    ),
+    question: v.optional(
+      v.object({ text: v.string(), by: v.id('people'), at: v.number(), answer: v.optional(v.string()) }),
+    ),
     escalated: v.boolean(),
     reminders: v.optional(v.number()),
     remindedAt: v.optional(v.number()),
@@ -182,6 +212,7 @@ export default defineSchema({
     toolId: v.id('tools'),
     key: v.string(),
     choice: agentChoice,
+    agent: v.optional(v.string()),
   })
     .index('by_person', ['personId', 'toolId', 'key'])
     .index('by_action', ['toolId', 'key', 'choice']),
@@ -201,7 +232,11 @@ export default defineSchema({
     confirmedAt: v.optional(v.number()),
     status: callStatus,
     problem: v.optional(v.string()),
-  }).index('by_person', ['personId']),
+    keyId: v.optional(v.id('agentKeys')),
+    why: v.optional(v.string()),
+  })
+    .index('by_person', ['personId'])
+    .index('by_tool', ['toolId']),
 
   checks: defineTable({
     callId: v.id('calls'),
@@ -295,7 +330,63 @@ export default defineSchema({
     personId: v.id('people'),
     reason: v.string(),
     open: v.boolean(),
-  }).index('by_person', ['personId']),
+    searchId: v.optional(v.id('toolSearches')),
+    agreedBy: v.optional(v.id('people')),
+  })
+    .index('by_person', ['personId'])
+    .index('by_search', ['searchId', 'personId']),
+
+  toolSearches: defineTable({
+    viewerId: v.id('people'),
+    toolId: v.id('tools'),
+    from: v.number(),
+    to: v.number(),
+    words: v.string(),
+    reason: v.string(),
+    status: v.union(v.literal('waiting'), v.literal('open'), v.literal('declined'), v.literal('closed')),
+    agreedBy: v.optional(v.id('people')),
+  })
+    .index('by_viewer', ['viewerId'])
+    .index('by_status', ['status']),
+
+  passes: defineTable({
+    personId: v.id('people'),
+    toolId: v.id('tools'),
+    actionId: v.id('actions'),
+    input: v.string(),
+    label: v.string(),
+    requestId: v.id('requests'),
+    openedBy: v.id('people'),
+    usedAt: v.optional(v.number()),
+  })
+    .index('by_person', ['personId', 'actionId'])
+    .index('by_request', ['requestId']),
+
+  agentsSeen: defineTable({
+    personId: v.id('people'),
+    agent: v.string(),
+    verified: v.boolean(),
+    keyId: v.optional(v.id('agentKeys')),
+    lastUsedAt: v.number(),
+  })
+    .index('by_person', ['personId', 'agent'])
+    .index('by_last_use', ['lastUsedAt']),
+
+  wishes: defineTable({
+    text: v.string(),
+    personId: v.id('people'),
+    supporters: v.array(v.id('people')),
+    status: v.union(v.literal('waiting'), v.literal('added'), v.literal('declined')),
+    note: v.optional(v.string()),
+    toolId: v.optional(v.id('tools')),
+    answeredBy: v.optional(v.id('people')),
+  }).index('by_status', ['status']),
+
+  counts: defineTable({
+    month: v.string(),
+    key: v.string(),
+    count: v.number(),
+  }).index('by_month', ['month', 'key']),
 
   events: defineTable({
     kind: eventKind,
@@ -304,7 +395,10 @@ export default defineSchema({
     toolId: v.optional(v.id('tools')),
     groupId: v.optional(v.id('groups')),
     detail: v.string(),
-  }).index('by_tool', ['toolId']),
+  })
+    .index('by_tool', ['toolId'])
+    .index('by_person', ['personId'])
+    .index('by_actor', ['actorId']),
 
   sampleRecords: defineTable({
     slug: v.string(),

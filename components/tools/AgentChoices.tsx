@@ -43,7 +43,10 @@ function ActionChoice({ tool, action }: { tool: ToolDetails; action: Action }) {
   const { me } = useViewer();
   const { run, problem } = useRun();
   const noteId = useId();
+  const isForPeople = action.check === 'people';
   const always = action.check === 'always';
+  const isYours = tool.owner.id === me.id;
+  const owner = isYours ? 'You' : firstName(tool.owner.name ?? 'The owner');
   return (
     <li className="py-3">
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
@@ -54,21 +57,25 @@ function ActionChoice({ tool, action }: { tool: ToolDetails; action: Action }) {
         <Segmented
           label={action.title}
           value={modeOf(action.check, tool.choices[action.name])}
-          describedBy={always ? noteId : undefined}
+          describedBy={always || isForPeople ? noteId : undefined}
           onChange={(choice) =>
             void run(async () => void (await save({ toolId: tool.id, action: action.name, choice })))
           }
           options={[
-            { value: 'run', label: 'Go ahead', disabled: always },
-            { value: 'ask', label: 'Ask me first' },
+            { value: 'run', label: 'Go ahead', disabled: always || isForPeople },
+            { value: 'ask', label: 'Ask me first', disabled: isForPeople },
             { value: 'never', label: 'Never' },
           ]}
         />
       </div>
       {always && (
         <p id={noteId} className="mt-1.5 text-soft">
-          {tool.owner.id === me.id ? 'You want' : `${firstName(tool.owner.name ?? 'The owner')} wants`} a check every
-          time, so agents can’t just go ahead.
+          {owner} {isYours ? 'want' : 'wants'} a check every time, so agents can’t just go ahead.
+        </p>
+      )}
+      {isForPeople && (
+        <p id={noteId} className="mt-1.5 text-soft">
+          {owner} {isYours ? 'keep' : 'keeps'} this for people. Agents can’t do it.
         </p>
       )}
       <Problem>{problem}</Problem>
