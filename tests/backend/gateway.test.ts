@@ -393,10 +393,11 @@ describe('what is kept', () => {
   });
 
   test('old records, checks and tickets are deleted after their time', async () => {
-    const { t, as, toolId, agentOf } = await newCompanyWithAgents();
+    const { t, as, toolId, agentOf, runScheduled } = await newCompanyWithAgents();
     const { call } = await agentOf('mira');
     await call('rider_edit_rider_email', email);
     await as('mira').action(api.tickets.open, { toolId: await toolId('rider') });
+    await runScheduled();
     const left = () =>
       t.run(async (ctx) => {
         const rows = [
