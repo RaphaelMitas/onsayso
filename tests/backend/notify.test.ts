@@ -41,7 +41,7 @@ describe('asking for access', () => {
     await as('mira').mutation(api.requests.withdraw, { requestId: await waitingRequest() });
     const { requestId } = await t.mutation(internal.mcpData.ask, {
       personId: await personId('mira'),
-      agent: 'Claude',
+      agent: { name: 'Claude', verified: false },
       slug: 'billing',
       level: 'change',
       reason: 'Refund ride 88213',
@@ -111,22 +111,28 @@ describe('after a decision', () => {
     const { as, settle, waitingRequest, personId } = await company();
     await as('selin').mutation(api.requests.decide, {
       requestId: await waitingRequest(),
+      seen: { level: 'change', version: 0 },
       decision: { type: 'open', subject: { type: 'person', id: await personId('mira') }, level: 'look' },
     });
     await settle();
     const [{ to, subject, html }] = sent();
     expect(to).toEqual(['mira@rackline.example']);
     expect(subject).toBe('Selin opened Billing admin');
-    expect(html).toContain('If Claude is still waiting, it carries on by itself. If it has stopped, tell it: go on.');
+    expect(html).toContain('If Claude is still waiting, it carries on by itself. If it has stopped, tell it:');
+    expect(html).toContain('Billing admin is open now, but only to look things up. See how far you get with: Refund');
     expect(html).toContain('You can now look things up.');
-    expect(html).toContain('https://tools.rackline.example/tools/billing');
+    expect(html).toContain('https://tools.rackline.example/requests/');
   });
 
   test('a declined request carries the note', async () => {
     const { sent } = stubResend();
     const { as, settle, waitingRequest } = await company();
     const requestId = await waitingRequest();
-    await as('selin').mutation(api.requests.decide, { requestId, decision: { type: 'decline', note: 'Ask <Greta>' } });
+    await as('selin').mutation(api.requests.decide, {
+      requestId,
+      seen: { level: 'change', version: 0 },
+      decision: { type: 'decline', note: 'Ask <Greta>' },
+    });
     await settle();
     expect(sent()[0]).toMatchObject({
       subject: 'Selin did not open Billing admin',
@@ -165,6 +171,45 @@ test('the owner hears when the only admin opens the tool for themselves', async 
   expect(sent()).toMatchObject([
     { to: ['selin@rackline.example'], subject: 'Jonas opened Billing admin for themselves' },
   ]);
+});
+
+describe('while a request is open', () => {
+  test('a second reason is mailed once, a bigger wish and an answer always, a question goes to the person', async () => {
+    const { sent } = stubResend();
+    const { as, ask, settle, toolId } = await company();
+    const look = async (reason: string) =>
+      await as('noor').mutation(api.requests.make, { toolId: await toolId('billing'), level: 'look', reason });
+    const requestId = await look('Check ride 88213');
+    for (const reason of ['The dock never locked', 'The dock never locked', 'Jule wrote again']) await look(reason);
+    await ask('noor', 'billing', 'Refund it');
+    await as('selin').mutation(api.requests.askBack, { requestId, text: 'How much?' });
+    await ask('noor', 'billing', '14.20 euros');
+    await settle();
+    expect(sent().map(({ to, subject }) => [String(to), subject])).toEqual([
+      ['selin@rackline.example', 'Noor wants to use Billing admin'],
+      ['selin@rackline.example', 'Noor added a reason for Billing admin'],
+      ['selin@rackline.example', 'Noor now also wants to issue refunds in Billing admin'],
+      ['noor@rackline.example', 'Selin has a question about Billing admin'],
+      ['selin@rackline.example', 'Noor answered your question about Billing admin'],
+    ]);
+  });
+
+  test('the stand-in gets the mails, except about their own request', async () => {
+    const { sent } = stubResend();
+    const { as, ask, settle, personId, decide } = await company();
+    const until = Date.UTC(2026, 11, 18, 23);
+    await as('tomasz').mutation(api.standIns.set, { personId: await personId('ines'), until });
+    const requestId = await ask('noor', 'dock', 'Restart dock 14');
+    await ask('ines', 'stock', 'Counting');
+    await decide('ines', requestId, { type: 'decline', note: 'Ask me on Monday' });
+    await settle();
+    expect(sent().map(({ to, subject }) => [String(to), subject])).toEqual([
+      ['ines@rackline.example', 'You decide for Tomasz until 18 December'],
+      ['ines@rackline.example', 'Noor wants to restart a dock in Dock console'],
+      ['tomasz@rackline.example', 'Ines wants to book stock in and out in Warehouse stock'],
+      ['noor@rackline.example', 'Ines for Tomasz did not open Dock console'],
+    ]);
+  });
 });
 
 describe('requests nobody answers', () => {

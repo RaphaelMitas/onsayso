@@ -74,7 +74,7 @@ export const claim = mutation({
     const tool = await ctx.db.get('tools', job.toolId);
     const person = await ctx.db.get('people', job.personId);
     if (call?.status !== 'running' || tool?.connectorId !== connector._id || !person) return null;
-    const rule = await ruleOn(ctx, { personId: person._id, actionId: job.actionId, door: call.door });
+    const rule = await ruleOn(ctx, { personId: person._id, actionId: job.actionId, door: call.door, callId: call._id });
     if (!rule.allowed) {
       await settle(ctx, job, { ok: false, ended: 'refused', problem: rule.problem });
       return null;

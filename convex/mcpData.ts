@@ -8,11 +8,13 @@ import { appLink } from './lib/links';
 import { nameOf } from './lib/present';
 import { refuse } from './lib/refuse';
 import { loadSettings } from './lib/settings';
+import { inputProblem } from './lib/input';
+import { askedWords, requestNews } from './lib/requestNews';
 import type { AgentAction } from './lib/toolNames';
-import { toolsForAgent, usableActions } from './lib/toolNames';
-import { schemaWithWhy } from './lib/why';
+import { findAction, toolsForAgent, usableActions } from './lib/toolNames';
+import { schemaWithWhy, splitWhy } from './lib/why';
 import { pauseOf, pauseWords } from './loops';
-import { openRequest } from './requests';
+import { askFor } from './requests';
 import { labelOf, messageFor } from './checks';
 import { agent, level } from './schema';
 import { toolCalled, visibleTools } from './tools';
@@ -161,18 +163,37 @@ export const find = internalQuery({
 });
 
 export const ask = internalMutation({
-  args: { personId: v.id('people'), agent: v.string(), slug: v.string(), level, reason: v.string() },
-  handler: async (ctx, { personId, agent, slug, level: wanted, reason }) => {
+  args: {
+    personId: v.id('people'),
+    agent,
+    slug: v.string(),
+    level,
+    reason: v.string(),
+    attempt: v.optional(v.object({ name: v.string(), input: v.string() })),
+  },
+  handler: async (ctx, { personId, agent: calling, slug, level: wanted, reason, attempt }) => {
     const person = await ctx.db.get('people', personId);
     if (person?.status !== 'active') refuse('Your access is paused. Ask an admin.');
     const tool = await toolCalled(ctx, slug);
     if (!tool || tool.status === 'draft') refuse(`There is no tool called "${slug}". Use find_tools to see all tools.`);
-    const requestId = await openRequest(ctx, { person, tool, level: wanted, reason, agent });
+    const found = attempt && (await findAction(ctx, { person, agent: calling }, attempt.name));
+    if (attempt && found?.tool._id !== tool._id) refuse(`There is no action called "${attempt.name}" in ${tool.name}.`);
+    const input = found && attempt && splitWhy(found.action, attempt.input).input;
+    const problem = found && input && inputProblem(found.action.inputSchema, input);
+    if (problem) refuse(`${problem} Expected: ${found.action.inputSchema}`);
+    const { requestId, outcome } = await askFor(ctx, {
+      person,
+      tool,
+      level: wanted,
+      reason,
+      agent: calling.name,
+      attempt: found && input ? { action: found.action, input } : undefined,
+    });
+    const request = (await ctx.db.get('requests', requestId)) ?? refuse('This request no longer exists.');
     return {
       requestId,
       link: appLink(`/requests/${requestId}`),
-      tool: tool.name,
-      owner: await nameOf(ctx, tool.ownerId),
+      said: await askedWords(ctx, { request, tool, person }, outcome),
     };
   },
 });
@@ -209,16 +230,11 @@ async function openedText(ctx: QueryCtx, request: Doc<'requests'>, tool: Doc<'to
 }
 
 export async function requestProgress(ctx: QueryCtx, request: Doc<'requests'>): Promise<Progress> {
+  const news = await requestNews(ctx, request);
+  if (news) return news;
   const tool = await ctx.db.get('tools', request.toolId);
   const by = await nameOf(ctx, request.decidedBy);
   const name = tool?.name ?? 'the tool';
-  if (request.status === 'waiting') {
-    return { type: 'waiting', text: `${await nameOf(ctx, tool?.ownerId)} has not decided about ${name} yet.` };
-  }
-  if (request.status === 'withdrawn') return { type: 'decided', ok: false, text: 'The request was withdrawn.' };
-  if (request.status === 'declined') {
-    return { type: 'decided', ok: false, text: `${by} declined the request for ${name}: ${request.note ?? ''}` };
-  }
   if (!tool) return { type: 'decided', ok: false, text: 'This tool no longer exists.' };
   return { type: 'decided', ok: true, text: await openedText(ctx, request, tool) };
 }

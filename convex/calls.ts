@@ -67,7 +67,7 @@ export async function startAction(
   const { tool, action } = found;
   const { input, why } = splitWhy(action, sent);
   const entry = { personId, tool, action, agent, door: 'agent' as const, input, why };
-  const rule = await ruleOn(ctx, { personId, actionId: action._id, door: 'agent', agent });
+  const rule = await ruleOn(ctx, { personId, actionId: action._id, door: 'agent', agent, input });
   if (!rule.allowed) {
     await recordCall(ctx, { ...entry, status: 'refused', problem: rule.problem });
     return no(rule.problem, rule.locked ? { slug: tool.slug, level: action.level } : null);
@@ -81,7 +81,7 @@ export async function startAction(
     return no(`${foreseen} ${person.name} was not asked.`);
   }
   const callId = await recordCall(ctx, { ...entry, status: 'running' });
-  await startCall(ctx, callId);
+  await startCall(ctx, callId, rule.passId);
   return { type: 'run', run: runOf({ callId, personId, input }, tool, action) };
 }
 
@@ -142,7 +142,7 @@ export const beginApproved = internalMutation({
     const action = check && (await ctx.db.get('actions', check.actionId));
     const tool = action && (await ctx.db.get('tools', action.toolId));
     if (!tool || check.status !== 'running' || check.input === undefined) return null;
-    const rule = await ruleOn(ctx, { personId: check.personId, actionId: action._id, door: 'agent' });
+    const rule = await ruleOn(ctx, { personId: check.personId, actionId: action._id, door: 'agent', callId });
     if (!rule.allowed) {
       await endCall(ctx, callId, { status: 'refused', problem: rule.problem });
       return null;

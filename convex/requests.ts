@@ -1,46 +1,96 @@
+import type { Infer } from 'convex/values';
 import { v } from 'convex/values';
 import type { Doc, Id } from './_generated/dataModel';
 import type { MutationCtx, QueryCtx } from './_generated/server';
-import { mutation, query } from './_generated/server';
+import { env, internalMutation, mutation, query } from './_generated/server';
 import { assertGrantable } from './grants';
 import type { Level } from './lib/access';
-import { covers, grantsOn, groupsOf, levelOn, newRoster, sameSubject } from './lib/access';
+import { covers, grantsOn, groupsOf, highest, levelOn, newRoster, sameSubject } from './lib/access';
 import { levelWords } from './lib/describe';
+import { readInput } from './lib/input';
 import { limits } from './lib/limits';
-import { approve, setGrant, waitingOn } from './lib/openAccess';
+import { maskedLabel } from './lib/mask';
+import { approve, setGrant, waitingOf, waitingOn } from './lib/openAccess';
+import { exactInput, openPass, passFrom, unusedPasses } from './lib/passes';
 import { nameOf, personCard, subjectCard } from './lib/present';
 import { refuse } from './lib/refuse';
-import { canDecide, log, needsAdmin, requirePerson, runsTool } from './lib/viewer';
-import { requestDecided, requestMade } from './notify';
+import type { Asked } from './lib/requestFacts';
+import {
+  attemptOf,
+  awaitsAnswer,
+  factsFor,
+  forgetAttemptLater,
+  membersOf,
+  passOf,
+  peopleHere,
+  reasonsOf,
+  UNDO_MS,
+  versionOf,
+} from './lib/requestFacts';
+import type { AskOutcome } from './lib/requestNews';
+import { goOnWords } from './lib/requestNews';
+import {
+  activeAdmins,
+  canDecide,
+  deciderOf,
+  log,
+  needsAdmin,
+  requirePerson,
+  runsTool,
+  standsInFor,
+} from './lib/viewer';
+import { answerTakenBack, questionAsked, requestDecided, requestMade, selfGain } from './notify';
 import { level, subject } from './schema';
 import { actionsOf, latestRequest } from './tools';
 
 const MAX_REASON = 500;
 const MAX_WAITING = 500;
+const MAX_CHANGES = 10;
+const MAX_TOGETHER = 50;
+const KEPT_IN_LIST_MS = 30 * 24 * 60 * 60_000;
+const NEWS_MS = 3 * 24 * 60 * 60_000;
 
-export async function openRequest(
-  ctx: MutationCtx,
-  args: { person: Doc<'people'>; tool: Doc<'tools'>; level: Level; reason: string; agent?: string },
-): Promise<Id<'requests'>> {
+type Attempt = { action: Doc<'actions'>; input: string };
+type Ask = {
+  person: Doc<'people'>;
+  tool: Doc<'tools'>;
+  level: Level;
+  reason: string;
+  agent?: string;
+  attempt?: Attempt;
+};
+
+const trimmed = (text: string | undefined) => text?.trim().slice(0, MAX_REASON) || undefined;
+
+function keptAttempt({ action, input }: Attempt) {
+  const label = action.confirmLabel ? maskedLabel(action.confirmLabel, readInput(input)) : action.title;
+  return { actionId: action._id, input: exactInput(input), label };
+}
+
+export async function askFor(ctx: MutationCtx, args: Ask): Promise<{ requestId: Id<'requests'>; outcome: AskOutcome }> {
   const { person, tool } = args;
   if (tool.status !== 'active') refuse(`${tool.name} is not available right now.`);
-  if (covers(await levelOn(ctx, person, tool), args.level)) refuse(`${tool.name} is already open for you.`);
-  const why = args.reason.trim().slice(0, MAX_REASON);
-  if (!why) refuse('Say what you need it for.');
-  const waiting = await latestRequest(ctx, person._id, tool._id);
-  if (waiting?.status === 'waiting') {
-    if (covers(waiting.level, args.level)) return waiting._id;
-    await ctx.db.patch('requests', waiting._id, { level: args.level, reason: why, agent: args.agent });
-    return waiting._id;
+  const wanted = args.attempt?.action.level === 'change' ? 'change' : args.level;
+  if (covers(await levelOn(ctx, person, tool), wanted)) refuse(`${tool.name} is already open for you.`);
+  const reason = trimmed(args.reason) ?? refuse('Say what you need it for.');
+  const attempt = args.attempt && keptAttempt(args.attempt);
+  if (attempt && (await openPass(ctx, { personId: person._id, ...attempt }))) {
+    refuse('This is already allowed, once. Send the same action again with exactly the same input.');
+  }
+  const latest = await latestRequest(ctx, person._id, tool._id);
+  if (latest?.status === 'waiting') {
+    const ask = { reason, level: wanted, agent: args.agent, attempt };
+    return { requestId: latest._id, outcome: await addTo(ctx, { request: latest, person, ask }) };
   }
   const limit = await limits.limit(ctx, 'accessRequests', { key: person._id });
   if (!limit.ok) refuse('That is a lot of requests in one hour. Wait a few minutes, then ask again.');
   const requestId = await ctx.db.insert('requests', {
     personId: person._id,
     toolId: tool._id,
-    level: args.level,
-    reason: why,
+    level: wanted,
+    reason,
     agent: args.agent,
+    attempt,
     status: 'waiting',
     escalated: false,
   });
@@ -49,10 +99,55 @@ export async function openRequest(
     actorId: person._id,
     personId: person._id,
     toolId: tool._id,
-    detail: `${person.name} asked to ${levelWords[args.level]}`,
+    detail: `${person.name} asked to ${levelWords[wanted]}`,
   });
   await requestMade(ctx, requestId);
-  return requestId;
+  return { requestId, outcome: 'new' };
+}
+
+export async function openRequest(ctx: MutationCtx, args: Ask): Promise<Id<'requests'>> {
+  return (await askFor(ctx, args)).requestId;
+}
+
+async function addTo(
+  ctx: MutationCtx,
+  args: {
+    request: Doc<'requests'>;
+    person: Doc<'people'>;
+    ask: Pick<Doc<'requests'>, 'reason' | 'level' | 'agent' | 'attempt'>;
+  },
+): Promise<AskOutcome> {
+  const { request, person, ask } = args;
+  const earlier = request.earlier ?? [];
+  const isMore = !covers(request.level, ask.level);
+  const isNewReason = ![request, ...earlier].some(({ reason }) => reason === ask.reason);
+  const isNewAttempt =
+    ask.attempt !== undefined &&
+    (ask.attempt.actionId !== request.attempt?.actionId || ask.attempt.input !== request.attempt.input);
+  const question = awaitsAnswer(request) ? request.question : undefined;
+  if (question && !isNewReason) {
+    refuse(`${await nameOf(ctx, question.by)} asked: “${question.text}” Answer that with a new reason.`);
+  }
+  if (!isMore && !isNewReason && !isNewAttempt) return 'same';
+  if (earlier.length >= MAX_CHANGES) refuse('You already added a lot to this request. Wait for the answer.');
+  await ctx.db.patch('requests', request._id, {
+    level: highest([request.level, ask.level]) ?? ask.level,
+    reason: ask.reason,
+    agent: ask.agent,
+    attempt: ask.attempt ?? request.attempt,
+    earlier: [...earlier, { level: request.level, reason: request.reason, agent: request.agent, at: Date.now() }],
+    question: question ? { ...question, answer: ask.reason } : request.question,
+  });
+  const outcome = isMore ? 'more' : question ? 'answer' : 'reason';
+  const words = {
+    more: `${person.name} now also asks to ${levelWords[ask.level]}`,
+    answer: `${person.name} answered: ${ask.reason}`,
+    reason: `${person.name} added to the reason`,
+  };
+  const entry = { actorId: person._id, personId: person._id, toolId: request.toolId };
+  await log(ctx, { kind: 'request.changed', ...entry, detail: words[outcome] });
+  if (outcome !== 'reason' || (isNewReason && earlier.length === 0)) await requestMade(ctx, request._id, outcome);
+  return outcome;
 }
 
 export const make = mutation({
@@ -77,61 +172,235 @@ export const withdraw = mutation({
       toolId: request.toolId,
       detail: `${person.name} withdrew the request`,
     });
+    await forgetAttemptLater(ctx, requestId);
   },
 });
 
-async function waitingFor(ctx: QueryCtx, person: Doc<'people'>) {
-  const owned = await ctx.db
-    .query('tools')
-    .withIndex('by_owner', (q) => q.eq('ownerId', person._id))
+async function toolsOf(ctx: QueryCtx, person: Doc<'people'>) {
+  const away = await ctx.db
+    .query('people')
+    .withIndex('by_stand_in', (q) => q.eq('standIn.personId', person._id))
     .take(MAX_WAITING);
+  const owned = [person, ...away].map(
+    async (owner) =>
+      await ctx.db
+        .query('tools')
+        .withIndex('by_owner', (q) => q.eq('ownerId', owner._id))
+        .take(MAX_WAITING),
+  );
+  return (await Promise.all(owned)).flat();
+}
+
+async function waitingFor(ctx: QueryCtx, person: Doc<'people'>) {
   const requests = person.isAdmin
     ? await ctx.db
         .query('requests')
         .withIndex('by_status', (q) => q.eq('status', 'waiting'))
         .take(MAX_WAITING)
-    : (await Promise.all(owned.map((tool) => waitingOn(ctx, tool._id)))).flat();
+    : (await Promise.all((await toolsOf(ctx, person)).map((tool) => waitingOn(ctx, tool._id)))).flat();
   const rows = await Promise.all(
     requests.map(async (request) => {
       const tool = await ctx.db.get('tools', request.toolId);
       if (!tool || !(await canDecide(ctx, person, { request, tool }))) return null;
-      return { request, tool, escalated: await needsAdmin(ctx, request, tool) };
+      return {
+        request,
+        tool,
+        standsInFor: await standsInFor(ctx, person, { request, tool }),
+        escalated: await needsAdmin(ctx, request, tool),
+      };
     }),
   );
-  const found = rows.filter((row) => row !== null);
+  const found = rows.filter((row) => row !== null).sort((a, b) => a.request._creationTime - b.request._creationTime);
+  const isYours = ({ tool, standsInFor: owner }: (typeof found)[number]) =>
+    tool.ownerId === person._id || owner !== null;
+  const open = found.filter(({ request }) => !awaitsAnswer(request));
   return {
-    forOwner: found.filter(({ tool }) => tool.ownerId === person._id),
-    forAdmin: found.filter(({ tool }) => tool.ownerId !== person._id),
+    forOwner: open.filter(isYours),
+    forAdmin: open.filter((row) => !isYours(row)),
+    asked: found.filter(
+      (row) => awaitsAnswer(row.request) && (isYours(row) || row.request.question?.by === person._id),
+    ),
   };
 }
 
 export const counts = query({
   args: {},
   handler: async (ctx) => {
-    const { forOwner, forAdmin } = await waitingFor(ctx, await requirePerson(ctx));
-    return { yours: forOwner.length + forAdmin.filter(({ escalated }) => escalated).length, others: forAdmin.length };
+    const person = await requirePerson(ctx);
+    const { forOwner, forAdmin } = await waitingFor(ctx, person);
+    const toAnswer = (await waitingOf(ctx, person._id)).filter(awaitsAnswer).length;
+    return {
+      yours: forOwner.length + forAdmin.filter(({ escalated }) => escalated).length + toAnswer,
+      others: forAdmin.length,
+    };
   },
 });
+
+async function titlesOf(ctx: QueryCtx, tool: Doc<'tools'>, wanted: Level) {
+  const actions = await actionsOf(ctx, tool._id);
+  return actions.filter((action) => action.enabled && action.level === wanted).map((action) => action.title);
+}
 
 export const inbox = query({
   args: {},
   handler: async (ctx) => {
-    const { forOwner, forAdmin } = await waitingFor(ctx, await requirePerson(ctx));
-    const card = async ({ request, tool, escalated }: (typeof forOwner)[number]) => ({
+    const { forOwner, forAdmin, asked } = await waitingFor(ctx, await requirePerson(ctx));
+    const card = async ({ request, tool, escalated, standsInFor: owner }: (typeof forOwner)[number]) => ({
       id: request._id,
       person: (await nameOf(ctx, request.personId)) ?? '',
       tool: { slug: tool.slug, name: tool.name },
       owner: await nameOf(ctx, tool.ownerId),
+      standsInFor: owner?.name ?? null,
       level: request.level,
-      titles: (await actionsOf(ctx, tool._id))
-        .filter((action) => action.enabled && action.level === request.level)
-        .map((action) => action.title),
+      version: versionOf(request),
+      titles: await titlesOf(ctx, tool, request.level),
       reason: request.reason,
+      reasons: reasonsOf(request).map(({ reason }) => reason),
+      wantedTo: request.attempt?.label ?? null,
+      question: awaitsAnswer(request) ? (request.question?.text ?? null) : null,
       agent: request.agent ?? null,
       askedAt: request._creationTime,
       escalated,
     });
-    return { yours: await Promise.all(forOwner.map(card)), others: await Promise.all(forAdmin.map(card)) };
+    return {
+      yours: await Promise.all(forOwner.map(card)),
+      others: await Promise.all(forAdmin.map(card)),
+      asked: await Promise.all(asked.map(card)),
+    };
+  },
+});
+
+async function outcomeCard(ctx: QueryCtx, request: Doc<'requests'>, tool: Doc<'tools'>) {
+  return {
+    id: request._id,
+    status: request.status,
+    tool: { slug: tool.slug, name: tool.name },
+    level: request.openedLevel ?? request.level,
+    titles: await titlesOf(ctx, tool, request.level),
+    reason: request.reason,
+    agent: request.agent ?? null,
+    note: request.note ?? null,
+    once: await passOf(ctx, request),
+    question: awaitsAnswer(request) ? (request.question?.text ?? null) : null,
+    decidedBy: await nameOf(ctx, request.decidedBy),
+    decidedFor: await nameOf(ctx, request.decidedFor),
+    at: request.decidedAt ?? request._creationTime,
+  };
+}
+
+const isAnswered = ({ status }: Doc<'requests'>) => status === 'approved' || status === 'declined';
+
+export const decided = query({
+  args: {},
+  handler: async (ctx) => {
+    const person = await requirePerson(ctx);
+    const since = Date.now() - KEPT_IN_LIST_MS;
+    const recent = person.isAdmin
+      ? await ctx.db
+          .query('requests')
+          .withIndex('by_time_decided', (q) => q.gt('decidedAt', since))
+          .order('desc')
+          .take(MAX_WAITING)
+      : (
+          await Promise.all(
+            (await toolsOf(ctx, person)).map(
+              async (tool) =>
+                await ctx.db
+                  .query('requests')
+                  .withIndex('by_tool_decision', (q) => q.eq('toolId', tool._id).gt('decidedAt', since))
+                  .order('desc')
+                  .take(MAX_WAITING),
+            ),
+          )
+        ).flat();
+    const allowed = await Promise.all(
+      (await unusedPasses(ctx)).map(({ requestId }) => ctx.db.get('requests', requestId)),
+    );
+    const known = new Map([...recent, ...allowed].flatMap((request) => (request ? [[request._id, request]] : [])));
+    const rows = await Promise.all(
+      [...known.values()].filter(isAnswered).map(async (request) => {
+        const tool = await ctx.db.get('tools', request.toolId);
+        if (!tool || !(await canDecide(ctx, person, { request, tool }))) return null;
+        return {
+          ...(await outcomeCard(ctx, request, tool)),
+          person: (await nameOf(ctx, request.personId)) ?? '',
+          openedForGroup:
+            request.openedFor?.type === 'group'
+              ? ((await ctx.db.get('groups', request.openedFor.id))?.name ?? 'Removed group')
+              : null,
+        };
+      }),
+    );
+    return rows.filter((row) => row !== null).sort((a, b) => b.at - a.at);
+  },
+});
+
+async function myRequests(ctx: QueryCtx, person: Doc<'people'>) {
+  return await ctx.db
+    .query('requests')
+    .withIndex('by_person', (q) => q.eq('personId', person._id))
+    .take(MAX_WAITING);
+}
+
+export const mine = query({
+  args: {},
+  handler: async (ctx) => {
+    const person = await requirePerson(ctx);
+    const since = Date.now() - KEPT_IN_LIST_MS;
+    const requests = (await myRequests(ctx, person)).filter(
+      ({ status, decidedAt = 0 }) => status === 'waiting' || decidedAt > since,
+    );
+    const rows = await Promise.all(
+      requests.map(async (request) => {
+        const tool = await ctx.db.get('tools', request.toolId);
+        if (!tool) return null;
+        const decider = await deciderOf(ctx, { request, tool });
+        return { ...(await outcomeCard(ctx, request, tool)), waitsFor: decider?.person.name ?? null };
+      }),
+    );
+    const isWaiting = ({ status }: { status: string }) => Number(status === 'waiting');
+    return rows.filter((row) => row !== null).sort((a, b) => isWaiting(b) - isWaiting(a) || b.at - a.at);
+  },
+});
+
+export const news = query({
+  args: {},
+  handler: async (ctx) => {
+    const person = await requirePerson(ctx);
+    const answered = async (status: 'approved' | 'declined') =>
+      await ctx.db
+        .query('requests')
+        .withIndex('by_decision', (q) =>
+          q
+            .eq('personId', person._id)
+            .eq('status', status)
+            .gt('decidedAt', Date.now() - NEWS_MS),
+        )
+        .order('desc')
+        .take(MAX_WAITING);
+    const asked = (await waitingOf(ctx, person._id)).filter(awaitsAnswer);
+    const unseen = [...asked, ...(await answered('approved')), ...(await answered('declined'))].filter(
+      ({ seenAt, decidedBy }) => seenAt === undefined && decidedBy !== person._id,
+    );
+    const rows = await Promise.all(
+      unseen.map(async (request) => {
+        const tool = await ctx.db.get('tools', request.toolId);
+        if (!tool) return null;
+        return { ...(await outcomeCard(ctx, request, tool)), askedBy: await nameOf(ctx, request.question?.by) };
+      }),
+    );
+    return rows.filter((row) => row !== null);
+  },
+});
+
+export const seen = mutation({
+  args: { requestId: v.id('requests') },
+  handler: async (ctx, { requestId }) => {
+    const person = await requirePerson(ctx);
+    const request = await ctx.db.get('requests', requestId);
+    if (request?.personId === person._id && request.seenAt === undefined) {
+      await ctx.db.patch('requests', requestId, { seenAt: Date.now() });
+    }
   },
 });
 
@@ -144,31 +413,65 @@ export const get = query({
     const tool = request && (await ctx.db.get('tools', request.toolId));
     const person = request && (await ctx.db.get('people', request.personId));
     if (!tool || !person) return null;
-    const runs = runsTool(viewer, tool);
-    if (!runs && viewer._id !== person._id) return null;
-    const roster = await newRoster(ctx);
+    const asked = { request, tool, person };
+    const isMine = viewer._id === person._id;
+    const decides = await canDecide(ctx, viewer, asked);
+    if (!isMine && !decides) return null;
+    const here = await peopleHere(ctx);
     const groups = tool.allowGroups ? await groupsOf(ctx, person._id) : [];
     const cards = await Promise.all(
-      groups.map(async ({ group }) => ({
-        ...(await subjectCard(ctx, { type: 'group', id: group._id }, roster)),
-        manager: await nameOf(ctx, group.managerId),
-      })),
+      groups.map(async ({ group }) => {
+        const who = { type: 'group' as const, id: group._id };
+        return {
+          ...(await subjectCard(ctx, who, here.roster)),
+          manager: await nameOf(ctx, group.managerId),
+          members: decides ? await membersOf(ctx, who, here) : [],
+        };
+      }),
     );
     const actions = (await actionsOf(ctx, tool._id)).filter((action) => action.enabled);
     const titles = (wanted: Level) => actions.filter((action) => action.level === wanted).map((action) => action.title);
+    const decider = await deciderOf(ctx, asked);
+    const admins = (await activeAdmins(ctx)).filter(({ _id }) => _id !== person._id);
+    const { question } = request;
+    const once = await passOf(ctx, request);
     return {
       id: request._id,
       status: request.status,
       level: request.level,
+      version: versionOf(request),
       reason: request.reason,
+      reasons: reasonsOf(request),
       agent: request.agent ?? null,
+      attempt: await attemptOf(ctx, request),
+      question: question && {
+        text: question.text,
+        by: await nameOf(ctx, question.by),
+        at: question.at,
+        isOpen: awaitsAnswer(request),
+      },
       askedAt: request._creationTime,
       escalated: await needsAdmin(ctx, request, tool),
+      decider: decider && { name: decider.person.name, standsInFor: decider.standsInFor?.name ?? null },
+      admins: admins.map(({ name }) => name),
+      sendsMail: Boolean(env.RESEND_API_KEY && env.EMAIL_FROM),
       note: request.note ?? null,
       decidedBy: await nameOf(ctx, request.decidedBy),
+      decidedFor: await nameOf(ctx, request.decidedFor),
       decidedAt: request.decidedAt ?? null,
+      once,
+      undoUntil:
+        request.decidedAt !== undefined &&
+        request.decidedBy === viewer._id &&
+        decides &&
+        once !== 'used' &&
+        once !== 'gone'
+          ? request.decidedAt + UNDO_MS
+          : null,
+      goOn:
+        request.status === 'approved' && request.agent && once !== 'used' && once !== 'gone' ? goOnWords(asked) : null,
       openedLevel: request.openedLevel ?? null,
-      openedFor: request.openedFor ? await subjectCard(ctx, request.openedFor, roster) : null,
+      openedFor: request.openedFor ? await subjectCard(ctx, request.openedFor, here.roster) : null,
       person: personCard(person),
       tool: {
         id: tool._id,
@@ -179,59 +482,232 @@ export const get = query({
         owner: await nameOf(ctx, tool.ownerId),
       },
       can: { look: titles('look'), change: titles('change') },
+      checks: actions.filter((action) => action.level === 'change').map(({ title, check }) => ({ title, check })),
+      facts: decides ? await factsFor(ctx, asked, here) : null,
       groups: cards.sort((a, b) => a.size - b.size),
-      isMine: viewer._id === person._id,
-      canDecide: await canDecide(ctx, viewer, { request, tool }),
+      isMine,
+      canManage: runsTool(viewer, tool),
+      canDecide: decides,
     };
   },
 });
 
-export const decide = mutation({
-  args: {
-    requestId: v.id('requests'),
-    decision: v.union(
-      v.object({ type: v.literal('open'), subject, level }),
-      v.object({ type: v.literal('decline'), note: v.string() }),
-    ),
-  },
-  handler: async (ctx, { requestId, decision }) => {
-    const actor = await requirePerson(ctx);
-    const request = (await ctx.db.get('requests', requestId)) ?? refuse('This request no longer exists.');
-    const tool = (await ctx.db.get('tools', request.toolId)) ?? refuse('This tool no longer exists.');
-    const person = (await ctx.db.get('people', request.personId)) ?? refuse('This person no longer exists.');
-    if (!runsTool(actor, tool)) refuse('Only the owner of this tool or an admin can decide.');
-    if (!(await canDecide(ctx, actor, { request, tool }))) refuse("You can't decide your own request.");
-    if (request.status !== 'waiting') refuse('Someone already decided this request.');
-    const entry = { actorId: actor._id, personId: person._id, toolId: tool._id };
+async function toDecide(ctx: QueryCtx, actor: Doc<'people'>, requestId: Id<'requests'>) {
+  const request = (await ctx.db.get('requests', requestId)) ?? refuse('This request no longer exists.');
+  const tool = (await ctx.db.get('tools', request.toolId)) ?? refuse('This tool no longer exists.');
+  const person = (await ctx.db.get('people', request.personId)) ?? refuse('This person no longer exists.');
+  if (!(await canDecide(ctx, actor, { request, tool }))) {
+    if (runsTool(actor, tool)) refuse("You can't decide your own request.");
+    refuse('Only the owner of this tool or an admin can decide.');
+  }
+  return { request, tool, person, owner: await standsInFor(ctx, actor, { request, tool }) };
+}
 
-    if (decision.type === 'decline') {
-      const note = decision.note.trim().slice(0, MAX_REASON);
-      if (!note) refuse(`Say what ${person.name} should do instead.`);
-      await ctx.db.patch('requests', requestId, {
-        status: 'declined',
-        note,
-        decidedBy: actor._id,
-        decidedAt: Date.now(),
-      });
-      await log(ctx, { kind: 'request.declined', ...entry, detail: `Declined for ${person.name}: ${note}` });
-      await requestDecided(ctx, requestId);
-    } else {
-      const who = decision.subject;
-      const groups = (await groupsOf(ctx, person._id)).map(({ group }) => ({ type: 'group' as const, id: group._id }));
-      const choices = [{ type: 'person' as const, id: person._id }, ...groups];
-      if (!choices.some((choice) => sameSubject(choice, who))) refuse(`Choose ${person.name} or one of their groups.`);
-      await assertGrantable(ctx, tool, who);
-      const held = (await grantsOn(ctx, tool._id)).find((grant) => sameSubject(grant.subject, who));
-      const opened = held?.level === 'change' ? 'change' : decision.level;
-      await approve(ctx, requestId, { decidedBy: actor._id, openedFor: who, openedLevel: opened });
-      await setGrant(ctx, { actor, toolId: tool._id, who, level: opened });
-      const { name } = await subjectCard(ctx, who, await newRoster(ctx));
-      await log(ctx, {
-        kind: 'request.approved',
-        ...entry,
-        groupId: who.type === 'group' ? who.id : undefined,
-        detail: `Opened for ${name}: ${levelWords[opened]}`,
-      });
+const note = v.optional(v.string());
+const seenBefore = v.object({ level, version: v.number() });
+const decision = v.union(
+  v.object({ type: v.literal('open'), subject, level, note }),
+  v.object({ type: v.literal('once'), note }),
+  v.object({ type: v.literal('decline'), note }),
+);
+
+type Deciding = {
+  actor: Doc<'people'>;
+  requestId: Id<'requests'>;
+  seen: Infer<typeof seenBefore>;
+  decision: Infer<typeof decision>;
+};
+
+async function settle(ctx: MutationCtx, { actor, requestId, seen: shown, decision: made }: Deciding) {
+  const asked = await toDecide(ctx, actor, requestId);
+  const { request, tool, person, owner } = asked;
+  if (request.status !== 'waiting') refuse('Someone already decided this request.');
+  if (shown.version !== versionOf(request)) {
+    refuse(
+      covers(shown.level, request.level)
+        ? `${person.name} just added something to this request. Read it, then decide.`
+        : `${person.name} now also wants to ${levelWords[request.level]}. Read it, then decide.`,
+    );
+  }
+  const answer = {
+    decidedBy: actor._id,
+    decidedFor: owner?._id,
+    decidedAt: Date.now(),
+    note: trimmed(made.note),
+    seenAt: undefined,
+  };
+  const entry = { actorId: actor._id, personId: person._id, toolId: tool._id };
+  const forOwner = owner ? `For ${owner.name}: ` : '';
+  if (made.type === 'decline') {
+    await ctx.db.patch('requests', requestId, { status: 'declined', ...answer });
+    const why = answer.note ? `: ${answer.note}` : '';
+    await log(ctx, { kind: 'request.declined', ...entry, detail: `${forOwner}Declined for ${person.name}${why}` });
+    await forgetAttemptLater(ctx, requestId);
+    await requestDecided(ctx, requestId);
+  } else if (made.type === 'once') {
+    await ctx.db.patch('requests', requestId, { status: 'approved', openedOnce: true, ...answer });
+    await givePass(ctx, actor, asked);
+    const action = request.attempt && (await ctx.db.get('actions', request.attempt.actionId));
+    const detail = `${forOwner}Allowed “${action?.title}” once for ${person.name}`;
+    await log(ctx, { kind: 'pass.given', ...entry, detail });
+    if (person._id === actor._id) await selfGain(ctx, { actor, toolId: tool._id, detail });
+    await forgetAttemptLater(ctx, requestId);
+    await requestDecided(ctx, requestId);
+  } else {
+    const who = made.subject;
+    const groups = (await groupsOf(ctx, person._id)).map(({ group }) => ({ type: 'group' as const, id: group._id }));
+    const choices = [{ type: 'person' as const, id: person._id }, ...groups];
+    if (!choices.some((choice) => sameSubject(choice, who))) refuse(`Choose ${person.name} or one of their groups.`);
+    await assertGrantable(ctx, tool, who);
+    const held = (await grantsOn(ctx, tool._id)).find((grant) => sameSubject(grant.subject, who))?.level ?? null;
+    const opened = held === 'change' ? 'change' : made.level;
+    const ownerHeld = owner && (await levelOn(ctx, owner, tool));
+    await ctx.db.patch('requests', requestId, { ...answer, heldBefore: held });
+    await approve(ctx, requestId, { decidedBy: actor._id, openedFor: who, openedLevel: opened });
+    await setGrant(ctx, { actor, toolId: tool._id, who, level: opened });
+    if (owner && ownerHeld !== (await levelOn(ctx, owner, tool))) {
+      refuse(`This would open ${tool.name} for ${owner.name} too. Only an admin can do that.`);
     }
+    const { name } = await subjectCard(ctx, who, await newRoster(ctx));
+    await log(ctx, {
+      kind: 'request.approved',
+      ...entry,
+      groupId: who.type === 'group' ? who.id : undefined,
+      detail: `${forOwner}Opened for ${name}: ${levelWords[opened]}`,
+    });
+  }
+}
+
+async function givePass(ctx: MutationCtx, actor: Doc<'people'>, { request, person }: Asked) {
+  const { attempt } = request;
+  if (!attempt || !(await attemptOf(ctx, request))?.canOnce) refuse('There is no exact action here to allow once.');
+  await ctx.db.insert('passes', {
+    ...attempt,
+    personId: person._id,
+    toolId: request.toolId,
+    requestId: request._id,
+    openedBy: actor._id,
+  });
+}
+
+export const forgetAttempt = internalMutation({
+  args: { requestId: v.id('requests') },
+  handler: async (ctx, { requestId }) => {
+    const request = await ctx.db.get('requests', requestId);
+    const tool = request && (await ctx.db.get('tools', request.toolId));
+    if (!request?.attempt || request.status === 'waiting') return;
+    const attempt = tool?.logInputs ? { ...request.attempt, input: '' } : undefined;
+    await ctx.db.patch('requests', requestId, { attempt });
+  },
+});
+
+export const decide = mutation({
+  args: { requestId: v.id('requests'), seen: seenBefore, decision },
+  handler: async (ctx, args) => await settle(ctx, { ...args, actor: await requirePerson(ctx) }),
+});
+
+export const openTogether = mutation({
+  args: { requests: v.array(v.object({ requestId: v.id('requests'), seen: seenBefore })) },
+  handler: async (ctx, { requests }) => {
+    const actor = await requirePerson(ctx);
+    if (requests.length > MAX_TOGETHER) refuse(`Choose at most ${MAX_TOGETHER} requests at once.`);
+    for (const { requestId, seen: shown } of requests) {
+      const { request, person } = await toDecide(ctx, actor, requestId);
+      const who = { type: 'person' as const, id: person._id };
+      const open = { type: 'open' as const, subject: who, level: request.level };
+      await settle(ctx, { actor, requestId, seen: shown, decision: open });
+    }
+  },
+});
+
+export const askBack = mutation({
+  args: { requestId: v.id('requests'), text: v.string() },
+  handler: async (ctx, { requestId, text }) => {
+    const actor = await requirePerson(ctx);
+    const { request, tool, person, owner } = await toDecide(ctx, actor, requestId);
+    const question = trimmed(text) ?? refuse('Write your question.');
+    if (person._id === actor._id) refuse('This is your own request.');
+    if (request.status !== 'waiting') refuse('Someone already decided this request.');
+    if (awaitsAnswer(request)) refuse(`${person.name} already has a question to answer.`);
+    await ctx.db.patch('requests', requestId, {
+      question: { text: question, by: actor._id, at: Date.now() },
+      seenAt: undefined,
+    });
+    await log(ctx, {
+      kind: 'request.changed',
+      actorId: actor._id,
+      personId: person._id,
+      toolId: tool._id,
+      detail: `${owner ? `For ${owner.name}: ` : ''}Asked ${person.name}: ${question}`,
+    });
+    await questionAsked(ctx, requestId);
+  },
+});
+
+async function reopen(ctx: MutationCtx, request: Doc<'requests'>, actor: Doc<'people'>) {
+  await ctx.db.patch('requests', request._id, {
+    status: 'waiting',
+    decidedBy: undefined,
+    decidedFor: undefined,
+    decidedAt: undefined,
+    note: undefined,
+    openedLevel: undefined,
+    openedFor: undefined,
+    openedOnce: undefined,
+    heldBefore: undefined,
+    seenAt: undefined,
+  });
+  await answerTakenBack(ctx, request._id, actor);
+}
+
+async function undoOne(ctx: MutationCtx, actor: Doc<'people'>, requestId: Id<'requests'>) {
+  const { request, tool, person, owner } = await toDecide(ctx, actor, requestId);
+  const { decidedAt = 0, openedFor } = request;
+  if (!isAnswered(request) || request.decidedBy !== actor._id) refuse('Only the person who decided can undo it.');
+  if (Date.now() > decidedAt + UNDO_MS) refuse('This was more than 10 minutes ago. Change it on the page of the tool.');
+  if ((await latestRequest(ctx, person._id, tool._id))?._id !== requestId) {
+    refuse(`${person.name} already asked again. Decide the new request.`);
+  }
+  const changed = `This has changed since then. Look at who can use ${tool.name}.`;
+  if (request.openedOnce) {
+    const pass = await passFrom(ctx, requestId);
+    if (!pass || pass.usedAt !== undefined) refuse('This was already used, so it can’t be undone.');
+    await ctx.db.delete('passes', pass._id);
+  } else if (openedFor) {
+    if (request.heldBefore === undefined) refuse(changed);
+    const grant = (await grantsOn(ctx, tool._id)).find((each) => sameSubject(each.subject, openedFor));
+    if (grant?.level !== request.openedLevel) refuse(changed);
+    await setGrant(ctx, { actor, toolId: tool._id, who: openedFor, level: request.heldBefore });
+    const answeredWithIt = await ctx.db
+      .query('requests')
+      .withIndex('by_tool_decision', (q) => q.eq('toolId', tool._id).gte('decidedAt', decidedAt))
+      .take(MAX_WAITING);
+    for (const other of answeredWithIt) {
+      const cameWithIt =
+        other._id !== requestId &&
+        other.decidedBy === actor._id &&
+        other.heldBefore === undefined &&
+        other.openedFor !== undefined &&
+        sameSubject(other.openedFor, openedFor);
+      const isLatest = (await latestRequest(ctx, other.personId, tool._id))?._id === other._id;
+      if (cameWithIt && isLatest) await reopen(ctx, other, actor);
+    }
+  }
+  await reopen(ctx, request, actor);
+  await log(ctx, {
+    kind: 'request.changed',
+    actorId: actor._id,
+    personId: person._id,
+    toolId: tool._id,
+    detail: `${owner ? `For ${owner.name}: ` : ''}Took back the answer to ${person.name}. The request waits again`,
+  });
+}
+
+export const undo = mutation({
+  args: { requestIds: v.array(v.id('requests')) },
+  handler: async (ctx, { requestIds }) => {
+    const actor = await requirePerson(ctx);
+    if (requestIds.length > MAX_TOGETHER) refuse(`Choose at most ${MAX_TOGETHER} requests at once.`);
+    for (const requestId of requestIds) await undoOne(ctx, actor, requestId);
   },
 });

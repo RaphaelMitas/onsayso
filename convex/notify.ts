@@ -8,13 +8,19 @@ import { levelWords } from './lib/describe';
 import type { Mail } from './lib/email';
 import { mail, sendMails } from './lib/email';
 import { nameOf } from './lib/present';
-import { activeAdmins, decidingOwner } from './lib/viewer';
+import { awaitsAnswer } from './lib/requestFacts';
+import type { AskOutcome } from './lib/requestNews';
+import { goOnWords } from './lib/requestNews';
+import { activeAdmins, deciderOf } from './lib/viewer';
 import { actionsOf } from './tools';
 
 const DAY = 24 * 60 * 60 * 1000;
 const MAX_REMINDERS = 5;
 const MAX_AT_ONCE = 50;
+const MAX_LOOKED_AT = 1000;
 const MAX_RECIPIENTS = 50;
+
+const dayFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' });
 
 const firstName = (name: string) => name.trim().split(/\s+/)[0];
 
@@ -37,13 +43,17 @@ async function loadRequest(ctx: QueryCtx, requestId: Id<'requests'>) {
 async function loadWaiting(ctx: QueryCtx, requestId: Id<'requests'>) {
   const found = await loadRequest(ctx, requestId);
   if (!found) return null;
-  const { request, person, tool } = found;
-  const admins = (await activeAdmins(ctx)).filter((admin) => admin._id !== person._id && admin._id !== tool.ownerId);
-  return {
-    ...found,
-    owner: await decidingOwner(ctx, request, tool),
-    admins: admins.map((admin) => admin.email).slice(0, MAX_RECIPIENTS),
-  };
+  const decider = await deciderOf(ctx, found);
+  const { person, tool } = found;
+  const notAdmins = [person._id, tool.ownerId, decider?.person._id];
+  const admins = (await activeAdmins(ctx)).filter((admin) => !notAdmins.includes(admin._id));
+  return { ...found, decider, admins: admins.map((admin) => admin.email).slice(0, MAX_RECIPIENTS) };
+}
+
+function wantedOnce({ request, tool }: { request: Doc<'requests'>; tool: Doc<'tools'> }) {
+  return request.attempt && tool.logInputs
+    ? [`${request.agent ?? 'The agent'} wanted to: ${request.attempt.label}`]
+    : [];
 }
 
 async function wish(ctx: QueryCtx, { request, tool }: { request: Doc<'requests'>; tool: Doc<'tools'> }) {
@@ -61,20 +71,29 @@ function reviewButton(request: Doc<'requests'>) {
   return { label: 'Review request', path: `/requests/${request._id}` };
 }
 
-export async function requestMade(ctx: MutationCtx, requestId: Id<'requests'>) {
+const news = {
+  new: (name: string, _: string, wanted: string) => `${name} wants to ${wanted}`,
+  more: (name: string, _: string, wanted: string) => `${name} now also wants to ${wanted}`,
+  reason: (name: string, tool: string) => `${name} added a reason for ${tool}`,
+  answer: (name: string, tool: string) => `${name} answered your question about ${tool}`,
+} satisfies Record<Exclude<AskOutcome, 'same'>, (name: string, tool: string, wanted: string) => string>;
+
+export async function requestMade(ctx: MutationCtx, requestId: Id<'requests'>, outcome: keyof typeof news = 'new') {
   const waiting = await loadWaiting(ctx, requestId);
   if (!waiting) return;
-  const { request, person, owner, admins } = waiting;
-  const to = owner ? [owner.email] : admins;
+  const { request, person, tool, decider, admins } = waiting;
+  const to = decider ? [decider.person.email] : admins;
   if (to.length === 0) return;
   const wanted = await wish(ctx, waiting);
   await send(ctx, [
     {
       to,
-      subject: `${firstName(person.name)} wants to ${wanted}`,
+      subject: news[outcome](firstName(person.name), tool.name, wanted),
       lines: [
+        ...(decider?.standsInFor ? [`You decide for ${decider.standsInFor.name} at the moment.`] : []),
         `${person.name} wants to ${wanted}.`,
         `This would let ${firstName(person.name)} ${levelWords[request.level]}.`,
+        ...wantedOnce(waiting),
       ],
       quote: reasonOf(request),
       button: reviewButton(request),
@@ -82,39 +101,91 @@ export async function requestMade(ctx: MutationCtx, requestId: Id<'requests'>) {
   ]);
 }
 
+async function tellAsker(
+  ctx: MutationCtx,
+  { request, person }: { request: Doc<'requests'>; person: Doc<'people'> },
+  message: Omit<Mail, 'to' | 'button'> & { button?: Mail['button'] },
+) {
+  if (person.status !== 'active') return;
+  const button = { label: 'See your request', path: `/requests/${request._id}` };
+  await send(ctx, [{ button, ...message, to: [person.email] }]);
+}
+
+export async function questionAsked(ctx: MutationCtx, requestId: Id<'requests'>) {
+  const found = await loadRequest(ctx, requestId);
+  const question = found?.request.question;
+  if (!found || !question) return;
+  const by = firstName((await nameOf(ctx, question.by)) ?? 'Someone');
+  await tellAsker(ctx, found, {
+    subject: `${by} has a question about ${found.tool.name}`,
+    lines: [`${by} wants to know more before deciding. Your request stays open.`],
+    quote: { label: `${by} asks:`, text: question.text },
+    button: { label: 'Answer', path: `/requests/${requestId}` },
+  });
+}
+
+export async function answerTakenBack(ctx: MutationCtx, requestId: Id<'requests'>, by: Doc<'people'>) {
+  const found = await loadRequest(ctx, requestId);
+  if (!found) return;
+  const name = firstName(by.name);
+  const subject =
+    found.request.status === 'waiting'
+      ? `${name} is looking at your request for ${found.tool.name} again`
+      : `${name} took back what was allowed once in ${found.tool.name}`;
+  await tellAsker(ctx, found, { subject, lines: [`${subject}. The earlier answer no longer counts.`] });
+}
+
 export async function requestDecided(ctx: MutationCtx, requestId: Id<'requests'>) {
   const found = await loadRequest(ctx, requestId);
-  if (found?.person.status !== 'active' || found.request.decidedBy === found.person._id) return;
-  const { request, person, tool } = found;
-  const decider = firstName((await nameOf(ctx, request.decidedBy)) ?? 'Someone');
-  if (request.status === 'approved') {
-    const opened = `${decider} opened ${tool.name}`;
-    const next = request.agent
-      ? ` If ${request.agent} is still waiting, it carries on by itself. If it has stopped, tell it: go on.`
-      : '';
-    const ownAccount = `You also need your own account in ${tool.name}. You can connect it on the tool page.`;
-    await send(ctx, [
-      {
-        to: [person.email],
-        subject: opened,
-        lines: [
-          `${opened}.${next}`,
-          `You can now ${levelWords[request.openedLevel ?? request.level]}.`,
-          ...(tool.account === 'personal' ? [ownAccount] : []),
-        ],
-        button: { label: `See ${tool.name}`, path: `/tools/${tool.slug}` },
-      },
-    ]);
+  if (!found || found.request.decidedBy === found.person._id) return;
+  const { request, tool } = found;
+  const by = firstName((await nameOf(ctx, request.decidedBy)) ?? 'Someone');
+  const owner = await nameOf(ctx, request.decidedFor);
+  const decider = owner ? `${by} for ${firstName(owner)}` : by;
+  const wrote = request.note ? { label: `${by} wrote:`, text: request.note } : undefined;
+  if (request.status === 'declined') {
+    const subject = `${decider} did not open ${tool.name}`;
+    await tellAsker(ctx, found, { subject, lines: [`${subject}.`], quote: wrote });
     return;
   }
-  const declined = `${decider} did not open ${tool.name}`;
+  const subject = request.openedOnce ? `${decider} said yes, once` : `${decider} opened ${tool.name}`;
+  const allowed = request.openedOnce
+    ? `Exactly this is allowed, one time: ${(tool.logInputs && request.attempt?.label) || `what ${request.agent ?? 'your agent'} tried in ${tool.name}`}. Nothing else was opened.`
+    : `You can now ${levelWords[request.openedLevel ?? request.level]}.`;
+  const lines = [
+    `${subject}.`,
+    allowed,
+    ...(tool.account === 'personal'
+      ? [`You also need your own account in ${tool.name}. You can connect it on the tool page.`]
+      : []),
+    ...(request.note ? [`${by} wrote: ${request.note}`] : []),
+    ...(request.agent
+      ? [`If ${request.agent} is still waiting, it carries on by itself. If it has stopped, tell it:`]
+      : []),
+  ];
+  await tellAsker(ctx, found, {
+    subject,
+    lines,
+    ...(request.agent
+      ? {
+          quote: { label: '', text: goOnWords(found) },
+          button: { label: 'See the answer and copy the text', path: `/requests/${requestId}` },
+        }
+      : { button: { label: `See ${tool.name}`, path: `/tools/${tool.slug}` } }),
+  });
+}
+
+export async function standInNamed(ctx: MutationCtx, owner: Doc<'people'>, standIn: Doc<'people'>, until: number) {
+  const day = dayFormat.format(until - DAY / 2);
   await send(ctx, [
     {
-      to: [person.email],
-      subject: declined,
-      lines: [`${declined}.`],
-      quote: { label: `${decider} wrote:`, text: request.note ?? '' },
-      button: { label: 'See your request', path: `/requests/${request._id}` },
+      to: [standIn.email],
+      subject: `You decide for ${firstName(owner.name)} until ${day}`,
+      lines: [
+        `${owner.name} asked you to decide about requests for their tools until ${day}. It ends by itself.`,
+        'You get an email for each request. Your own requests are decided by someone else.',
+      ],
+      button: { label: 'See the requests', path: '/requests' },
     },
   ]);
 }
@@ -171,6 +242,11 @@ export function oneWorkingDayBefore(now: number) {
   return isWeekend(now - DAY) ? now - 3 * DAY : now - DAY;
 }
 
+function isWithAsker(request: Doc<'requests'>, cutoff: number) {
+  if (!request.question) return false;
+  return awaitsAnswer(request) || (request.earlier?.at(-1)?.at ?? 0) > cutoff;
+}
+
 export const escalate = internalMutation({
   args: {},
   handler: async (ctx) => {
@@ -179,12 +255,13 @@ export const escalate = internalMutation({
     const overdue = await ctx.db
       .query('requests')
       .withIndex('by_status', (q) => q.eq('status', 'waiting').eq('escalated', false).lt('_creationTime', cutoff))
-      .take(MAX_AT_ONCE);
+      .take(MAX_LOOKED_AT);
     const stillWaiting = await ctx.db
       .query('requests')
       .withIndex('by_reminder', (q) => q.eq('status', 'waiting').gt('remindedAt', undefined).lte('remindedAt', cutoff))
-      .take(MAX_AT_ONCE);
-    for (const { _id: requestId, reminders: sent = 0 } of [...overdue, ...stillWaiting]) {
+      .take(MAX_LOOKED_AT);
+    const due = [...overdue, ...stillWaiting].filter((request) => !isWithAsker(request, cutoff)).slice(0, MAX_AT_ONCE);
+    for (const { _id: requestId, reminders: sent = 0 } of due) {
       const reminders = sent + 1;
       const remindedAt = reminders < MAX_REMINDERS ? Date.now() : undefined;
       await ctx.db.patch('requests', requestId, { escalated: true, reminders, remindedAt });
@@ -196,7 +273,7 @@ export const escalate = internalMutation({
 async function requestOverdue(ctx: MutationCtx, requestId: Id<'requests'>) {
   const waiting = await loadWaiting(ctx, requestId);
   if (waiting?.person.status !== 'active') return;
-  const { request, person, tool, owner, admins } = waiting;
+  const { request, person, tool, decider, admins } = waiting;
   const message = {
     subject: `${firstName(person.name)} is still waiting for ${tool.name}`,
     quote: reasonOf(request),
@@ -204,9 +281,9 @@ async function requestOverdue(ctx: MutationCtx, requestId: Id<'requests'>) {
   };
   const days = request.reminders === 1 ? 'a working day' : `${request.reminders} working days`;
   const asked = `${person.name} wants to ${await wish(ctx, waiting)} and has waited for more than ${days}.`;
-  const silent = `${(await nameOf(ctx, tool.ownerId)) ?? ''} has not answered yet. As an admin you can decide too.`;
+  const silent = `${decider?.person.name ?? (await nameOf(ctx, tool.ownerId)) ?? ''} has not answered yet. As an admin you can decide too.`;
   await send(ctx, [
-    ...(owner ? [{ ...message, to: [owner.email], lines: [asked] }] : []),
+    ...(decider ? [{ ...message, to: [decider.person.email], lines: [asked] }] : []),
     ...(admins.length > 0 ? [{ ...message, to: admins, lines: [asked, silent] }] : []),
   ]);
 }

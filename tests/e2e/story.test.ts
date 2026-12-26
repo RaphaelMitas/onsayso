@@ -124,7 +124,9 @@ test('declining tells Mira what to do instead', async ({ demo }) => {
   await selin.getByRole('button', { name: 'Decline' }).click();
   await selin.getByLabel('What should Mira do instead?').fill('Send refunds to me for now.');
   await selin.getByRole('button', { name: 'Decline and send' }).click();
-  await expect(mira.getByText(/Send refunds to me for now/)).toBeVisible();
+  await expect(mira.getByText('Selin did not open Billing admin')).toBeVisible();
+  await expect(mira.getByText(/Selin declined.*Send refunds to me for now/)).toBeVisible();
+  await expect(mira.getByRole('dialog')).toHaveCount(0);
 });
 
 async function watchUntilDone(page: Page) {
@@ -195,4 +197,42 @@ test('closing the second step of a dialog puts the keyboard back where it starte
   await expect(mira.getByRole('heading', { name: 'Add Selin to Dock help?' })).toBeVisible();
   await mira.keyboard.press('Escape');
   await expect(start).toBeFocused();
+});
+
+test('on a phone a clear request takes two taps and no scrolling', async ({ demo }) => {
+  const selin = await demo.as('Selin Kaya');
+  await selin.setViewportSize({ width: 390, height: 844 });
+  await selin.getByRole('link', { name: 'Lena Okafor wants to issue refunds in Billing admin' }).click();
+  await expect(selin.getByRole('list', { name: 'Good to know' })).toBeInViewport({ ratio: 1 });
+  await expect(selin.getByRole('navigation', { name: 'Main' })).toBeHidden();
+  await selin.getByRole('button', { name: 'Open for Lena' }).click();
+  await selin.getByRole('button', { name: 'Undo' }).click();
+  await expect(selin.getByRole('button', { name: 'Open for Lena' })).toBeVisible();
+});
+
+test('a request that grows is read again, and one action can be allowed once', async ({ demo }) => {
+  const mira = await demo.as('Mira Adler');
+  const claude = await demo.connectAgent(mira, 'Claude');
+  const asking = { tool: 'billing', level: 'look', reason: 'Check ride 88213.' };
+  const requestLink = linkIn(await claude.call('request_access', asking), 'requests');
+  const selin = await demo.as('Selin Kaya');
+  await selin.goto(requestLink);
+  await expect(selin.getByRole('button', { name: 'Open for Mira' })).toBeVisible();
+  const tried = { action: 'billing_create_refund', input: refund, reason: 'Refund ride 88213.' };
+  await claude.call('request_access', { ...asking, ...tried });
+  await expect(selin.getByText('Mira now also wants to issue refunds.')).toBeVisible();
+  await expect(selin.getByRole('button', { name: 'Open for Mira' })).toHaveCount(0);
+  await selin.getByRole('button', { name: 'Read it and decide' }).click();
+  await selin.getByText('Only this once').click();
+  await selin.getByRole('button', { name: 'Allow this once' }).click();
+  await expect(selin.getByRole('heading', { name: 'You allowed this once for Mira' })).toBeVisible();
+
+  await expect(mira.getByText('Selin said yes, once, in Billing admin')).toBeVisible();
+  const run = async (input: Record<string, unknown>) =>
+    await claude.call('run_action', { action: 'billing_create_refund', input });
+  expect(await run({ ...refund, amount: '142.00' })).toContain('is locked');
+  await mira.goto(linkIn(await run(refund), 'checks'));
+  await mira.getByRole('button', { name: 'Refund €14.20 to Jule Peters' }).click();
+  await expect(mira.getByText('Done', { exact: true })).toBeVisible();
+  expect(await run(refund)).toContain('is locked');
 });

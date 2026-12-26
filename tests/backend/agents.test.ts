@@ -14,10 +14,10 @@ afterEach(() => {
 
 type Company = Awaited<ReturnType<typeof newCompanyWithAgents>>;
 
-async function openBilling({ as, personId, waitingRequest }: Company, level: 'look' | 'change') {
+async function openBilling({ decide, personId, waitingRequest }: Company, level: 'look' | 'change') {
   const requestId = await waitingRequest();
   const subject = { type: 'person' as const, id: await personId('mira') };
-  await as('selin').mutation(api.requests.decide, { requestId, decision: { type: 'open', subject, level } });
+  await decide('selin', requestId, { type: 'open', subject, level });
   return requestId;
 }
 

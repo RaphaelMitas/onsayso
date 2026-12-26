@@ -3,11 +3,12 @@ import { internal } from '../_generated/api';
 import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
 import type { agent, callStatus, door } from '../schema';
-import { accessOf, levelIn, ruleFor } from './access';
+import { accessOf, covers, levelIn, ruleFor } from './access';
 import { choiceFor } from './agentChoice';
 import { inputProblem, readInput } from './input';
 import { appLink } from './links';
 import { maskedInputs, maskedLabel, maskedText } from './mask';
+import { openPass, spendPass } from './passes';
 import { nameOf } from './present';
 import { countUse } from './usage';
 
@@ -37,8 +38,17 @@ function usageLabel(call: Doc<'calls'>) {
 
 export async function ruleOn(
   ctx: QueryCtx,
-  args: { personId: Id<'people'>; actionId: Id<'actions'>; door: Door; agent?: Agent },
-): Promise<{ allowed: true; mode: 'run' | 'ask' } | { allowed: false; locked: boolean; problem: string }> {
+  args: {
+    personId: Id<'people'>;
+    actionId: Id<'actions'>;
+    door: Door;
+    agent?: Agent;
+    input?: string;
+    callId?: Id<'calls'>;
+  },
+): Promise<
+  { allowed: true; mode: 'run' | 'ask'; passId?: Id<'passes'> } | { allowed: false; locked: boolean; problem: string }
+> {
   const no = (problem: string, locked = false) => ({ allowed: false as const, locked, problem });
   const person = await ctx.db.get('people', args.personId);
   const action = await ctx.db.get('actions', args.actionId);
@@ -46,6 +56,7 @@ export async function ruleOn(
   if (person?.status !== 'active') return no('Your access is paused. Ask an admin.');
   if (!tool) return no('This tool no longer exists.');
   const held = levelIn((await accessOf(ctx, person)).get(tool._id));
+  const pass = args.door === 'agent' && !covers(held, action.level) ? await openPass(ctx, args) : null;
   const choices =
     args.door === 'browser'
       ? []
@@ -57,7 +68,7 @@ export async function ruleOn(
   const rule = ruleFor({
     tool,
     action: isForPeople && args.door === 'browser' ? { ...action, check: 'run' } : action,
-    held,
+    held: pass ? action.level : held,
     choice: choiceFor(choices, args.agent),
   });
   if (rule === 'unavailable') return no(`${tool.name} is not available right now.`);
@@ -76,7 +87,7 @@ export async function ruleOn(
   if (rule === 'locked') {
     return no(`"${action.title}" in ${tool.name} is locked for ${person.name}. ${owner} decides who can use it.`, true);
   }
-  return { allowed: true, mode: rule };
+  return { allowed: true, mode: rule, passId: pass?._id };
 }
 
 function keptInput(tool: Doc<'tools'>, action: Doc<'actions'> | undefined, sent: string | undefined) {
@@ -131,7 +142,8 @@ export async function countSoon(ctx: MutationCtx, callId: Id<'calls'>) {
   await ctx.scheduler.runAfter(0, internal.calls.count, { callId });
 }
 
-export async function startCall(ctx: MutationCtx, callId: Id<'calls'>) {
+export async function startCall(ctx: MutationCtx, callId: Id<'calls'>, passId?: Id<'passes'>) {
+  if (passId) await spendPass(ctx, passId, callId);
   await ctx.db.patch('calls', callId, { status: 'running' });
   await countSoon(ctx, callId);
   await ctx.scheduler.runAfter(GIVE_UP_MS, internal.calls.giveUp, { callId });

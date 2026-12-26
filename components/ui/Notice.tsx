@@ -14,7 +14,10 @@ export function notify(text: string, button?: NoticeButton) {
 
 export function Notices() {
   return (
-    <ToastRegion align="center" className="bottom-20 max-w-[calc(100%-2rem)] md:bottom-6">
+    <ToastRegion
+      align="center"
+      className="bottom-20 in-[body:has([data-decision-bar])]:max-md:bottom-50 max-w-[calc(100%-2rem)] md:bottom-6"
+    >
       {({ action }) => (
         <Toast className="flex items-center gap-2 rounded-lg bg-ink py-2 pr-4 pl-3 font-medium text-onink shadow-lg transition-[opacity,translate] duration-200 select-none has-[[data-slot=toast-action]]:pr-2 data-ending-style:opacity-0 data-starting-style:translate-y-3 data-starting-style:opacity-0 data-swiping:transition-none">
           <DoneIcon className="size-4" />

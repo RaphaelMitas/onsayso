@@ -71,6 +71,7 @@ export const opened = query({
           slug: tool?.slug ?? '',
           level: request.openedLevel ?? request.level,
           note: request.note ?? null,
+          once: request.openedOnce === true,
           kind: request.status === 'approved' ? ('opened' as const) : ('declined' as const),
         };
       }),

@@ -91,7 +91,7 @@ function NewGroup({ onClose }: { onClose: () => void }) {
     >
       <TextField
         label="Name"
-        hint="Something everyone recognises, for example Refund crew."
+        hint="Something everyone recognises, for example Dock help."
         value={name}
         onValueChange={setName}
         maxLength={60}

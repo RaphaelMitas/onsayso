@@ -257,3 +257,8 @@ export const demoRecords = [
   { slug: 'stock', title: 'Brake cable', detail: '42 left, shelf B3' },
   { slug: 'stock', title: 'Dock lock motor', detail: '3 left, shelf A1' },
 ];
+
+export const demoAttempt = {
+  label: 'Refund €4.80 to Amir Sadeghi',
+  input: '{"amount":"4.80","ride":"88190","rider":"Amir Sadeghi"}',
+};

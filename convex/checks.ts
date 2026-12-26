@@ -192,14 +192,14 @@ async function goAhead(ctx: MutationCtx, check: Doc<'checks'>): Promise<boolean>
   const { _id, callId, personId, actionId, input = '{}' } = check;
   const { action } = await askedBy(ctx, check);
   await ctx.db.patch('calls', callId, { confirmedAt: Date.now() });
-  const rule = await ruleOn(ctx, { personId, actionId, door: 'agent' });
+  const rule = await ruleOn(ctx, { personId, actionId, door: 'agent', input });
   const problem = rule.allowed ? inputProblem(action.inputSchema, input) : rule.problem;
   if (problem) {
     await endCall(ctx, callId, { status: rule.allowed ? 'failed' : 'refused', problem });
     return false;
   }
   await ctx.db.patch('checks', _id, { status: 'running' });
-  await startCall(ctx, callId);
+  await startCall(ctx, callId, rule.allowed ? rule.passId : undefined);
   await ctx.scheduler.runAfter(0, internal.calls.runApproved, { callId });
   return true;
 }

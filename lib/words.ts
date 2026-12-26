@@ -107,4 +107,8 @@ export function sinceWords(time: number, now: number) {
   return now - time < JUST_NOW ? 'just now' : momentWords(time, now);
 }
 
+export function whenWords(time: number, now: number) {
+  return dayWords(time, now) === 'Today' ? `today at ${clock(time)}` : `on ${dayMonth(time)}`;
+}
+
 export const monthWords = (month: string) => monthYear(Date.parse(`${month}-01`));
