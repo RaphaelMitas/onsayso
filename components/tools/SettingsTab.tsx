@@ -19,6 +19,7 @@ import { Section } from '../ui/Page';
 import type { PickedPerson } from '../ui/PersonPicker';
 import { PersonPicker } from '../ui/PersonPicker';
 import { Row, Rows } from '../ui/Rows';
+import { FindWords } from './FindWords';
 import { TurnOnButton } from './ToolRows';
 import type { ToolDetails } from './WhyChain';
 
@@ -43,6 +44,7 @@ export function SettingsTab({ tool }: { tool: ToolDetails }) {
   return (
     <>
       <DetailsForm key={`${tool.name}-${tool.description}`} tool={tool} />
+      <FindWords tool={tool} />
       <Section title="Rules">
         <Rows>
           <SwitchRow

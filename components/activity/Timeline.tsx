@@ -3,14 +3,13 @@
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@ui-sdk/react/collapsible';
 import type { FunctionReturnType } from 'convex/server';
 import type { api } from '@/convex/_generated/api';
-import { SCRIPTED_AGENT } from '@/convex/lib/scriptedAgent';
 import { callTitle, isVisit } from '@/lib/callSentence';
 import { useNow } from '@/lib/useNow';
 import { clock, dayWords, levelLabel, lowerFirst } from '@/lib/words';
 import { useViewer } from '../shell/viewer';
 import { Button } from '../ui/Button';
 import { RowsLoading, Section } from '../ui/Page';
-import { Empty, Tag } from '../ui/Rows';
+import { Empty } from '../ui/Rows';
 import type { Tone } from '../ui/Status';
 import { Status } from '../ui/Status';
 
@@ -103,10 +102,8 @@ function OpeningEntry({ opening }: { opening: Opening }) {
 }
 
 function CallEntry({ call, who }: { call: Call; who: string }) {
-  const { company } = useViewer();
   const state = callStates[call.status];
   const inputs = inputRows(call.inputs);
-  const isScripted = company.isDemo && call.agent === SCRIPTED_AGENT;
   const place = call.door === 'browser' ? `${call.tool}, in the browser` : call.tool;
   const details = [
     call.label && place,
@@ -119,7 +116,6 @@ function CallEntry({ call, who }: { call: Call; who: string }) {
       <div className="flex flex-wrap items-center gap-x-4">
         <div className="flex min-w-0 flex-1 basis-60 flex-wrap items-center gap-x-2">
           <span className="font-medium">{callTitle(call, who)}</span>
-          {!call.agentVerified && !isScripted && <Tag>name not verified</Tag>}
         </div>
         {!isVisit(call) && <Status tone={state.tone}>{state.word}</Status>}
       </div>

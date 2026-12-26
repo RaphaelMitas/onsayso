@@ -66,21 +66,22 @@ function wordsOf({ person, agent, tool, owner, state, result, viewer }: ChainPro
     return isRole(name) ? lowerFirst(name) : firstName(name);
   };
   const who = named(person);
+  const app = isRole(agent) ? lowerFirst(agent) : agent;
   const decider = named(owner);
   const decides = `${decider} ${decider === 'you' ? 'decide' : 'decides'}`;
   const said = {
     locked: {
       note: upperFirst(decides),
-      sentence: `${tool.name} is locked for ${who} and ${agent}, and ${decides} who can use it.`,
+      sentence: `${tool.name} is locked for ${who} and ${app}, and ${decides} who can use it.`,
     },
     waiting: {
       note: `Waiting for ${decider}`,
-      sentence: `${agent} asked for ${tool.name} for ${who} and is waiting for ${decider}.`,
+      sentence: `${upperFirst(app)} asked for ${tool.name} for ${who} and is waiting for ${decider}.`,
     },
-    open: { note: '', sentence: `${upperFirst(who)} can use ${tool.name}, also through ${agent}.` },
+    open: { note: '', sentence: `${upperFirst(who)} can use ${tool.name}, also through ${app}.` },
     done: {
       note: result ?? 'Done',
-      sentence: `${agent} finished the job in ${tool.name} for ${who}: ${result ?? 'done'}.`,
+      sentence: `${upperFirst(app)} finished the job in ${tool.name} for ${who}: ${result ?? 'done'}.`,
     },
   };
   return { ...said[state], name: upperFirst(who) };

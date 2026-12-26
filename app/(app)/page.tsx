@@ -1,50 +1,53 @@
 'use client';
 
 import { useQuery } from 'convex/react';
+import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { useState } from 'react';
-import { RequestRow } from '@/components/requests/RequestRow';
+import { ConnectOffer } from '@/components/connect/ConnectOffer';
 import { useViewer } from '@/components/shell/viewer';
 import { LockedToolRow, OpenToolRow, SleepingToolRow, WaitingToolRow } from '@/components/tools/ToolRows';
 import { useAddLabel } from '@/components/tools/useAddLabel';
+import { WaitingForYou } from '@/components/tools/WaitingForYou';
 import { ButtonLink } from '@/components/ui/Button';
 import { SearchField } from '@/components/ui/Fields';
-import { NextIcon, PlusIcon } from '@/components/ui/icons';
-import { ToolMark } from '@/components/ui/marks';
+import { PlusIcon } from '@/components/ui/icons';
 import { Page, PageLoading, Section } from '@/components/ui/Page';
-import { Empty, Row, Rows } from '@/components/ui/Rows';
-import { Status } from '@/components/ui/Status';
+import { Empty, Rows } from '@/components/ui/Rows';
 import { WatchOffer } from '@/components/watch/WatchOffer';
 import { api } from '@/convex/_generated/api';
-import { callSentence } from '@/lib/callSentence';
-import { clock } from '@/lib/words';
+import { useLatest } from '@/lib/useLatest';
+
+const SEARCH_FROM = 8;
 
 export default function ToolsPage() {
   const { me, company } = useViewer();
-  const tools = useQuery(api.tools.home);
-  const checks = useQuery(api.checks.waiting) ?? [];
-  const inbox = useQuery(api.requests.inbox, me.isAdmin || me.ownsTools ? {} : 'skip')?.yours ?? [];
+  const all = useQuery(api.tools.home);
   const addLabel = useAddLabel();
   const [text, setText] = useState('');
+  const wanted = text.trim();
+  const found = useLatest(useQuery(api.find.tools, wanted ? { text: wanted } : 'skip'));
 
   if (me.isAdmin && !company.setupDone) redirect('/welcome');
-  if (!tools) return <PageLoading title="Tools" />;
+  if (!all) return <PageLoading title="Tools" />;
 
-  const words = text.trim().toLowerCase();
-  const found = tools.filter((tool) => `${tool.name} ${tool.description}`.toLowerCase().includes(words));
-  const active = found.filter((tool) => tool.status === 'active');
-  const sleeping = found.filter((tool) => tool.status !== 'active');
-  const waiting = active.filter((tool) => tool.request?.status === 'waiting');
+  const isSearching = wanted !== '' && found !== undefined;
+  const hasMatch = isSearching && found.length > 0;
+  const tools = hasMatch
+    ? all.filter(({ id }) => found.includes(id)).sort((a, b) => found.indexOf(a.id) - found.indexOf(b.id))
+    : all;
+  const active = tools.filter((tool) => tool.status === 'active');
+  const sleeping = tools.filter((tool) => tool.status !== 'active');
+  const asked = active.filter((tool) => tool.request?.status === 'waiting');
   const open = active.filter((tool) => tool.level);
   const locked = active.filter((tool) => !tool.level && tool.request?.status !== 'waiting');
-  const shownChecks = words ? [] : checks;
-  const shownInbox = words ? [] : inbox;
 
   return (
     <Page
       title="Tools"
+      intro="Your work tools. Open them here, or let your AI app use them for you."
       actions={
-        addLabel && (
+        addLabel === 'Add a tool' && (
           <ButtonLink href="/tools/new">
             <PlusIcon className="size-4" />
             {addLabel}
@@ -52,63 +55,45 @@ export default function ToolsPage() {
         )
       }
     >
-      <SearchField label="Search tools" value={text} onValueChange={setText} />
+      {!wanted && <WaitingForYou />}
 
-      {found.length === 0 && (
-        <Empty>
-          {words
-            ? `No tool matches “${text.trim()}”. If your company uses it, choose “${addLabel}”.`
-            : 'There are no tools yet. Add the first one to get going.'}
-        </Empty>
+      {all.length >= SEARCH_FROM && (
+        <div className="grid gap-3">
+          <SearchField label="Search tools" value={text} onValueChange={setText} />
+          <p role="status" className="text-soft empty:hidden">
+            {isSearching && !hasMatch && `Nothing matches “${wanted}”. Here is everything there is.`}
+          </p>
+        </div>
+      )}
+      {all.length === 0 && <Empty>There are no tools yet. Add the first one to get going.</Empty>}
+
+      {open.length > 0 && (
+        <Section title="Your tools">
+          <Rows>
+            {open.map((tool) => (
+              <OpenToolRow key={tool.id} tool={tool} />
+            ))}
+          </Rows>
+        </Section>
       )}
 
-      {shownChecks.length + shownInbox.length + waiting.length > 0 && (
-        <Section title="Waiting">
+      {!wanted && (company.isDemo ? <WatchOffer /> : !me.hasAgent && <ConnectOffer />)}
+
+      {asked.length > 0 && (
+        <Section title="You asked for these">
           <Rows>
-            {shownChecks.map((check) => (
-              <Row
-                key={check.id}
-                href={`/checks/${check.id}`}
-                mark={<ToolMark slug={check.tool.slug} name={check.tool.name} />}
-                title={callSentence({ ...check, door: 'agent', tool: check.tool.name, action: check.title }, 'You')}
-                meta={
-                  <>
-                    <Status tone="wait">Waiting for you</Status>
-                    <span aria-hidden="true"> · </span>
-                    Runs out at {clock(check.expiresAt)}
-                  </>
-                }
-                aside={<NextIcon className="size-4 text-soft" />}
-              />
-            ))}
-            {shownInbox.map((request) => (
-              <RequestRow key={request.id} request={request} />
-            ))}
-            {waiting.map((tool) => (
+            {asked.map((tool) => (
               <WaitingToolRow key={tool.id} tool={tool} />
             ))}
           </Rows>
         </Section>
       )}
 
-      {company.isDemo && !words && <WatchOffer />}
-      {!me.hasAgent && !words && <ConnectBlock />}
-
       {sleeping.length > 0 && (
         <Section title="Not on yet">
           <Rows>
             {sleeping.map((tool) => (
               <SleepingToolRow key={tool.id} tool={tool} />
-            ))}
-          </Rows>
-        </Section>
-      )}
-
-      {open.length > 0 && (
-        <Section title="Ready to use">
-          <Rows>
-            {open.map((tool) => (
-              <OpenToolRow key={tool.id} tool={tool} />
             ))}
           </Rows>
         </Section>
@@ -123,20 +108,13 @@ export default function ToolsPage() {
           </Rows>
         </Section>
       )}
-    </Page>
-  );
-}
 
-function ConnectBlock() {
-  return (
-    <div className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-lg bg-tint px-4 py-3.5">
-      <div className="min-w-0 flex-1 basis-60">
-        <h2 className="font-semibold">Connect your AI agent</h2>
-        <p className="text-soft">Set it up once. Claude, Cursor or ChatGPT can then use the same tools as you.</p>
-      </div>
-      <ButtonLink href="/connect" look="primary">
-        Connect
-      </ButtonLink>
-    </div>
+      <p className="-mt-3 text-soft">
+        Something missing?{' '}
+        <Link href="/tools/new" className="font-medium text-ink underline decoration-edge underline-offset-3">
+          I need a tool we don’t have
+        </Link>
+      </p>
+    </Page>
   );
 }

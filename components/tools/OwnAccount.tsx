@@ -58,10 +58,10 @@ export function OwnAccount({ tool }: { tool: ToolDetails }) {
           <span aria-hidden="true"> · </span>
           <span className="text-soft">
             {shared
-              ? `Everyone’s agents use this one ${tool.name} account. ${tool.name} can’t tell people apart, but the record here can.`
+              ? `Everyone’s AI apps use this one ${tool.name} account. ${tool.name} can’t tell people apart, but the record here can.`
               : account.connected
-                ? `Your agents act in ${tool.name} as you.`
-                : `You also need your own account in ${tool.name}. Connect it once, then your agents act there as you.`}
+                ? `Your AI apps act in ${tool.name} as you.`
+                : `You also need your own account in ${tool.name}. Connect it once, then your AI apps act there as you.`}
           </span>
         </p>
         <Problem>{problem}</Problem>

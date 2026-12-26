@@ -15,9 +15,11 @@ import { PeopleTab } from '@/components/tools/PeopleTab';
 import { RequestDialog } from '@/components/tools/RequestDialog';
 import { SettingsTab } from '@/components/tools/SettingsTab';
 import { TurnOnButton, waitingFor } from '@/components/tools/ToolRows';
+import { TryIt } from '@/components/tools/TryIt';
 import { UsageTab } from '@/components/tools/UsageTab';
 import type { ToolDetails } from '@/components/tools/WhyChain';
-import { WhyChain } from '@/components/tools/WhyChain';
+import { WhyChain, YOUR_APP } from '@/components/tools/WhyChain';
+import { Chain } from '@/components/ui/Chain';
 import { Button, ButtonLink } from '@/components/ui/Button';
 import { ToolMark } from '@/components/ui/marks';
 import { Hint } from '@/components/ui/Message';
@@ -114,11 +116,15 @@ function ForYou({ tool }: { tool: ToolDetails }) {
       <Section title="Why you have it">
         <WhyChain tool={tool} personName={me.name} />
       </Section>
-      <Section title="What your agents may do" note="This applies to every agent you connect. Only you can change it.">
+      <TryIt tool={tool} />
+      <Section
+        title="What your AI apps may do"
+        note="This applies to every AI app you connect. Only you can change it."
+      >
         {tool.actions.length > 0 ? (
           <AgentChoices tool={tool} />
         ) : (
-          <Empty>Agents can’t do anything here yet. You can open the tool in the browser.</Empty>
+          <Empty>AI apps can’t do anything here yet. You can open the tool in the browser.</Empty>
         )}
         {canAskForMore && (
           <div className="mt-3">
@@ -136,9 +142,21 @@ function Locked({ tool }: { tool: ToolDetails }) {
     tool.actions.filter((action) => action.enabled && action.level === level).map((action) => action.title);
   const all = [...titles('look'), ...titles('change')];
   if (tool.status !== 'active') return null;
+  const isWaiting = tool.request?.status === 'waiting';
+  const decider = tool.owner.id === me.id || tool.request?.escalated ? 'An admin' : (tool.owner.name ?? 'The owner');
   return (
     <Section title="Not open to you">
       <div className="grid gap-3 border-y border-line py-4">
+        <div className="mb-2 max-w-xl">
+          <Chain
+            person={me.name}
+            viewer={me.name}
+            agent={YOUR_APP}
+            tool={tool}
+            owner={decider}
+            state={isWaiting ? 'waiting' : 'locked'}
+          />
+        </div>
         {tool.request?.status === 'declined' && (
           <p>
             <Status tone="no">{firstName(tool.request.decidedBy ?? 'The owner')} declined</Status>
@@ -147,12 +165,20 @@ function Locked({ tool }: { tool: ToolDetails }) {
         )}
         {all.length > 0 && <p className="max-w-prose">People use it to {doingWords(all, 'change')}.</p>}
         <p className="max-w-prose text-soft">
-          {tool.owner.id === me.id
-            ? `You run this tool, but you can’t open it for yourself. ${me.isAdmin ? 'Another' : 'An'} admin has to open it for you.`
-            : `Say what you need it for and ${firstName(tool.owner.name ?? 'the owner')} decides.`}{' '}
+          {isWaiting
+            ? `You asked for it. This page changes as soon as ${decider === 'An admin' ? 'an admin' : firstName(decider)} answers.`
+            : tool.owner.id === me.id
+              ? `You run this tool, but you can’t open it for yourself. ${me.isAdmin ? 'Another' : 'An'} admin has to open it for you.`
+              : `Say what you need it for and ${firstName(tool.owner.name ?? 'the owner')} decides.`}{' '}
           {youGetWords(tool)}
         </p>
-        <AskButton tool={tool} label={tool.request?.status === 'declined' ? 'Ask again' : 'Request access'} />
+        {isWaiting ? (
+          <ButtonLink href={`/requests/${tool.request?.id}`} className="justify-self-start">
+            See your request
+          </ButtonLink>
+        ) : (
+          <AskButton tool={tool} label={tool.request?.status === 'declined' ? 'Ask again' : 'Request access'} />
+        )}
       </div>
     </Section>
   );
@@ -161,7 +187,7 @@ function Locked({ tool }: { tool: ToolDetails }) {
 function AskButton({ tool, label }: { tool: ToolDetails; label: string }) {
   const { me } = useViewer();
   const isOwner = tool.owner.id === me.id;
-  const [asking, setAsking] = useState(false);
+  const [asking, setAsking] = useState(useSearchParams().get('ask') === 'yes');
   if (tool.request?.status === 'waiting') {
     return (
       <div className="flex flex-wrap items-center gap-3">
@@ -174,7 +200,11 @@ function AskButton({ tool, label }: { tool: ToolDetails; label: string }) {
   }
   return (
     <>
-      <Button className="justify-self-start" onClick={() => setAsking(true)}>
+      <Button
+        look={tool.level ? 'secondary' : 'primary'}
+        className="justify-self-start"
+        onClick={() => setAsking(true)}
+      >
         {label}
       </Button>
       {asking && (

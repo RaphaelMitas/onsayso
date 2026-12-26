@@ -16,6 +16,7 @@ import type { ComponentType, ReactNode } from 'react';
 import { useState } from 'react';
 import { api } from '@/convex/_generated/api';
 import { scoreOf, termsOf } from '@/convex/lib/ownWords';
+import { useLatest } from '@/lib/useLatest';
 import { firstName, levelLabel } from '@/lib/words';
 import { Dialog } from '../ui/Dialog';
 import { searchClass, SearchMark } from '../ui/Fields';
@@ -113,12 +114,8 @@ type Section = { title: string; options: PickerOption[] };
 function useSections(pages: Page[], text: string, onGo: () => void) {
   const { me } = useViewer();
   const router = useRouter();
-  const [found, setFound] = useState<{ text: string; items: ReturnType<typeof useFound> }>({
-    text: '',
-    items: undefined,
-  });
-  const latest = useFound(text);
-  if (latest && found.items !== latest) setFound({ text, items: latest });
+  const latest = useQuery(api.find.everything, { text });
+  const found = useLatest(latest);
 
   const option = (key: string, href: string, name: string, mark: ReactNode, meta?: string): PickerOption => ({
     key,
@@ -138,7 +135,7 @@ function useSections(pages: Page[], text: string, onGo: () => void) {
       )
       .map(({ href, label, icon, meta }) => option(`${href} ${label}`, href, label, <IconTile icon={icon} />, meta));
 
-  const { tools = [], actions = [], groups = [], people = [], requests = [] } = (terms.length > 0 && found.items) || {};
+  const { tools = [], actions = [], groups = [], people = [], requests = [] } = (terms.length > 0 && found) || {};
   const sections: Section[] = [
     {
       title: 'Tools',
@@ -206,11 +203,7 @@ function useSections(pages: Page[], text: string, onGo: () => void) {
     },
     { title: 'Pages', options: placeOptions(pages) },
   ];
-  return { sections: sections.filter(({ options }) => options.length > 0), isLoading: found.text !== text };
-}
-
-function useFound(text: string) {
-  return useQuery(api.find.everything, { text });
+  return { sections: sections.filter(({ options }) => options.length > 0), isLoading: latest === undefined };
 }
 
 function Finder({ pages, onClose }: { pages: Page[]; onClose: () => void }) {

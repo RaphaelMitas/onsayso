@@ -1,41 +1,36 @@
 import type { FunctionReturnType } from 'convex/server';
-import type { ReactNode } from 'react';
-import { Fragment } from 'react';
 import type { api } from '@/convex/_generated/api';
 import { levelLabel, yourReason } from '@/lib/words';
-import { GroupMark, PersonMark, ToolMark } from '../ui/marks';
+import { Chain } from '../ui/Chain';
 
 export type ToolDetails = NonNullable<FunctionReturnType<typeof api.tools.get>>;
 
+export const YOUR_APP = 'Your AI app';
+
 export function WhyChain({ tool, personName }: { tool: ToolDetails; personName: string }) {
+  const hasActions = tool.actions.some((action) => action.enabled);
   return (
-    <ul className="divide-y divide-line border-y border-line">
-      {tool.reasons.map((reason) => {
-        const steps: { key: string; mark: ReactNode; name: string }[] = [
-          { key: 'you', mark: <PersonMark name={personName} size="small" />, name: 'You' },
-          ...(reason.included ? [{ key: 'inner', mark: <GroupMark size="small" />, name: reason.included }] : []),
-          ...(reason.type === 'person' ? [] : [{ key: 'group', mark: <GroupMark size="small" />, name: reason.name }]),
-          { key: 'tool', mark: <ToolMark slug={tool.slug} name={tool.name} size="small" />, name: tool.name },
-        ];
-        return (
-          <li key={reason.grantId} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 py-3">
-            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5" aria-hidden="true">
-              {steps.map((step, index) => (
-                <Fragment key={step.key}>
-                  {index > 0 && <span className="h-px w-5 bg-ink" />}
-                  <span className="flex items-center gap-1.5 font-medium">
-                    {step.mark}
-                    {step.name}
-                  </span>
-                </Fragment>
-              ))}
-            </div>
-            <p className="text-soft">
-              {yourReason(reason)}. {levelLabel[reason.level]}.
-            </p>
+    <div className="border-y border-line py-4">
+      {hasActions && tool.level && (
+        <div className="mb-4 max-w-xl">
+          <Chain
+            person={personName}
+            viewer={personName}
+            agent={YOUR_APP}
+            tool={tool}
+            owner={tool.owner.name ?? 'The owner'}
+            state="open"
+            note={levelLabel[tool.level]}
+          />
+        </div>
+      )}
+      <ul className="grid gap-1 text-soft">
+        {tool.reasons.map((reason) => (
+          <li key={reason.grantId}>
+            {yourReason(reason)}. {levelLabel[reason.level]}.
           </li>
-        );
-      })}
-    </ul>
+        ))}
+      </ul>
+    </div>
   );
 }

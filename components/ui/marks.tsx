@@ -13,6 +13,7 @@ function tileFor(name: string) {
 
 const sizes = { small: 'size-6', normal: 'size-8.5', large: 'size-12' };
 const letters = { small: 'text-[11px]', normal: 'text-sm', large: 'text-xl' };
+const people = { small: 'size-3.5', normal: 'size-5', large: 'size-7' };
 const initials = { small: 'text-[10px]', normal: 'text-xs', large: 'text-base' };
 
 type Size = keyof typeof sizes;
@@ -36,8 +37,8 @@ export function PersonMark({ name, size = 'normal' }: { name: string; size?: Siz
       aria-hidden="true"
       className={`grid flex-none place-items-center rounded-full border border-edge bg-fill font-semibold ${sizes[size]} ${initials[size]}`}
     >
-      <AvatarFallback>
-        {isRole(name) ? <PersonIcon className="size-[55%]" /> : `${words[0].charAt(0)}${last}`.toUpperCase()}
+      <AvatarFallback className="grid place-items-center">
+        {isRole(name) ? <PersonIcon className={people[size]} /> : `${words[0].charAt(0)}${last}`.toUpperCase()}
       </AvatarFallback>
     </Avatar>
   );

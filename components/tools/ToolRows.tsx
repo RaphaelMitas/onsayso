@@ -153,7 +153,7 @@ export function SleepingToolRow({ tool }: ToolProps) {
   );
 }
 
-export function TurnOnButton({ tool }: { tool: Pick<HomeTool, 'id' | 'name' | 'status'> }) {
+export function TurnOnButton({ tool }: { tool: Pick<HomeTool, 'id' | 'slug' | 'name' | 'status'> }) {
   const { me } = useViewer();
   const update = useMutation(api.tools.update);
   const { run, pending, problem } = useRun();
@@ -161,7 +161,7 @@ export function TurnOnButton({ tool }: { tool: Pick<HomeTool, 'id' | 'name' | 's
   const turnOn = () =>
     run(async () => {
       await update({ toolId: tool.id, status: 'active' });
-      notify(`${tool.name} is on`);
+      notify(`${tool.name} is on`, { label: 'Choose who gets it', href: `/tools/${tool.slug}?tab=people` });
     });
   return (
     <>
