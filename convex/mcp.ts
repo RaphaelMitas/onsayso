@@ -276,8 +276,7 @@ async function perform(session: Session, name: string, input: unknown, turn: Tur
   const asked = turn.requestState<string>();
   if (asked) return await afterPage(session, asked, turn);
   if (name === 'find_tools') {
-    const found = await ctx.runQuery(internal.mcpData.find, { personId, agent, ...findTools.parse(input ?? {}) });
-    return reply(JSON.stringify(found, null, 2));
+    return reply(await ctx.runQuery(internal.mcpData.find, { personId, agent, ...findTools.parse(input ?? {}) }));
   }
   if (name === 'request_access') {
     const { tool: slug, action, input: tried = {}, ...rest } = lenientRequestAccess.parse(input);

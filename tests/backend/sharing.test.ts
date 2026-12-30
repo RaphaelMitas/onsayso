@@ -108,6 +108,42 @@ describe('a tool shared from a computer', () => {
     expect(await enabled()).toEqual(['find_part']);
   });
 
+  test('the input of a real MCP server, with $schema and $defs, works everywhere', async () => {
+    const { as, join, share, connectorId, personId, agentOf } = await newOffice();
+    await join();
+    const inputSchema = JSON.stringify({
+      $schema: 'https://json-schema.org/draft/2020-12/schema',
+      type: 'object',
+      properties: { part: { $ref: '#/$defs/part' } },
+      required: ['part'],
+      $defs: { part: { type: 'string' } },
+    });
+    await share([
+      {
+        ...parts,
+        actions: [
+          { ...find, inputSchema },
+          { ...order, inputSchema },
+        ],
+      },
+    ]);
+    const actions = [
+      { remoteName: 'find_part', level: 'look' as const, check: 'run' as const },
+      { remoteName: 'order_part', level: 'change' as const, check: 'ask' as const },
+    ];
+    const add = { connectorId, offer: 'parts-list', ownerId: await personId('omar'), actions };
+    await as('jonas').mutation(api.connectors.addTool, add);
+    for (const person of ['omar', 'mira']) {
+      const { call, names } = await agentOf(person);
+      expect(await names()).toContain('find_tools');
+      const found = await call('find_tools', { words: 'parts' });
+      expect(found).toMatchObject({ failed: false, text: expect.stringContaining('#/$defs/part') });
+    }
+    const { call } = await agentOf('omar');
+    expect((await call('parts-list_find_part', { part: 7 })).text).toContain('part');
+    expect((await call('parts-list_order_part', { part: 'bell' })).text).toMatch(/OK|\/checks\//);
+  });
+
   test('an AI app sees nothing of it before an admin adds it, and has no way to add it', async () => {
     const { as, join, share, agentOf } = await newOffice();
     await join();

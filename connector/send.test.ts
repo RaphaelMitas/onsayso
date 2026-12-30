@@ -60,6 +60,15 @@ describe('connector requests', () => {
     expect(await send(request, 'look')).toEqual({ ok: false, problem: expect.any(String), detail: 'Oops' });
   });
 
+  test('a certificate nobody trusts means that nothing was sent, also for a change', async () => {
+    vi.stubGlobal('fetch', async () => {
+      throw new TypeError('fetch failed', { cause: { code: 'DEPTH_ZERO_SELF_SIGNED_CERT' } });
+    });
+    const outcome = await send(new Request('https://docks.local/', { method: 'POST' }), 'change');
+    expect(outcome).toMatchObject({ ok: false, problem: expect.stringContaining('nothing happened') });
+    expect(outcome).not.toHaveProperty('ended');
+  });
+
   test('filled bodies cannot add fields', () => {
     expect(fillBody({ note: '{dock}' }, { dock: '","admin":true' })).toEqual({ note: '","admin":true' });
   });

@@ -7,7 +7,7 @@ import { firstFree } from '../convex/lib/numbered.ts';
 import type { Outcome } from '../convex/lib/outcome.ts';
 import { clip } from '../convex/lib/outcome.ts';
 import type { Run, ServerConfig } from './config.ts';
-import { MAX_DETAIL, neverArrived, UNCLEAR } from './send.ts';
+import { MAX_DETAIL, neverSent, UNCLEAR } from './send.ts';
 
 const STARTS_WITHIN_MS = 120_000;
 export const MAX_NAME = 30;
@@ -80,9 +80,7 @@ function wayTo(run: Run) {
 
 function whyNot(run: Run, error: unknown) {
   if ('url' in run) {
-    return neverArrived(error)
-      ? 'Nothing answers at this address.'
-      : 'There is no MCP server that answers at this address.';
+    return neverSent(error)?.problem ?? 'There is no MCP server that answers at this address.';
   }
   const isUnknown = error instanceof Error && 'code' in error && error.code === 'ENOENT';
   if (isUnknown) return `This computer does not know the command "${run.command}".`;

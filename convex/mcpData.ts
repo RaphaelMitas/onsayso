@@ -162,9 +162,9 @@ function actionCard(each: AgentAction, person: string, owner: string) {
 
 export const find = internalQuery({
   args: { personId: v.id('people'), agent, words: v.string() },
-  handler: async (ctx, { personId, agent: calling, words }) => {
+  handler: async (ctx, { personId, agent: calling, words }): Promise<string> => {
     const person = await ctx.db.get('people', personId);
-    if (!person) return [];
+    if (!person) return '[]';
     const wanted = termsOf(words);
     const tools = await toolsForAgent(ctx, { person, agent: calling, tools: await visibleTools(ctx) });
     const rows = tools.map(({ tool, held, actions }) => {
@@ -173,7 +173,7 @@ export const find = internalQuery({
     });
     const matching = rows.filter(({ score }) => score > 0);
     const found = (matching.length > 0 ? matching : rows).sort((a, b) => b.score - a.score).slice(0, MAX_FOUND);
-    return await Promise.all(
+    const cards = await Promise.all(
       found.map(async ({ tool, held, actions }) => {
         const owner = (await nameOf(ctx, tool.ownerId)) ?? 'The owner';
         return {
@@ -186,6 +186,7 @@ export const find = internalQuery({
         };
       }),
     );
+    return JSON.stringify(cards, null, 2);
   },
 });
 

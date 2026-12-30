@@ -84,6 +84,7 @@ export function openSharing({ terminal, office, mcpAddress, isSlugFree }: Setup)
     say(
       `${shown.length > 0 ? 'Type a number, or paste' : 'Paste'} a curl line, a web address, or the command of an MCP server.`,
     );
+    if (shared().length === 0) say(dim('For example: curl http://wiki.local/search?q=holiday'));
   }
 
   const isOnsayso = (run: Run) =>
@@ -106,7 +107,8 @@ export function openSharing({ terminal, office, mcpAddress, isSlugFree }: Setup)
       const onlyLooks = `${looks} only ${looks === 1 ? 'looks' : 'look'} things up`;
       say(`${bold(name)} is offered: ${plural(actions.length, 'action', 'actions')}, ${onlyLooks}.`);
       const secrets = secretsOf(run);
-      if (secrets.length > 0) say(dim(`${plain(secrets.join(', '))} stays on this computer.`));
+      if (secrets.length > 0)
+        say(dim(`${plain(secrets.join(', '))} stays here. Everyone who gets the tool works with it.`));
       if (left > 0) say(`It has ${left} more. Only the first ${tools.length} are offered.`);
       sayNext();
     } catch (error) {
@@ -196,7 +198,7 @@ export function openSharing({ terminal, office, mcpAddress, isSlugFree }: Setup)
       say(`It answered: ${dim(plain(clip(outcome.text)).slice(0, SHOWN_ANSWER))}`);
       return true;
     }
-    say(`${outcome.problem} ${dim(plain(outcome.detail ?? '').slice(0, SHOWN_ANSWER))}`);
+    say(`${outcome.problem} ${dim(plain(outcome.detail ?? '').slice(0, SHOWN_ANSWER))}`.trim());
     return (await isYes('Offer it anyway?', false)) ? false : null;
   }
 
