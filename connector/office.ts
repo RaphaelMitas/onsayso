@@ -50,24 +50,25 @@ export function openOffice({ config: first, announce, save, say }: Way) {
 
   const tellAll = async () => await announce([...offers.values()]);
 
+  const isShared = (slug: string) => [...config.tools, ...config.servers].some((entry) => entry.slug === slug);
+
   async function offerTool(tool: ToolConfig) {
     const results = [];
     for (const action of tool.actions) {
       const result = await tryAction(action, config.secrets);
       if (result) results.push(result.ok);
     }
+    if (!isShared(tool.slug)) return;
     offers.set(tool.slug, { ...offerOf(tool), isAnswering: results.length > 0 ? results.every(Boolean) : undefined });
   }
 
-  async function offerServer(entry: ServerConfig, server: Server) {
+  async function askServer(entry: ServerConfig, server: Server) {
     const { tools } = await server.list();
     const names = namesFor(
       tools.map(({ name }) => name),
       entry.names,
     );
-    const next = { ...entry, names, actions: actionsFrom(tools, names) };
-    offers.set(entry.slug, offerOfServer(next, true));
-    return next;
+    return { ...entry, names, actions: actionsFrom(tools, names) };
   }
 
   function keepServer(slug: string, server: Server) {
@@ -86,13 +87,15 @@ export function openOffice({ config: first, announce, save, say }: Way) {
     if (!entry || !server) return;
     const wasAnswering = offers.get(slug)?.isAnswering;
     try {
-      const next = await offerServer(entry, server);
+      const next = await askServer(entry, server);
+      if (servers.get(slug) !== server) return;
+      offers.set(slug, offerOfServer(next, true));
       const isChanged = JSON.stringify(next) !== JSON.stringify(entry);
       if (isChanged) keep({ ...config, servers: config.servers.map((each) => (each.slug === slug ? next : each)) });
       if (isChanged || !wasAnswering) await tellAll();
       if (isChanged) say(`${entry.name} changed what it can do. New and changed actions are off until someone looks.`);
     } catch (error) {
-      if (wasAnswering === false) return;
+      if (wasAnswering === false || servers.get(slug) !== server) return;
       offers.set(slug, offerOfServer(entry, false));
       await tellAll();
       say(`${entry.name} does not start: ${messageOf(error)}`);
@@ -128,7 +131,8 @@ export function openOffice({ config: first, announce, save, say }: Way) {
     shareServer: async (entry: ServerConfig, server: Server) => {
       keepServer(entry.slug, server);
       try {
-        const next = await offerServer(entry, server);
+        const next = await askServer(entry, server);
+        offers.set(entry.slug, offerOfServer(next, true));
         await tellAll();
         keep({ ...config, servers: withAdded(config.servers, next) });
       } catch (error) {
@@ -156,12 +160,13 @@ export function openOffice({ config: first, announce, save, say }: Way) {
     stopSharing: async (slug: string) => {
       const known = [...config.tools, ...config.servers].find((entry) => entry.slug === slug);
       if (!known) return null;
-      offers.delete(slug);
-      await tellAll();
-      await servers.get(slug)?.close();
-      servers.delete(slug);
       const others = (entry: { slug: string }) => entry.slug !== slug;
+      const server = servers.get(slug);
+      servers.delete(slug);
+      offers.delete(slug);
       keep({ ...config, tools: config.tools.filter(others), servers: config.servers.filter(others) });
+      await tellAll();
+      await server?.close();
       return known.name;
     },
 

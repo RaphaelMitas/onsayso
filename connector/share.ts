@@ -64,11 +64,8 @@ export function openSharing({ terminal, office, mcpAddress, isSlugFree }: Setup)
     shown = findServers().filter(({ run }) => !known.has(JSON.stringify(run)) && !isOnsayso(run));
     say();
     if (shared().length > 0) {
-      say(
-        `${bold('Shared')}  ${shared()
-          .map(({ name }) => plain(name))
-          .join(', ')}`,
-      );
+      const names = shared().map(({ name }) => plain(name));
+      say(`${bold('Shared')}  ${names.join(', ')}  ${dim(`To end one, type: stop ${names[0]}`)}`);
       say();
     }
     if (shown.length > 0) {
@@ -99,8 +96,8 @@ export function openSharing({ terminal, office, mcpAddress, isSlugFree }: Setup)
     try {
       const { about, tools, left } = await server.list();
       if (tools.length === 0) throw new Error('It started, but it offers no actions.');
-      const usual = plain(about?.title ?? humanise(key));
-      const name = asksName ? plain(await ask('What should people call it?', usual)) : usual;
+      const known = humanise(key);
+      const name = plain(asksName ? await ask('What should people call it?', about?.title ?? known) : known);
       const slug = await freeSlug(name);
       const description = summaryOf(plain(about?.description ?? '')) || deedsIn(tools.map(titleOf));
       const entry = { slug, name, description, run, names: {}, actions: [] };
@@ -122,7 +119,7 @@ export function openSharing({ terminal, office, mcpAddress, isSlugFree }: Setup)
 
   async function askMarked({ pieces }: Pasted): Promise<Marked[]> {
     if (pieces.length === 0) return [];
-    say('Which part changes from time to time?');
+    say('Which part changes each time? The AI app will fill it in.');
     pieces.forEach(({ value, place, key }, index) => {
       say(
         `${String(index + 1).padStart(3)}  ${plain(String(value))}${place === 'path' ? '' : dim(`  (${plain(key)})`)}`,
@@ -167,7 +164,7 @@ export function openSharing({ terminal, office, mcpAddress, isSlugFree }: Setup)
     say();
     const marked = await askMarked(request);
     const title = plain(await ask('What does it do?', guessTitle(request, marked)));
-    const level = (await isYes('Does it change anything?', request.method !== 'GET')) ? 'change' : 'look';
+    const level = (await isYes('Does it only look something up?', request.method === 'GET')) ? 'look' : 'change';
     const sibling = office
       .config()
       .tools.find(({ actions }) => actions.some(({ url }) => new URL(url.split('{')[0]).origin === request.origin));
@@ -177,7 +174,7 @@ export function openSharing({ terminal, office, mcpAddress, isSlugFree }: Setup)
     const { secrets, headersFromEnv } = placeSecrets(tool.slug, request.headers);
     const action = actionFrom(request, { marked, name, title, level, headersFromEnv });
     const isAnswering = await isWorking(action, secrets);
-    if (isAnswering === null) return;
+    if (isAnswering === null) return say('Not shared.');
     const isAdded = await office.shareTool({ ...tool, actions: [...tool.actions, action] }, secrets, isAnswering);
     say(`${bold(title)} is offered as part of ${bold(plain(tool.name))}.`);
     if (isAdded) say('It starts switched off. Turn it on in the browser, in the settings of the tool.');

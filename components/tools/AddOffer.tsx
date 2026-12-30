@@ -1,5 +1,4 @@
 import { useMutation } from 'convex/react';
-import type { FunctionReturnType } from 'convex/server';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { api } from '@/convex/_generated/api';
@@ -13,17 +12,19 @@ import { PersonPicker } from '../ui/PersonPicker';
 import { Status } from '../ui/Status';
 import type { AppAction, Chosen } from './ActionPicker';
 import { ActionPicker, choicesOf } from './ActionPicker';
+import type { Connector } from './isOnline';
 
-export type Connector = FunctionReturnType<typeof api.connectors.list>[number];
 export type Offer = Connector['offers'][number];
 
 function asAppAction({ name, title, description, level }: Offer['actions'][number]): AppAction {
   const risk = riskOf({ slug: name.toUpperCase(), tags: [] });
   const isEveryday = level === 'look' && !risk;
-  return { remoteName: name, title, summary: summaryOf(description), level, risk, isEveryday };
+  const summary = summaryOf(description);
+  return { remoteName: name, title, summary: summary === `${title}.` ? '' : summary, level, risk, isEveryday };
 }
 
-export function OfferState({ offer }: { offer: Offer }) {
+export function OfferState({ offer, isOffline }: { offer: Offer; isOffline: boolean }) {
+  if (isOffline) return <Status tone="no">Offline</Status>;
   if (offer.isAnswering === undefined) return <Status tone="off">Not tried yet</Status>;
   return offer.isAnswering ? <Status tone="ok">It answers</Status> : <Status tone="no">It does not answer</Status>;
 }
@@ -64,8 +65,7 @@ export function AddOffer({ connector, offer, onClose }: { connector: Connector; 
       {...state}
     >
       <p className="text-soft">
-        Everything is off until you pick it. If an action only looks things up is what the tool says about itself, so
-        change it if you know better.
+        Nothing is on until you pick it. The tool itself says what only looks things up. Change that if you know better.
       </p>
       <ActionPicker actions={offer.actions.map(asAppAction)} chosen={chosen} onChange={setChosen} />
       <p>

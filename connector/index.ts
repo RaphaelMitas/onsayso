@@ -126,7 +126,7 @@ client.onUpdate(
   stop,
 );
 
-for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
   process.once(signal, async () => {
     await Promise.allSettled(running.values());
     await office.close();

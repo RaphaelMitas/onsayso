@@ -18,8 +18,9 @@ const back = { href: '/', label: 'Tools' };
 export default function NewToolPage() {
   const { me } = useViewer();
   const adding = useAdding();
-  const hasWish = useSearchParams().has('wish');
-  const [picked, setPicked] = useState<Kind | null>(hasWish && !me.isAdmin ? 'wish' : null);
+  const wanted = useSearchParams();
+  const first = me.isAdmin ? wanted.has('office') && 'office' : wanted.has('wish') && 'wish';
+  const [picked, setPicked] = useState<Kind | null>(first || null);
   if (!adding) return <PageLoading />;
   if (!adding.canAdd) {
     return (

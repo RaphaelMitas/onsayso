@@ -68,7 +68,7 @@ export function requestFor(
   });
 }
 
-function neverArrived(error: unknown) {
+export function neverArrived(error: unknown) {
   if (!(error instanceof Error)) return false;
   const { cause } = error;
   return typeof cause === 'object' && cause !== null && 'code' in cause && NEVER_ARRIVED.includes(String(cause.code));

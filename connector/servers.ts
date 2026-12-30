@@ -7,7 +7,7 @@ import { firstFree } from '../convex/lib/numbered.ts';
 import type { Outcome } from '../convex/lib/outcome.ts';
 import { clip } from '../convex/lib/outcome.ts';
 import type { Run, ServerConfig } from './config.ts';
-import { MAX_DETAIL, UNCLEAR } from './send.ts';
+import { MAX_DETAIL, neverArrived, UNCLEAR } from './send.ts';
 
 const STARTS_WITHIN_MS = 120_000;
 export const MAX_NAME = 30;
@@ -78,6 +78,17 @@ function wayTo(run: Run) {
   return { transport, lastWords: () => words.trim().split('\n').at(-1) ?? '' };
 }
 
+function whyNot(run: Run, error: unknown) {
+  if ('url' in run) {
+    return neverArrived(error)
+      ? 'Nothing answers at this address.'
+      : 'There is no MCP server that answers at this address.';
+  }
+  const isUnknown = error instanceof Error && 'code' in error && error.code === 'ENOENT';
+  if (isUnknown) return `This computer does not know the command "${run.command}".`;
+  return 'This command starts, but it is no MCP server.';
+}
+
 export function openServer(run: Run) {
   let current: Promise<Client> | null = null;
   let onChanged = () => {};
@@ -97,8 +108,7 @@ export function openServer(run: Run) {
     } catch (error) {
       await client.close().catch(() => {});
       if (error instanceof UnauthorizedError) throw new Error('It wants a sign-in of its own, which cannot be shared.');
-      const reason = lastWords() || (error instanceof Error ? error.message : '');
-      throw new Error(reason || 'It did not answer.');
+      throw new Error(lastWords() || whyNot(run, error));
     }
   }
 

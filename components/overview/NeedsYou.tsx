@@ -3,12 +3,20 @@ import Link from 'next/link';
 import type { api } from '@/convex/_generated/api';
 import { peopleWords, plural } from '@/convex/lib/describe';
 import { firstName, joinWords } from '@/lib/words';
+import type { Connector } from '../tools/isOnline';
 import { ButtonLink } from '../ui/Button';
 import { Row, Rows } from '../ui/Rows';
 
 type Needs = FunctionReturnType<typeof api.overview.week>['needs'];
 type Looped = FunctionReturnType<typeof api.loops.recent>;
-type Waiting = { looped: Looped; requests: number; others: number; checks: number; agreements: number };
+type Waiting = {
+  looped: Looped;
+  requests: number;
+  others: number;
+  checks: number;
+  agreements: number;
+  offline: Connector[];
+};
 type Task = { key: string; title: string; detail?: string; button: string; href: string };
 
 const SHOWN = 5;
@@ -47,6 +55,13 @@ function tasksIn(needs: Needs, waiting: Waiting): Task[] {
           },
         ]
       : []),
+    ...waiting.offline.map(({ id, name, offers }) => ({
+      key: id,
+      title: `The connector ${name} is offline`,
+      detail: `AI apps can’t use ${joinWords(offers.filter(({ added }) => added).map((offer) => offer.name))} until it runs again.`,
+      button: 'Start it again',
+      href: '/tools/new?office',
+    })),
     ...waiting.looped.map(({ id, person, detail }) => ({
       key: id,
       title: person ? `${person.name}: ${detail}` : detail,

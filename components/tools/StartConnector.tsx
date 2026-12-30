@@ -15,8 +15,9 @@ import { Problem } from '../ui/Message';
 import { Row, Rows, Tag } from '../ui/Rows';
 import type { Tone } from '../ui/Status';
 import { Status } from '../ui/Status';
-import type { Connector, Offer } from './AddOffer';
+import type { Offer } from './AddOffer';
 import { AddOffer, OfferState } from './AddOffer';
+import type { Connector } from './isOnline';
 
 type System = 'unix' | 'windows';
 export type Command = FunctionReturnType<typeof api.connectors.create>;
@@ -163,9 +164,9 @@ function Shared({ connector, onAdd }: { connector: Connector; onAdd: (offer: Off
   );
 }
 
-type OfferRowProps = { offer: Offer; onAdd: (offer: Offer) => void; isMain?: boolean };
+type OfferRowProps = { offer: Offer; onAdd: (offer: Offer) => void; isMain?: boolean; isOffline?: boolean };
 
-export function OfferRow({ offer, onAdd, isMain = false }: OfferRowProps) {
+export function OfferRow({ offer, onAdd, isMain = false, isOffline = false }: OfferRowProps) {
   return (
     <Row
       mark={<ToolMark slug={offer.slug} name={offer.name} />}
@@ -173,7 +174,7 @@ export function OfferRow({ offer, onAdd, isMain = false }: OfferRowProps) {
       href={offer.added ? `/tools/${offer.slug}` : undefined}
       meta={
         <>
-          <OfferState offer={offer} />
+          <OfferState offer={offer} isOffline={isOffline} />
           <span aria-hidden="true"> · </span>
           {plural(offer.actions.length, 'action', 'actions')}
         </>

@@ -14,14 +14,12 @@ import { notify } from '../ui/Notice';
 import { RowsLoading, Section } from '../ui/Page';
 import { Row, Rows } from '../ui/Rows';
 import { Status } from '../ui/Status';
-import type { Connector, Offer } from './AddOffer';
+import type { Offer } from './AddOffer';
 import { AddOffer } from './AddOffer';
+import type { Connector } from './isOnline';
+import { isOnline } from './isOnline';
 import type { Command } from './StartConnector';
 import { FollowConnector, NewConnector, OfferRow, StartAgain } from './StartConnector';
-
-const ONLINE_MS = 90_000;
-
-const isOnline = ({ lastSeenAt }: Connector, now: number) => lastSeenAt !== null && now - lastSeenAt < ONLINE_MS;
 
 export function AddOfficeTool() {
   const connectors = useQuery(api.connectors.list);
@@ -124,12 +122,13 @@ function ConnectorRow({ connector, onCommand }: ConnectorRowProps) {
 }
 
 function Offers({ connector }: { connector: Connector }) {
+  const now = useNow();
   const [offer, setOffer] = useState<Offer | null>(null);
   return (
     <Section title={`Tools from ${connector.name}`}>
       <Rows>
         {connector.offers.map((candidate) => (
-          <OfferRow key={candidate.slug} offer={candidate} onAdd={setOffer} />
+          <OfferRow key={candidate.slug} offer={candidate} isOffline={!isOnline(connector, now)} onAdd={setOffer} />
         ))}
       </Rows>
       {offer && <AddOffer connector={connector} offer={offer} onClose={() => setOffer(null)} />}

@@ -8,6 +8,7 @@ import { NeedsYou } from '@/components/overview/NeedsYou';
 import { FinishedPilots, Pilot } from '@/components/overview/Pilot';
 import { changesFact } from '@/components/report/changesFact';
 import { useViewer } from '@/components/shell/viewer';
+import { isMissed } from '@/components/tools/isOnline';
 import { ButtonLink } from '@/components/ui/Button';
 import { Numbers } from '@/components/ui/Numbers';
 import { Missing, Page, PageLoading, Section } from '@/components/ui/Page';
@@ -17,6 +18,7 @@ import { api } from '@/convex/_generated/api';
 import { plural } from '@/convex/lib/describe';
 import { lessonOf } from '@/convex/lib/nextStep';
 import { lastDays, timesOf } from '@/lib/dates';
+import { useNow } from '@/lib/useNow';
 
 export default function OverviewPage() {
   const { me } = useViewer();
@@ -26,13 +28,15 @@ export default function OverviewPage() {
   const requests = useQuery(api.requests.counts);
   const looped = useQuery(api.loops.recent, me.isAdmin ? {} : 'skip');
   const agreements = useQuery(api.settings.notices)?.toAgree ?? 0;
+  const connectors = useQuery(api.connectors.list, me.isAdmin ? {} : 'skip');
+  const rightNow = useNow();
   const checks = useWaitingCount();
   if (!me.isAdmin) {
     return (
       <Missing title="Only admins can open this page">Your own tools and requests are on your start page.</Missing>
     );
   }
-  if (!week || !requests || !looped) return <PageLoading title="This week" />;
+  if (!week || !requests || !looped || !connectors) return <PageLoading title="This week" />;
   const { needs, changed, numbers, month, minPeople, pilot, finished } = week;
   const missing = `Hidden, because fewer than ${minPeople} people are behind it so far.`;
   return (
@@ -40,7 +44,14 @@ export default function OverviewPage() {
       <Section title="Needs you" aside={<ButtonLink href="/wishes">Wishes for new tools</ButtonLink>}>
         <NeedsYou
           needs={needs}
-          waiting={{ looped, requests: requests.yours, others: requests.others, checks, agreements }}
+          waiting={{
+            looped,
+            requests: requests.yours,
+            others: requests.others,
+            checks,
+            agreements,
+            offline: connectors.filter((connector) => isMissed(connector, rightNow)),
+          }}
         />
       </Section>
       {pilot && <Pilot pilot={pilot} />}

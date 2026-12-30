@@ -79,13 +79,17 @@ Good to know before real use:
 
 ## Office tools
 
-An admin creates a connector under "Add a tool" and runs one command on a machine inside the network:
+Under "Add a tool", "Only in the office", an admin gets one command. Paste it into a terminal on a computer that stays on and can reach the tools, in any empty folder. It needs Node 22 or newer, and nothing from this repository.
+
+It asks there what to share: an MCP server it finds on that computer, the command or address of another one, or a tool with a web address, for which you paste one `curl` line. The app follows along and offers "Add". Later, `node onsayso.mjs` in the same folder starts it again.
+
+It only connects outward. What it may call is saved on that computer in `connector.json`, together with the keys, and only that computer can change it. The app gets the names of the actions and their answers. New and changed actions are off until someone picks them.
+
+You can also write the file by hand, see `examples/dock-console/connector.json`:
 
 ```bash
 CONNECTOR_KEY=... CONVEX_URL=... node connector/index.ts --config connector.json
 ```
-
-It only connects outward. The config file lists exactly which addresses it may call, and the app can only ask for those by name. See `examples/dock-console/connector.json`.
 
 A tool's own website can ask who may come in. Send the key from the tool's settings page as `Authorization: Bearer ...` to your Convex site address, the one that ends in `.convex.site`:
 
