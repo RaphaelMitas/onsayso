@@ -11,6 +11,8 @@ export const subject = v.union(
 
 export const actionCheck = v.union(v.literal('run'), v.literal('ask'), v.literal('always'), v.literal('people'));
 
+export const actionChoices = v.array(v.object({ remoteName: v.string(), level, check: actionCheck }));
+
 export const agentChoice = v.union(v.literal('run'), v.literal('ask'), v.literal('never'));
 
 export const agent = v.object({ name: v.string(), verified: v.boolean(), keyId: v.optional(v.id('agentKeys')) });
@@ -354,6 +356,7 @@ export default defineSchema({
   connectors: defineTable({
     name: v.string(),
     keyHash: v.string(),
+    keyUntil: v.optional(v.number()),
     revoked: v.boolean(),
     lastSeenAt: v.optional(v.number()),
     offers: v.array(
@@ -362,6 +365,7 @@ export default defineSchema({
         name: v.string(),
         description: v.string(),
         webUrl: v.optional(v.string()),
+        isAnswering: v.optional(v.boolean()),
         actions: v.array(
           v.object({
             name: v.string(),

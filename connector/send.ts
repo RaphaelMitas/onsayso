@@ -6,9 +6,9 @@ import type { ActionConfig } from './config.ts';
 type Input = Record<string, unknown>;
 type Json = ActionConfig['body'];
 
-const MAX_DETAIL = 2000;
+export const MAX_DETAIL = 2000;
 const FIELD = /\{(\w+)\}/g;
-const UNCLEAR = 'It is not clear if this went through. Look there before you try again.';
+export const UNCLEAR = 'It is not clear if this went through. Look there before you try again.';
 const NEVER_ARRIVED = ['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'EHOSTUNREACH', 'ENETUNREACH'];
 
 const asText = (value: unknown) =>

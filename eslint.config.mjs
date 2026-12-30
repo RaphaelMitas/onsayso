@@ -41,5 +41,5 @@ export default defineConfig([
       ],
     },
   },
-  globalIgnores(['convex/_generated']),
+  globalIgnores(['convex/_generated', 'public/onsayso.mjs']),
 ]);

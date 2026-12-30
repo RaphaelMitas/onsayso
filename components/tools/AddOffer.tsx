@@ -1,0 +1,78 @@
+import { useMutation } from 'convex/react';
+import type { FunctionReturnType } from 'convex/server';
+import { useRouter } from 'next/navigation';
+import { useState } from 'react';
+import { api } from '@/convex/_generated/api';
+import { riskOf, summaryOf } from '@/convex/lib/actionAdvice';
+import { useRun } from '@/lib/useRun';
+import { useViewer } from '../shell/viewer';
+import { ConfirmDialog, Dialog } from '../ui/Dialog';
+import { ToolMark } from '../ui/marks';
+import type { PickedPerson } from '../ui/PersonPicker';
+import { PersonPicker } from '../ui/PersonPicker';
+import { Status } from '../ui/Status';
+import type { AppAction, Chosen } from './ActionPicker';
+import { ActionPicker, choicesOf } from './ActionPicker';
+
+export type Connector = FunctionReturnType<typeof api.connectors.list>[number];
+export type Offer = Connector['offers'][number];
+
+function asAppAction({ name, title, description, level }: Offer['actions'][number]): AppAction {
+  const risk = riskOf({ slug: name.toUpperCase(), tags: [] });
+  const isEveryday = level === 'look' && !risk;
+  return { remoteName: name, title, summary: summaryOf(description), level, risk, isEveryday };
+}
+
+export function OfferState({ offer }: { offer: Offer }) {
+  if (offer.isAnswering === undefined) return <Status tone="off">Not tried yet</Status>;
+  return offer.isAnswering ? <Status tone="ok">It answers</Status> : <Status tone="no">It does not answer</Status>;
+}
+
+export function AddOffer({ connector, offer, onClose }: { connector: Connector; offer: Offer; onClose: () => void }) {
+  const addTool = useMutation(api.connectors.addTool);
+  const { run, ...state } = useRun();
+  const router = useRouter();
+  const { me } = useViewer();
+  const [owner, setOwner] = useState<PickedPerson | null>(null);
+  const [chosen, setChosen] = useState<Chosen>({});
+  if (!owner) {
+    return (
+      <Dialog title={`Who should run ${offer.name}?`} onClose={onClose}>
+        <p className="text-soft">This person decides who gets the tool.</p>
+        <PersonPicker label="Find a person" onPick={setOwner} />
+      </Dialog>
+    );
+  }
+  const confirm = () =>
+    run(async () => {
+      const { slug } = await addTool({
+        connectorId: connector.id,
+        offer: offer.slug,
+        ownerId: owner.id,
+        actions: choicesOf(chosen),
+      });
+      router.push(`/tools/${slug}`);
+    });
+  return (
+    <ConfirmDialog
+      title={`What may AI apps do in ${offer.name}?`}
+      mark={<ToolMark slug={offer.slug} name={offer.name} />}
+      confirm={`Add ${offer.name}`}
+      disabled={Object.keys(chosen).length === 0}
+      onConfirm={() => void confirm()}
+      onClose={onClose}
+      {...state}
+    >
+      <p className="text-soft">
+        Everything is off until you pick it. If an action only looks things up is what the tool says about itself, so
+        change it if you know better.
+      </p>
+      <ActionPicker actions={offer.actions.map(asAppAction)} chosen={chosen} onChange={setChosen} />
+      <p>
+        {owner.id === me.id
+          ? 'You decide who gets it. If there are other admins, one of them has to open it for you.'
+          : `${owner.name} runs it and can use it right away. Nobody else can until it is opened for them.`}
+      </p>
+    </ConfirmDialog>
+  );
+}

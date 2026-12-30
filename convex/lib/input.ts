@@ -1,6 +1,7 @@
 import { CfWorkerJsonSchemaValidator } from '@modelcontextprotocol/server/validators/cf-worker';
 import type { JsonSchemaType } from '@modelcontextprotocol/server';
 import type { Doc } from '../_generated/dataModel';
+import { humanise } from './describe';
 
 const MAX_INPUT = 100_000;
 
@@ -42,15 +43,6 @@ export function inputProblem(schema: string, input: string) {
   if (wrong) return wrong;
   const gaps = gapsIn(schema, input);
   return gaps.length > 0 ? `Missing: ${gapWords(gaps)}.` : null;
-}
-
-function humanise(name: string) {
-  const words = name
-    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
-    .replace(/[_-]+/g, ' ')
-    .trim()
-    .toLowerCase();
-  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 const asText = (value: unknown) => (typeof value === 'string' ? value : JSON.stringify(value));

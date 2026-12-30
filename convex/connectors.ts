@@ -6,29 +6,35 @@ import type { MutationCtx, QueryCtx } from './_generated/server';
 import { action, env, internalMutation, mutation, query } from './_generated/server';
 import { actionChanges } from './lib/changeWords';
 import { DEMO_OFFICE } from './lib/demoCompany';
-import { openForOwner } from './lib/openAccess';
+import { mcpAddress } from './lib/links';
+import { openForOwner, passSelfGain } from './lib/openAccess';
 import { askAgainAsChange } from './lib/becomeChange';
 import { refuse } from './lib/refuse';
 import { handOver } from './lib/successors';
 import { hashOf, newSecret } from './lib/secrets';
 import { log, requireAdmin } from './lib/viewer';
-import schema from './schema';
-import { actionsOf, toolCalled } from './tools';
+import schema, { actionChoices } from './schema';
+import { actionsOf, MAX_ACTIONS, toolCalled } from './tools';
 
 const offers = schema.tables.connectors.validator.fields.offers;
 type Offer = Infer<typeof offers>[number];
+type Choices = Infer<typeof actionChoices>;
 
 type ConnectorCard = {
   id: Id<'connectors'>;
   name: string;
   lastSeenAt: number | null;
+  isWaiting: boolean;
   offers: (Offer & { added: boolean })[];
 };
 
 const MAX_CONNECTORS = 100;
 const MAX_TOOLS = 100;
+const UNUSED_KEY_MS = 60 * 60 * 1000;
+const HASH = /^[0-9a-f]{64}$/;
 const SLUG = /^[a-z0-9-]{1,30}$/;
 const ACTION = /^[a-z0-9_]{1,30}$/;
+const TOO_OLD = 'This command is too old. Make a new one in the app.';
 const defaultCheck = { look: 'run', change: 'ask' } as const;
 
 export async function connectorWith(ctx: QueryCtx, key: string) {
@@ -37,7 +43,9 @@ export async function connectorWith(ctx: QueryCtx, key: string) {
     .query('connectors')
     .withIndex('by_key', (q) => q.eq('keyHash', keyHash))
     .unique();
-  return connector && !connector.revoked ? connector : refuse('This connector key is not valid.');
+  if (!connector || connector.revoked) refuse('This connector key is not valid.');
+  if (connector.keyUntil && connector.keyUntil < Date.now()) refuse(TOO_OLD);
+  return connector;
 }
 
 async function toolsThrough(ctx: QueryCtx, connectorId: Id<'connectors'>) {
@@ -61,6 +69,7 @@ export const list = query({
             id: connector._id,
             name: connector.name,
             lastSeenAt: connector.lastSeenAt ?? null,
+            isWaiting: connector.keyUntil !== undefined,
             offers: connector.offers.map((offer) => ({ ...offer, added: added.has(offer.slug) })),
           };
         }),
@@ -68,11 +77,22 @@ export const list = query({
   },
 });
 
+type NewKey = { connectorId: Id<'connectors'>; key: string; url: string };
+
 export const create = action({
   args: { name: v.string() },
-  handler: async (ctx, { name }): Promise<{ connectorId: Id<'connectors'>; key: string; url: string }> => {
+  handler: async (ctx, { name }): Promise<NewKey> => {
     const key = newSecret('klc');
     const connectorId = await ctx.runMutation(internal.connectors.save, { name, keyHash: await hashOf(key) });
+    return { connectorId, key, url: env.CONVEX_CLOUD_URL };
+  },
+});
+
+export const renew = action({
+  args: { connectorId: v.id('connectors') },
+  handler: async (ctx, { connectorId }): Promise<NewKey> => {
+    const key = newSecret('klc');
+    await ctx.runMutation(internal.connectors.replaceKey, { connectorId, keyHash: await hashOf(key) });
     return { connectorId, key, url: env.CONVEX_CLOUD_URL };
   },
 });
@@ -82,10 +102,50 @@ export const save = internalMutation({
   handler: async (ctx, { name, keyHash }): Promise<Id<'connectors'>> => {
     const admin = await requireAdmin(ctx);
     if (!name.trim()) refuse('Enter a name.');
-    const connectorId = await ctx.db.insert('connectors', { name: name.trim(), keyHash, revoked: false, offers: [] });
+    const connectorId = await ctx.db.insert('connectors', {
+      name: name.trim(),
+      keyHash,
+      keyUntil: Date.now() + UNUSED_KEY_MS,
+      revoked: false,
+      offers: [],
+    });
     const detail = `Made a key for the office connector ${name.trim()}`;
     await log(ctx, { kind: 'connector.changed', actorId: admin._id, detail });
     return connectorId;
+  },
+});
+
+async function connectorToChange(ctx: QueryCtx, connectorId: Id<'connectors'>) {
+  const connector = (await ctx.db.get('connectors', connectorId)) ?? refuse('This connector no longer exists.');
+  if (env.DEMO_JWKS && connector.name === DEMO_OFFICE) refuse('The demo needs this connector.');
+  return connector;
+}
+
+export const replaceKey = internalMutation({
+  args: { connectorId: v.id('connectors'), keyHash: v.string() },
+  handler: async (ctx, { connectorId, keyHash }) => {
+    const admin = await requireAdmin(ctx);
+    const connector = await connectorToChange(ctx, connectorId);
+    if (connector.revoked) refuse('This connector no longer exists.');
+    await ctx.db.patch('connectors', connectorId, {
+      keyHash,
+      keyUntil: Date.now() + UNUSED_KEY_MS,
+      lastSeenAt: undefined,
+    });
+    const detail = `Made a new key for the office connector ${connector.name}`;
+    await log(ctx, { kind: 'connector.changed', actorId: admin._id, detail });
+  },
+});
+
+export const join = mutation({
+  args: { key: v.string(), keyHash: v.string() },
+  handler: async (ctx, { key, keyHash }): Promise<void> => {
+    if (!HASH.test(keyHash)) refuse('This key is not right.');
+    const connector = await connectorWith(ctx, key);
+    if (!connector.keyUntil) refuse('This command was already used. Make a new one in the app.');
+    await ctx.db.patch('connectors', connector._id, { keyHash, keyUntil: undefined });
+    const detail = `The office connector ${connector.name} was started with its command`;
+    await log(ctx, { kind: 'connector.changed', detail });
   },
 });
 
@@ -93,8 +153,7 @@ export const revoke = mutation({
   args: { connectorId: v.id('connectors') },
   handler: async (ctx, { connectorId }): Promise<void> => {
     const admin = await requireAdmin(ctx);
-    const connector = (await ctx.db.get('connectors', connectorId)) ?? refuse('This connector no longer exists.');
-    if (env.DEMO_JWKS && connector.name === DEMO_OFFICE) refuse('The demo needs this connector.');
+    const connector = await connectorToChange(ctx, connectorId);
     if (connector.revoked) return;
     await ctx.db.patch('connectors', connectorId, { revoked: true });
     const detail = `Took back the key of the office connector ${connector.name}`;
@@ -160,9 +219,33 @@ async function relink(ctx: MutationCtx, tool: Doc<'tools'>, connectorId: Id<'con
   await applyOffer(ctx, tool, offer, old ? old.offers.find(({ slug }) => slug === tool.slug) : undefined);
 }
 
+async function turnOn(
+  ctx: MutationCtx,
+  { toolId, offer, choices }: { toolId: Id<'tools'>; offer: Offer; choices: Choices },
+) {
+  const loosened: string[] = [];
+  const rows = new Map((await actionsOf(ctx, toolId)).map((row) => [row.remoteName, row]));
+  for (const { remoteName, level, check } of choices) {
+    const row = rows.get(remoteName);
+    const offered = offer.actions.find(({ name }) => name === remoteName);
+    if (!row || !offered) refuse('The connector no longer offers one of these actions.');
+    await ctx.db.patch('actions', row._id, { level, check, enabled: true });
+    if (level === 'look' && offered.level === 'change') loosened.push(row.title);
+  }
+  return loosened;
+}
+
 export const addTool = mutation({
-  args: { connectorId: v.id('connectors'), offer: v.string(), ownerId: v.id('people') },
-  handler: async (ctx, { connectorId, offer: slug, ownerId }): Promise<{ slug: string; ownerHasAccess: boolean }> => {
+  args: {
+    connectorId: v.id('connectors'),
+    offer: v.string(),
+    ownerId: v.id('people'),
+    actions: v.optional(actionChoices),
+  },
+  handler: async (
+    ctx,
+    { connectorId, offer: slug, ownerId, actions: choices = [] },
+  ): Promise<{ slug: string; ownerHasAccess: boolean }> => {
     const admin = await requireAdmin(ctx);
     const connector = await ctx.db.get('connectors', connectorId);
     if (!connector || connector.revoked) refuse('This connector no longer exists.');
@@ -180,6 +263,11 @@ export const addTool = mutation({
     if (existing) {
       if (!(await isFree(ctx, existing))) refuse(`There is already a tool with the address "${slug}".`);
       await relink(ctx, existing, connectorId, offer);
+      const loosened = await turnOn(ctx, { toolId: existing._id, offer, choices });
+      if (loosened.length > 0) {
+        const detail = `${admin.name}: Only looks things up now: ${loosened.join(', ')}`;
+        await passSelfGain(ctx, { actor: admin, toolId: existing._id, detail });
+      }
       await log(ctx, {
         kind: 'tool.changed',
         actorId: admin._id,
@@ -190,9 +278,11 @@ export const addTool = mutation({
       return await added(existing._id);
     }
 
-    const { actions, ...details } = offer;
+    const { name, description, actions } = offer;
     const toolId = await ctx.db.insert('tools', {
-      ...details,
+      slug,
+      name,
+      description,
       ...webPageOf(offer),
       ownerId,
       connectorId,
@@ -207,9 +297,10 @@ export const addTool = mutation({
         toolId,
         remoteName: offered.name,
         check: defaultCheck[offered.level],
-        enabled: true,
+        enabled: false,
       });
     }
+    await turnOn(ctx, { toolId, offer, choices });
     await log(ctx, {
       kind: 'tool.added',
       actorId: admin._id,
@@ -223,6 +314,7 @@ export const addTool = mutation({
 function checkOffer({ slug, webUrl, actions }: Offer) {
   if (!SLUG.test(slug)) refuse(`"${slug}" can only have small letters, digits and dashes.`);
   if (webUrl !== undefined && !/^https?:\/\//.test(webUrl)) refuse(`The web address of ${slug} must start with http.`);
+  if (actions.length > MAX_ACTIONS) refuse(`${slug} can have at most ${MAX_ACTIONS} actions.`);
   for (const { name, inputSchema } of actions) {
     if (!ACTION.test(name)) refuse(`"${name}" can only have small letters, digits and underscores.`);
     const parsed: { type?: unknown } = JSON.parse(inputSchema);
@@ -233,11 +325,11 @@ function checkOffer({ slug, webUrl, actions }: Offer) {
 
 export const announce = mutation({
   args: { key: v.string(), offers },
-  handler: async (ctx, { key, offers: next }) => {
+  handler: async (ctx, { key, offers: next }): Promise<{ name: string; mcpAddress: string; added: string[] }> => {
     const connector = await connectorWith(ctx, key);
     next.forEach(checkOffer);
     if (new Set(next.map(({ slug }) => slug)).size < next.length) refuse('Two tools have the same name.');
-    await ctx.db.patch('connectors', connector._id, { offers: next, lastSeenAt: Date.now() });
+    await ctx.db.patch('connectors', connector._id, { offers: next, lastSeenAt: Date.now(), keyUntil: undefined });
     for (const offer of next) {
       const tool = await toolCalled(ctx, offer.slug);
       if (!tool) continue;
@@ -246,6 +338,17 @@ export const announce = mutation({
         await applyOffer(ctx, tool, offer, before);
       } else if (env.DEMO_JWKS && (await isFree(ctx, tool))) await relink(ctx, tool, connector._id, offer);
     }
+    const added = (await toolsThrough(ctx, connector._id)).map(({ slug }) => slug);
+    return { name: connector.name, mcpAddress: mcpAddress(), added };
+  },
+});
+
+export const isSlugFree = query({
+  args: { key: v.string(), slug: v.string() },
+  handler: async (ctx, { key, slug }): Promise<boolean> => {
+    const connector = await connectorWith(ctx, key);
+    const tool = await toolCalled(ctx, slug);
+    return !tool || tool.connectorId === connector._id || (await isFree(ctx, tool));
   },
 });
 
