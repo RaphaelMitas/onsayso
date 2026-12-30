@@ -3,9 +3,9 @@
 import { useAction, useMutation, useQuery } from 'convex/react';
 import { useState } from 'react';
 import { api } from '@/convex/_generated/api';
+import { plural } from '@/convex/lib/describe';
 import { nameHere, startHere, useAbilityHere, useEndpointHere } from '@/lib/thisDevice';
 import { useRun } from '@/lib/useRun';
-import { joinWords } from '@/lib/words';
 import { Button } from '../ui/Button';
 import { PhoneIcon } from '../ui/icons';
 import { Problem } from '../ui/Message';
@@ -18,6 +18,11 @@ function useTellMeHere() {
   return async () => {
     await add({ ...(await startHere(() => loadKey({}))), name: nameHere() });
   };
+}
+
+function whereWords(names: string[], isOnHere: boolean) {
+  if (!isOnHere) return names.length === 1 ? names[0] : plural(names.length, 'device', 'devices');
+  return names.length === 1 ? 'this device' : `this device and ${names.length - 1} more`;
 }
 
 export function TellMe({ children }: { children: string }) {
@@ -37,13 +42,17 @@ export function TellMe({ children }: { children: string }) {
     if (ability === 'needsHomeScreen') return setOpen('homeScreen');
     if (await run(tellMeHere)) setOpen('messages');
   };
-  const names = devices.map((device) => (device.endpoint === endpoint ? 'this device' : device.name));
   return (
     <div className="grid gap-2">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-3 rounded-xl border border-line px-4 py-3">
         <PhoneIcon className="size-5 text-soft" />
         <p role="status" className="min-w-0 flex-1 basis-40">
-          {devices.length > 0 ? `You get a message on ${joinWords(names)} when something needs you.` : children}
+          {devices.length > 0
+            ? `You get a message on ${whereWords(
+                devices.map(({ name }) => name),
+                isOnHere,
+              )} when something needs you.`
+            : children}
         </p>
         <div className={`flex flex-wrap gap-2 ${isOnHere ? '' : 'max-sm:w-full max-sm:*:flex-1'}`}>
           {devices.length > 0 && <Button onClick={() => setOpen('messages')}>Change</Button>}
