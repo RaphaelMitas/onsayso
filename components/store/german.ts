@@ -28,6 +28,7 @@ export const inGerman = (facts: StoreFacts): StoreText => ({
       'Änderungen an Zugängen, Gruppen, Werkzeugen, Vertretungen und Einstellungen, wer sie gemacht hat und wen sie betreffen.',
       'Ihr Name, Ihre dienstliche E-Mail-Adresse, Ihr Team, Ihre Gruppen, die Kennung Ihres WorkOS-Kontos, ob Sie Admin oder gesperrt sind, und wer Sie bis wann vertritt.',
       'Ihre verbundenen KI-Apps: ihre Namen, die Namen Ihrer persönlichen Schlüssel, wann sie zuletzt genutzt wurden und was Sie ihnen in welchem Werkzeug erlauben. Auch, wann eine angehalten wurde, weil sie festzuhängen schien.',
+      'Wenn Sie Mitteilungen einschalten: die Adresse, die Ihr Browser uns für jedes Gerät gibt, dessen Name, zum Beispiel „Chrome on Mac“, und ob eine Mitteilung sagen darf, worum es geht.',
       'Zahlen ohne Namen: wie oft jedes Werkzeug im Monat genutzt wird und über welche KI-Apps, und wie viele Anfragen und Änderungen es gab. Bis zum Monatsende speichern wir auch, wer welches Werkzeug genutzt hat und wer eine KI-App genutzt hat, damit etwas ändern wollte oder auf eine Anfrage ein Ja bekommen hat. Während eines Pilotbetriebs speichern wir dasselbe für dessen Gruppe und Werkzeuge, bis er endet. Das dient nur dazu, Personen zu zählen.',
       'Das Ergebnis eines Pilotbetriebs: die Gruppe, ihre Größe, die Werkzeuge, Zahlen ohne Namen, die Entscheidung und welcher Admin sie festgehalten hat.',
       'Wenn jemand Ihre Aufzeichnung öffnet oder nachsieht, was in einem Werkzeug passiert ist: wer, wann, warum, wonach gesucht wurde und wer zugestimmt hat.',
@@ -62,6 +63,7 @@ export const inGerman = (facts: StoreFacts): StoreText => ({
     points: [
       `Ihre Aktivitäten werden nach ${dayWords(facts.retentionDays)} gelöscht, ebenso KI-Apps, mit denen Sie sich angemeldet, die Sie aber so lange nicht genutzt haben. Eine kürzere Frist wird 7 Tage vorher angekündigt.`,
       'Solange eine Aktion läuft oder auf Ihr Ja wartet, können ihre Einzelheiten vollständig gespeichert sein. Das gilt auch für eine Aktion, die Sie angefragt haben, bis 10 Minuten nach der Antwort oder bis 15 Minuten nach der Nutzung der Erlaubnis dafür. Brauchte sie Ihr Ja, werden die Einzelheiten und die Antwort 15 Minuten nach dem Ende gelöscht.',
+      'Ein Gerät für Mitteilungen bleibt gespeichert, bis Sie es entfernen, sich dort abmelden oder gesperrt werden, oder bis es nicht mehr erreichbar ist.',
       'Anfragen, Wünsche, Änderungen, wer Ihre Aufzeichnung angesehen hat, die Namen Ihrer Schlüssel und die Zahlen ohne Namen bleiben. Sie bleiben auch dann, wenn Sie das Unternehmen verlassen, zusammen mit Ihrem Namen.',
     ],
   },
@@ -92,6 +94,10 @@ export const inGerman = (facts: StoreFacts): StoreText => ({
             },
           ]
         : []),
+      {
+        name: 'Hersteller Ihres Browsers',
+        what: 'Nur wenn Sie Mitteilungen einschalten. Google, Apple, Mozilla oder Microsoft bringt sie auf Ihr Gerät und sieht, dass und wann eine geschickt wurde. Der Text ist verschlüsselt, nur Ihr Gerät kann ihn lesen.',
+      },
     ],
     note: 'Die KI-App, die Sie nutzen, gehört nicht zu dieser App. Was sie speichert, hängt von ihr und ihren Einstellungen ab.',
   },

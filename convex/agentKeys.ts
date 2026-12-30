@@ -12,6 +12,7 @@ import { connectedApps, firstSeen, keysOf, MAX_KEYS, signInsOf } from './lib/con
 import { agentOf, endCall, notConnected } from './lib/gateway';
 import { endPass, livePassesOf } from './lib/passes';
 import { refuse } from './lib/refuse';
+import { forgetDevices } from './lib/ring';
 import { hashOf, newSecret } from './lib/secrets';
 import { log, requireAdmin, requirePerson } from './lib/viewer';
 import { endSignIns } from './lib/workosApps';
@@ -74,6 +75,7 @@ async function stopAgents(ctx: MutationCtx, personId: Id<'people'>) {
 
 export async function shutOut(ctx: MutationCtx, personId: Id<'people'>) {
   await stopAgents(ctx, personId);
+  await forgetDevices(ctx, personId);
   for (const pass of await livePassesOf(ctx, personId)) await endPass(ctx, pass, 'the access was paused');
 }
 

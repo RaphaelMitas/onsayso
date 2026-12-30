@@ -33,6 +33,8 @@ const SAME_MOMENT_MS = 1000;
 const QUIET_MS = 20 * 60_000;
 const OLD_MS = 6 * 60 * 60_000;
 const tables = Object.keys(schema.tables) as (keyof typeof schema.tables)[];
+const KEPT: typeof tables = ['connectors', 'devices', 'pushKeys'];
+const DEVICE_MS = 60 * 60_000;
 
 function requireDemo() {
   if (!env.DEMO_JWKS) refuse('Demo mode is off.');
@@ -51,7 +53,7 @@ async function clear(ctx: MutationCtx) {
   for (const connector of await ctx.db.query('connectors').take(CLEAR_LIMIT)) {
     if (connector.name !== DEMO_OFFICE) await ctx.db.delete('connectors', connector._id);
   }
-  for (const table of tables.filter((name) => name !== 'connectors')) {
+  for (const table of tables.filter((name) => !KEPT.includes(name))) {
     for (const row of await ctx.db.query(table).take(CLEAR_LIMIT)) await ctx.db.delete(table, row._id);
   }
 }
@@ -252,10 +254,30 @@ export const wireOffice = internalMutation({
   },
 });
 
+async function devicesNow(ctx: MutationCtx) {
+  const devices = await ctx.db.query('devices').take(CLEAR_LIMIT);
+  return await Promise.all(
+    devices.map(async ({ _id, personId }) => ({ _id, key: (await ctx.db.get('people', personId))?.subject })),
+  );
+}
+
+async function giveBackDevices(ctx: MutationCtx, devices: Awaited<ReturnType<typeof devicesNow>>) {
+  for (const { _id, key } of devices) {
+    const person = await ctx.db
+      .query('people')
+      .withIndex('by_subject', (q) => q.eq('subject', key))
+      .first();
+    if (key && person) await ctx.db.patch('devices', _id, { personId: person._id });
+    else await ctx.db.delete('devices', _id);
+  }
+}
+
 async function refill(ctx: MutationCtx) {
+  const devices = await devicesNow(ctx);
   const wiring = await currentWiring(ctx);
   await clear(ctx);
   await fill(ctx, wiring);
+  await giveBackDevices(ctx, devices);
 }
 
 export const startOver = mutation({
@@ -281,6 +303,11 @@ export const tidyUp = internalMutation({
   args: {},
   handler: async (ctx) => {
     if (!isPublicDemo()) return;
+    const oldDevices = await ctx.db
+      .query('devices')
+      .withIndex('by_creation_time', (q) => q.lt('_creationTime', Date.now() - DEVICE_MS))
+      .take(CLEAR_LIMIT);
+    for (const { _id } of oldDevices) await ctx.db.delete('devices', _id);
     const filledAt = (await ctx.db.query('settings').first())?._creationTime ?? 0;
     const touchedAt = await lastTouched(ctx);
     const isUntouched = touchedAt - filledAt < SAME_MOMENT_MS;

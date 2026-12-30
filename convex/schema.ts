@@ -351,6 +351,19 @@ export default defineSchema({
     .index('by_person', ['personId', 'status'])
     .index('by_call', ['callId']),
 
+  pushKeys: defineTable({ publicKey: v.string(), privateKey: v.string() }),
+
+  devices: defineTable({
+    personId: v.id('people'),
+    endpoint: v.string(),
+    p256dh: v.string(),
+    auth: v.string(),
+    name: v.string(),
+    saysMore: v.boolean(),
+  })
+    .index('by_person', ['personId'])
+    .index('by_endpoint', ['endpoint']),
+
   connectors: defineTable({
     name: v.string(),
     keyHash: v.string(),

@@ -8,19 +8,23 @@ import { levelWords } from './lib/describe';
 import type { Mail } from './lib/email';
 import { mail, sendMails } from './lib/email';
 import { firstName, nameOf } from './lib/present';
-import { awaitsAnswer, isForAsker, replacedLabel, writerOf } from './lib/requestFacts';
+import { awaitsAnswer, isForAsker, passOf, replacedLabel, writerOf } from './lib/requestFacts';
 import type { AskOutcome } from './lib/requestNews';
 import { goOnWords } from './lib/requestNews';
 import { SCRIPTED_AGENT } from './lib/scriptedAgent';
+import { ring } from './lib/ring';
 import { otherAdmins, tell } from './lib/tell';
 import { deciderOf } from './lib/viewer';
 import type { WhileAway } from './lib/whileAway';
+import { waitingChecks } from './checks';
 import { actionsOf } from './tools';
 
 const DAY = 24 * 60 * 60 * 1000;
 const MAX_REMINDERS = 5;
 const MAX_AT_ONCE = 50;
 const MAX_LOOKED_AT = 1000;
+const AI_APP_TURN_MS = 8000;
+const LOOK_INSIDE = 'Open it to see what it is about.';
 
 const dayFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' });
 
@@ -85,18 +89,39 @@ const news = {
   answer: (name: string, tool: string) => `${name} answered your question about ${tool}`,
 } satisfies Record<Exclude<AskOutcome, 'same'>, (name: string, tool: string, wanted: string) => string>;
 
+async function ringAbout(
+  ctx: MutationCtx,
+  people: Doc<'people'>[],
+  { request, tool }: Loaded,
+  { quiet, full }: { quiet: string; full: string },
+) {
+  const label = tool.logInputs ? request.attempt?.label : undefined;
+  await ring(ctx, people, {
+    quiet: { title: quiet, text: LOOK_INSIDE },
+    full: { title: full, text: label ?? 'Open it to read more.' },
+    path: `/requests/${request._id}`,
+    lastsMs: DAY,
+  });
+}
+
 export async function requestMade(ctx: MutationCtx, requestId: Id<'requests'>, outcome: keyof typeof news = 'new') {
   const waiting = await loadWaiting(ctx, requestId);
   if (!waiting) return;
   const { request, person, tool, decider, admins } = waiting;
   const wanted = await wish(ctx, waiting);
-  await tell(ctx, decider ? [decider.person] : admins, {
-    subject: news[outcome](firstName(person.name), tool.name, wanted),
+  const name = firstName(person.name);
+  const deciders = decider ? [decider.person] : admins;
+  const subject = news[outcome](name, tool.name, wanted);
+  if (outcome === 'new')
+    await ringAbout(ctx, deciders, waiting, { quiet: `${name} needs your decision`, full: subject });
+  if (outcome === 'answer') await ringAbout(ctx, deciders, waiting, { quiet: `${name} answered you`, full: subject });
+  await tell(ctx, deciders, {
+    subject,
     lines: [
       ...forAsker(waiting),
       ...(decider?.standsInFor ? [`You decide for ${decider.standsInFor.name} at the moment.`] : []),
       `${person.name} wants to ${wanted}.`,
-      `This would let ${firstName(person.name)} ${levelWords[request.level]}.`,
+      `This would let ${name} ${levelWords[request.level]}.`,
       ...wantedOnce(waiting),
     ],
     quote: reasonOf(request),
@@ -119,8 +144,10 @@ export async function questionAsked(ctx: MutationCtx, requestId: Id<'requests'>)
   const question = found?.request.question;
   if (!found || !question) return;
   const by = firstName((await nameOf(ctx, question.by)) ?? 'Someone');
+  const subject = `${by} has a question about ${found.tool.name}`;
+  await ringAbout(ctx, [found.person], found, { quiet: `${by} has a question for you`, full: subject });
   await tellAsker(ctx, found, {
-    subject: `${by} has a question about ${found.tool.name}`,
+    subject,
     lines: [`${by} wants to know more before deciding. Your request stays open.`],
     quote: { label: `${by} asks:`, text: question.text },
     button: { label: 'Answer', path: `/requests/${requestId}` },
@@ -138,6 +165,30 @@ export async function answerTakenBack(ctx: MutationCtx, requestId: Id<'requests'
   await tellAsker(ctx, found, { subject, lines: [`${subject}. The earlier answer no longer counts.`] });
 }
 
+async function deciderNames(ctx: QueryCtx, { decidedBy, decidedFor }: Doc<'requests'>) {
+  const by = firstName((await nameOf(ctx, decidedBy)) ?? 'Someone');
+  const owner = await nameOf(ctx, decidedFor);
+  return { by, decider: owner ? `${by} for ${firstName(owner)}` : by };
+}
+
+export const ringAnswer = internalMutation({
+  args: { requestId: v.id('requests') },
+  handler: async (ctx, { requestId }) => {
+    const found = await loadRequest(ctx, requestId);
+    if (!found) return;
+    const { request, person, tool } = found;
+    const { status, decidedAt = 0 } = request;
+    if (status !== 'approved' && status !== 'declined') return;
+    const newChecks = (await waitingChecks(ctx, person._id)).filter((check) => check._creationTime >= decidedAt);
+    if (newChecks.length > 0 || (await passOf(ctx, request)) === 'used') return;
+    const { by, decider } = await deciderNames(ctx, request);
+    const isYes = status === 'approved';
+    const did = !isYes ? 'did not open' : request.openedOnce ? 'said yes, once, in' : 'opened';
+    const words = { quiet: `${by} said ${isYes ? 'yes' : 'no'}`, full: `${decider} ${did} ${tool.name}` };
+    await ringAbout(ctx, [person], found, words);
+  },
+});
+
 export async function requestDecided(ctx: MutationCtx, requestId: Id<'requests'>) {
   const found = await loadRequest(ctx, requestId);
   if (found?.request.agent === SCRIPTED_AGENT) {
@@ -145,9 +196,8 @@ export async function requestDecided(ctx: MutationCtx, requestId: Id<'requests'>
   }
   if (!found || found.request.decidedBy === found.person._id) return;
   const { request, tool } = found;
-  const by = firstName((await nameOf(ctx, request.decidedBy)) ?? 'Someone');
-  const owner = await nameOf(ctx, request.decidedFor);
-  const decider = owner ? `${by} for ${firstName(owner)}` : by;
+  const { by, decider } = await deciderNames(ctx, request);
+  await ctx.scheduler.runAfter(AI_APP_TURN_MS, internal.notify.ringAnswer, { requestId });
   const wrote = request.note ? { label: `${by} wrote:`, text: request.note } : undefined;
   if (request.status === 'declined') {
     const subject = `${decider} did not open ${tool.name}`;
@@ -301,4 +351,11 @@ async function requestOverdue(ctx: MutationCtx, requestId: Id<'requests'>) {
   const silent = `${decider?.person.name ?? (await nameOf(ctx, tool.ownerId)) ?? ''} has not answered yet. As an admin you can decide too.`;
   await tell(ctx, decider ? [decider.person] : [], { ...message, lines: [...forAsker(waiting), asked] });
   await tell(ctx, admins, { ...message, lines: [...forAsker(waiting), asked, silent] });
+  const isFirstForAdmins = decider !== null && request.reminders === 1;
+  if (isFirstForAdmins) {
+    await ringAbout(ctx, admins, waiting, {
+      quiet: `${firstName(person.name)} still needs a decision`,
+      full: message.subject,
+    });
+  }
 }

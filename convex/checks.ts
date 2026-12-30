@@ -11,9 +11,11 @@ import { agentOf, endCall, recordCall, ruleOn, startCall } from './lib/gateway';
 import { appLink } from './lib/links';
 import { factsOf, inputProblem, labelOf, readInput } from './lib/input';
 import { exactInput, openPass } from './lib/passes';
+import { limits } from './lib/limits';
 import { nameOf } from './lib/present';
 import { refuse } from './lib/refuse';
 import { reasonsOf } from './lib/requestFacts';
+import { ring } from './lib/ring';
 import { requirePerson } from './lib/viewer';
 import schema from './schema';
 
@@ -37,6 +39,7 @@ type CheckCard = {
 };
 
 const CHECK_MS = 15 * 60_000;
+const TOGETHER_MS = 2 * 60_000;
 const MAX_WAITING = 20;
 const GONE = 'This check no longer exists.';
 
@@ -59,6 +62,22 @@ export async function messageFor(
     : `${label} needs your OK: ${appLink(`/checks/${_id}`)}`;
 }
 
+async function ringFor(
+  ctx: MutationCtx,
+  { check, words, agent, others }: { check: Doc<'checks'>; words: string; agent: Agent; others: Doc<'checks'>[] },
+) {
+  const person = await ctx.db.get('people', check.personId);
+  const cameWithOthers = others.some(({ _creationTime }) => check._creationTime - _creationTime < TOGETHER_MS);
+  if (!person || cameWithOthers || !(await limits.limit(ctx, 'checkRings', { key: person._id })).ok) return;
+  const title = `${agent.name} needs your OK`;
+  await ring(ctx, [person], {
+    quiet: { title, text: 'Nothing happens before you say yes.' },
+    full: { title, text: words },
+    path: `/checks/${check._id}`,
+    lastsMs: CHECK_MS,
+  });
+}
+
 export async function openCheck(
   ctx: MutationCtx,
   args: {
@@ -71,7 +90,7 @@ export async function openCheck(
     why?: string;
   },
 ) {
-  const { personId, action, input } = args;
+  const { personId, tool, action, input } = args;
   const exact = exactInput(input);
   const confirmLabel = labelOf(action, readInput(input));
   const waiting = await waitingChecks(ctx, personId);
@@ -89,6 +108,9 @@ export async function openCheck(
     expiresAt,
   });
   await ctx.scheduler.runAt(expiresAt, internal.checks.expire, { checkId });
+  const check = await ctx.db.get('checks', checkId);
+  const words = tool.logInputs ? confirmLabel : `${action.title} in ${tool.name}`;
+  if (check) await ringFor(ctx, { check, words, agent: args.agent, others: waiting });
   return { checkId, confirmLabel, message: await messageFor(ctx, { _id: checkId, personId }, confirmLabel) };
 }
 
