@@ -18,7 +18,7 @@ The request: "Swarm hard trying out ideas, coming back with only the best."
 ## Rounds
 
 | Round | What | Scores |
-| --- | --- | --- |
+| ----- | ---- | ------ |
 
 ## Decided on the way
 
