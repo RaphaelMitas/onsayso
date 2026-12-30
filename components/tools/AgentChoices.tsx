@@ -100,6 +100,11 @@ function ActionChoice({ tool, action, apps }: ActionChoiceProps) {
           {owner} {isYours ? 'want' : 'wants'} a check every time, so AI apps can’t just go ahead.
         </p>
       )}
+      {action.limitWords && (
+        <p className="mt-1.5 text-soft">
+          Goes ahead {action.limitWords}. Above that, {isYours ? 'you are' : `${owner} is`} asked each time.
+        </p>
+      )}
       {isForPeople && (
         <p id={noteId} className="mt-1.5 text-soft">
           {owner} {isYours ? 'keep' : 'keeps'} this for people. AI apps can’t do it.

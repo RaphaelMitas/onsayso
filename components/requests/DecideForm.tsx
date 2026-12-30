@@ -2,6 +2,7 @@
 
 import { useMutation } from 'convex/react';
 import type { FunctionArgs } from 'convex/server';
+import Link from 'next/link';
 import { useState } from 'react';
 import { useViewer } from '@/components/shell/viewer';
 import { api } from '@/convex/_generated/api';
@@ -19,7 +20,7 @@ import { GroupMark, PersonMark } from '../ui/marks';
 import { Hint, Problem } from '../ui/Message';
 import { notify } from '../ui/Notice';
 import { Status } from '../ui/Status';
-import { DecideFacts } from './DecideFacts';
+import { BeyondFacts, DecideFacts } from './DecideFacts';
 import { DecisionBar, DecisionButtons } from './DecisionBar';
 import { GroupMembers } from './GroupMembers';
 import { NoteDialog } from './NoteDialog';
@@ -47,9 +48,9 @@ export function DecideForm({ request, heading, news, onRead, onDecided }: Decide
   const [note, setNote] = useState('');
   const [writing, setWriting] = useState<'decline' | 'question' | null>(null);
 
-  const { person, tool, can, attempt, question } = request;
+  const { person, tool, can, attempt, question, beyond } = request;
   const name = firstName(person.name);
-  const isOnce = lasting === 'once' && attempt?.canOnce === true;
+  const isOnce = beyond !== null || (lasting === 'once' && attempt?.canOnce === true);
   const owner = firstName(tool.owner ?? 'the owner');
   const canGiveMore = request.canManage || request.level === 'change';
   const isLess = level === 'look' && request.level === 'change';
@@ -152,12 +153,25 @@ export function DecideForm({ request, heading, news, onRead, onDecided }: Decide
   const until = request.canManage ? 'until you close it' : `until ${owner} closes it`;
   const always = `${who}, ${until}: ${doing}, ${doors}.`;
   const lookUp = `It can also look up the same thing in ${tool.name}${attempt?.missing.length ? ` to find the ${joinWords(attempt.missing)}` : ''}, until 15 minutes after.`;
-  const once = `${attempt?.agent ?? 'The AI app'} may do exactly what is written above, one time.${request.level === 'change' ? ` ${lookUp}` : ''} Nothing else opens, also not in the browser.${attempt?.needsOk ? ` ${name} still has to say yes first.` : ''}`;
+  const onceWords = `${attempt?.agent ?? 'The AI app'} may do exactly what is written above, one time.${!beyond && request.level === 'change' ? ` ${lookUp}` : ''} ${beyond ? 'The limit stays as it is.' : 'Nothing else opens, also not in the browser.'}${attempt?.needsOk ? ` ${name} still has to say yes first.` : ''}`;
 
   return (
     <div className="grid gap-4">
       {heading && <Hint>{heading}</Hint>}
-      {attempt?.canOnce && (
+      {beyond && (
+        <Hint>
+          <span className="font-medium">{beyond.why}</span>{' '}
+          {request.canManage && (
+            <Link
+              href={`/tools/${tool.slug}?tab=actions&limit=${beyond.action}`}
+              className="underline underline-offset-3"
+            >
+              Change the limit
+            </Link>
+          )}
+        </Hint>
+      )}
+      {!beyond && attempt?.canOnce && (
         <Segmented<'always' | 'once'>
           label="How long is this for?"
           value={lasting}
@@ -171,7 +185,7 @@ export function DecideForm({ request, heading, news, onRead, onDecided }: Decide
       {showChoices && !isOnce && choices}
       <div className="grid gap-1">
         <p className="max-w-prose">
-          {isOnce ? once : always}{' '}
+          {isOnce ? onceWords : always}{' '}
           {!showChoices && !isOnce && (
             <Button look="quiet" className="-my-2.5 px-1! text-accent" onClick={() => setShowChoices(true)}>
               Change
@@ -185,7 +199,10 @@ export function DecideForm({ request, heading, news, onRead, onDecided }: Decide
           </p>
         )}
       </div>
-      {request.facts && (
+      {beyond?.lastDay && request.facts && (
+        <BeyondFacts request={request} facts={request.facts} lastDay={beyond.lastDay} />
+      )}
+      {!beyond && request.facts && (
         <DecideFacts request={request} facts={request.facts} level={isOnce ? null : level} isGroup={Boolean(group)} />
       )}
       <DecisionBar>

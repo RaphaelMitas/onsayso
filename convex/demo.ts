@@ -13,11 +13,13 @@ import {
   demoPeople,
   demoPilot,
   demoRecords,
+  demoRefunds,
   demoStatements,
   demoTimeBefore,
   demoTools,
   demoWishes,
 } from './lib/demoCompany';
+import { labelOf } from './lib/input';
 import { fillCounts } from './lib/demoNumbers';
 import { monthBefore } from './lib/months';
 import { isPublicDemo, spendPublicDemo } from './lib/publicDemo';
@@ -29,6 +31,8 @@ import { toolCalled } from './tools';
 
 const CLEAR_LIMIT = 4000;
 const DAY = 24 * 60 * 60_000;
+const BETWEEN_REFUNDS_MS = 40 * 60_000;
+const FIRST_REFUND_RIDE = 87_400;
 const SAME_MOMENT_MS = 1000;
 const QUIET_MS = 20 * 60_000;
 const OLD_MS = 6 * 60 * 60_000;
@@ -58,6 +62,30 @@ async function clear(ctx: MutationCtx) {
 
 function pick<T>(map: Map<string, T>, key: string) {
   return map.get(key) ?? refuse(`The demo company has no "${key}".`);
+}
+
+async function fillRefunds(ctx: MutationCtx, action: Doc<'actions'>, personId: Id<'people'>) {
+  const refunds = demoRefunds.flatMap(({ daysAgo, refunds: ofDay }) =>
+    ofDay.map(([amount, rider], index) => ({ amount, rider, ago: daysAgo * DAY - index * BETWEEN_REFUNDS_MS })),
+  );
+  for (const [index, { amount, rider, ago }] of refunds.entries()) {
+    const input = { ride: String(FIRST_REFUND_RIDE + index), rider, amount };
+    await ctx.db.insert('calls', {
+      personId,
+      toolId: action.toolId,
+      actionId: action._id,
+      toolName: 'Billing admin',
+      actionTitle: action.title,
+      agent: 'Claude',
+      agentVerified: true,
+      door: 'agent',
+      account: 'none',
+      inputs: JSON.stringify(input),
+      label: labelOf(action, input),
+      confirmedAt: Date.now() - ago,
+      status: 'done',
+    });
+  }
 }
 
 async function fill(ctx: MutationCtx, wiring?: Map<string, Wiring>) {
@@ -166,6 +194,7 @@ async function fill(ctx: MutationCtx, wiring?: Map<string, Wiring>) {
     .query('actions')
     .withIndex('by_tool', (q) => q.eq('toolId', billing).eq('name', 'create_refund'))
     .unique();
+  if (refund) await fillRefunds(ctx, refund, pick(people, 'greta'));
   await ctx.db.insert('requests', {
     personId: lena,
     toolId: billing,

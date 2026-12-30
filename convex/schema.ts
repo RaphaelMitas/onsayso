@@ -9,7 +9,11 @@ export const subject = v.union(
   v.object({ type: v.literal('person'), id: v.id('people') }),
 );
 
-export const actionCheck = v.union(v.literal('run'), v.literal('ask'), v.literal('always'), v.literal('people'));
+export const plainCheck = v.union(v.literal('run'), v.literal('ask'), v.literal('always'), v.literal('people'));
+
+export const actionCheck = v.union(plainCheck, v.literal('limit'));
+
+export const actionLimit = v.object({ field: v.string(), amount: v.number(), perDay: v.number() });
 
 export const agentChoice = v.union(v.literal('run'), v.literal('ask'), v.literal('never'));
 
@@ -211,6 +215,7 @@ export default defineSchema({
     description: v.string(),
     level,
     check: actionCheck,
+    limit: v.optional(actionLimit),
     enabled: v.boolean(),
     inputSchema: v.string(),
     remoteName: v.string(),
@@ -245,6 +250,7 @@ export default defineSchema({
     openedLevel: v.optional(level),
     openedFor: v.optional(subject),
     openedOnce: v.optional(v.boolean()),
+    beyondLimit: v.optional(v.string()),
     heldBefore: v.optional(v.union(level, v.null())),
     grantBefore: v.optional(
       v.object({
@@ -328,7 +334,8 @@ export default defineSchema({
   })
     .index('by_person', ['personId'])
     .index('by_app', ['agent', 'personId', 'agentVerified', 'keyId'])
-    .index('by_tool', ['toolId']),
+    .index('by_tool', ['toolId'])
+    .index('by_action', ['actionId', 'status']),
 
   checks: defineTable({
     callId: v.id('calls'),

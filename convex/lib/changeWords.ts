@@ -3,15 +3,17 @@ import type { Doc } from '../_generated/dataModel';
 import type { actionCheck, usageVisibility } from '../schema';
 import type { Level } from './access';
 import { plural } from './describe';
+import { wordsOfLimit } from './limitRule';
 
 export type Rules = Pick<Doc<'actions'>, 'level' | 'check'>;
 type Check = Infer<typeof actionCheck>;
 
-export const checkWords = {
+const checkWords = {
   run: 'AI apps go ahead',
   ask: 'ask the person first',
   always: 'always ask',
   people: 'people only, not AI apps',
+  limit: 'the owner decides each time',
 } satisfies Record<Check, string>;
 
 const effectWords = { look: 'looks things up', change: 'changes things' } satisfies Record<Level, string>;
@@ -22,11 +24,12 @@ const visibilityWords = {
   everyone: 'everyone',
 } satisfies Record<Infer<typeof usageVisibility>, string>;
 
-const strictness = { run: 0, ask: 1, always: 2, people: 3 } satisfies Record<Check, number>;
+const strictness = { run: 0, limit: 1, ask: 2, always: 3, people: 4 } satisfies Record<Check, number>;
 
 export const isStricter = (next: Check, before: Check) => strictness[next] > strictness[before];
 
 export function loosens(before: Rules, after: Rules) {
+  if (before.check === 'limit' && after.check === 'ask') return true;
   return isStricter(before.check, after.check) || (before.level === 'change' && after.level === 'look');
 }
 
@@ -39,14 +42,19 @@ export function changed(what: string, before: string, after: string) {
   return before === after ? [] : [`${what}: ${before}, now ${after}`];
 }
 
-type ActionPart = Partial<Pick<Doc<'actions'>, 'title' | 'level' | 'check' | 'enabled'>>;
+function checkOf(action: Doc<'actions'>) {
+  const words = wordsOfLimit(action);
+  return words ? `AI apps go ahead ${words}, above that the owner decides` : checkWords[action.check];
+}
+
+type ActionPart = Partial<Pick<Doc<'actions'>, 'title' | 'level' | 'check' | 'limit' | 'enabled'>>;
 
 export function actionChanges(before: Doc<'actions'>, change: ActionPart) {
   const after = { ...before, ...change };
   return [
     ...changed('Name of an action', quoted(before.title), quoted(after.title)),
     ...changed(after.title, effectWords[before.level], effectWords[after.level]),
-    ...changed(after.title, checkWords[before.check], checkWords[after.check]),
+    ...changed(after.title, checkOf(before), checkOf(after)),
     ...changed(after.title, onOff(before.enabled), onOff(after.enabled)),
   ];
 }

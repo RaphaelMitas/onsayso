@@ -5,6 +5,7 @@ import { internalMutation, internalQuery } from './_generated/server';
 import type { Level } from './lib/access';
 import { covers } from './lib/access';
 import { agoWords, levelWords } from './lib/describe';
+import { wordsOfLimit } from './lib/limitRule';
 import { appLink } from './lib/links';
 import { pausedProblem } from './lib/pause';
 import { nameOf } from './lib/present';
@@ -113,7 +114,7 @@ export const actions = internalQuery({
     return (await usableActions(ctx, person, calling)).map(({ tool, action, name }) => ({
       name,
       title: `${tool.name}: ${action.title}`,
-      description: action.description,
+      description: [action.description, limitAdvice({ tool, action }, personId)].filter(Boolean).join(' '),
       inputSchema: JSON.stringify(schemaWithWhy(action)),
       isLook: action.level === 'look',
     }));
@@ -132,6 +133,16 @@ const lockedAdvice = {
   change: 'Missing values are fine: the yes also covers looking up the same thing in this tool',
 } satisfies Record<Level, string>;
 
+function limitAdvice({ tool, action }: Pick<AgentAction, 'tool' | 'action'>, personId: Id<'people'>) {
+  if (action.check !== 'limit' || !action.limit) return '';
+  const { field } = action.limit;
+  const above =
+    tool.ownerId === personId
+      ? 'Anything above that runs after an OK.'
+      : 'The owner decides about anything above that, so then call request_access with this action and the full input.';
+  return `Goes ahead ${wordsOfLimit(action)}, with "${field}" as a plain number like 14.20. ${above} Do not split it, smaller parts are added together.`;
+}
+
 function ruleWords({ tool, action, held, name, rule }: AgentAction, person: string, owner: string) {
   if (action.check === 'people' && rule === 'never') {
     return `for people only, AI apps can't do it. ${covers(held, action.level) ? `${person} can do it in the browser` : `${owner} decides who can do it in the browser`}`;
@@ -147,14 +158,15 @@ function ruleWords({ tool, action, held, name, rule }: AgentAction, person: stri
   return words[rule];
 }
 
-function actionCard(each: AgentAction, person: string, owner: string) {
+function actionCard(each: AgentAction, person: Doc<'people'>, owner: string) {
   const { action, name, usable, rule } = each;
   return {
     action: name,
     title: action.title,
     level: action.level,
     usable,
-    now: ruleWords(each, person, owner),
+    now: ruleWords(each, person.name, owner),
+    ...(usable && action.check === 'limit' ? { limit: limitAdvice(each, person._id) } : {}),
     ...(usable ? { input: schemaWithWhy(action) } : {}),
     ...(rule === 'locked' ? { input: readSchema(action.inputSchema) } : {}),
   };
@@ -182,7 +194,7 @@ export const find = internalQuery({
           description: tool.description,
           access: held ? `open: ${levelWords[held]}` : 'locked',
           decides: owner,
-          actions: actions.map((each) => actionCard(each, person.name, owner)),
+          actions: actions.map((each) => actionCard(each, person, owner)),
         };
       }),
     );
@@ -248,7 +260,7 @@ export type Progress =
 
 async function nowOpen(ctx: QueryCtx, person: Doc<'people'>, tool: Doc<'tools'>) {
   const [{ actions }] = await toolsForAgent(ctx, { person, tools: [tool] });
-  return actions.filter(({ usable }) => usable).map((each) => actionCard(each, person.name, ''));
+  return actions.filter(({ usable }) => usable).map((each) => actionCard(each, person, ''));
 }
 
 async function openedText(ctx: QueryCtx, request: Doc<'requests'>, tool: Doc<'tools'>) {

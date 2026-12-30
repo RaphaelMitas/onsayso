@@ -104,6 +104,8 @@ async function allowedOnce(ctx: QueryCtx, { personId, actionId, input, status }:
   };
 }
 
+const canRemember = ({ check }: Doc<'actions'>) => check !== 'always' && check !== 'limit';
+
 async function checkCard(ctx: QueryCtx, check: Doc<'checks'>): Promise<CheckCard | null> {
   const call = await ctx.db.get('calls', check.callId);
   const action = await ctx.db.get('actions', check.actionId);
@@ -122,7 +124,7 @@ async function checkCard(ctx: QueryCtx, check: Doc<'checks'>): Promise<CheckCard
     why: call.why ?? null,
     allowed: await allowedOnce(ctx, check, call),
     problem: call.problem ?? null,
-    canRemember: action.check !== 'always' && call.agent !== UNKNOWN_AGENT,
+    canRemember: canRemember(action) && call.agent !== UNKNOWN_AGENT,
     createdAt: check._creationTime,
     expiresAt: check.expiresAt,
   };
@@ -183,7 +185,7 @@ async function askedBy(ctx: QueryCtx, { actionId, callId }: Doc<'checks'>) {
 
 async function assertCanRemember(ctx: QueryCtx, check: Doc<'checks'>) {
   const { action, call } = await askedBy(ctx, check);
-  if (action.check === 'always') refuse('The owner wants a check every time.');
+  if (!canRemember(action)) refuse('The owner wants a check every time.');
   if (call.agent === UNKNOWN_AGENT) refuse('This app did not say who it is, so it has to ask every time.');
 }
 

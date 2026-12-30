@@ -9,6 +9,7 @@ import { countEnding, countPerson } from './counts';
 import { connectedSince } from './connectedApps';
 import { inputProblem, labelOf, readInput } from './input';
 import { appLink } from './links';
+import { beyondLimit } from './ownerLimit';
 import { keptText, maskedInput, maskedText } from './mask';
 import { hasGaps, openPass, passOnTheWay } from './passes';
 import { pausedProblem } from './pause';
@@ -61,7 +62,8 @@ export async function ruleOn(
     callId?: Id<'calls'>;
   },
 ): Promise<
-  { allowed: true; mode: 'run' | 'ask'; passId?: Id<'passes'> } | { allowed: false; locked: boolean; problem: string }
+  | { allowed: true; mode: 'run' | 'ask'; passId?: Id<'passes'> }
+  | { allowed: false; locked: boolean; beyond?: string; problem: string }
 > {
   const no = (problem: string, locked = false) => ({ allowed: false as const, locked, problem });
   const person = await ctx.db.get('people', args.personId);
@@ -114,6 +116,17 @@ export async function ruleOn(
   }
   if (rule === 'locked') {
     return no(`"${action.title}" in ${tool.name} is locked for ${person.name}. ${owner} decides who can use it.`, true);
+  }
+  const isExactlyAllowed = pass !== null && !hasGaps(action, pass);
+  const isStarting = args.door === 'agent' && args.callId === undefined;
+  const beyond =
+    isStarting && !isExactlyAllowed
+      ? await beyondLimit(ctx, { action, personId: person._id, input: args.input ?? '{}' })
+      : null;
+  if (beyond && tool.ownerId === person._id) return { allowed: true, mode: 'ask' };
+  if (beyond) {
+    const problem = `${beyond} So nothing was done, and ${owner} decides about this one. Do not split it up, smaller parts are added together.`;
+    return { ...no(problem, true), beyond };
   }
   return { allowed: true, mode: pass && !isOpen && hasGaps(action, pass) ? 'ask' : rule, passId: pass?._id };
 }

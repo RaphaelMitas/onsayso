@@ -3,17 +3,18 @@ import { internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
 import type { MutationCtx, QueryCtx } from './_generated/server';
 import { action, env, internalAction, internalMutation, query } from './_generated/server';
-import type { Started } from './calls';
+import type { Run, Started } from './calls';
 import { carryOut, startAction } from './calls';
 import { covers, levelOn } from './lib/access';
 import { connectedSince } from './lib/connectedApps';
 import { checkOf } from './lib/gateway';
+import { labelOf, readInput } from './lib/input';
 import { nameOf } from './lib/present';
 import { refuse } from './lib/refuse';
-import { openPass } from './lib/passes';
+import { exactInput, openPass } from './lib/passes';
 import { SCRIPTED_AGENT } from './lib/scriptedAgent';
 import { findAction } from './lib/toolNames';
-import { requirePerson } from './lib/viewer';
+import { requirePerson, requireToolRunner } from './lib/viewer';
 import { openRequest } from './requests';
 import { recordsOf, refundsOf } from './samples';
 import { latestRequest, toolCalled } from './tools';
@@ -21,9 +22,19 @@ import { latestRequest, toolCalled } from './tools';
 const agent = { name: SCRIPTED_AGENT, verified: false };
 const REFUND_ACTION = 'billing_create_refund';
 const RECENT_CALLS = 50;
-const refund = { ride: '88213', rider: 'Jule Peters', amount: '14.20' };
-const why = 'The dock never locked on this ride.';
-const input = JSON.stringify(refund);
+const LIMIT_PERSON = 'greta';
+type Refund = { ride: string; why: string; input: string };
+const refundOf = (ride: string, rider: string, amount: string, why: string): Refund => ({
+  ride,
+  why,
+  input: JSON.stringify({ ride, rider, amount }),
+});
+const refund = refundOf('88213', 'Jule Peters', '14.20', 'The dock never locked on this ride.');
+const limitTries = [
+  refundOf('88164', 'Nora Blum', '12.50', 'The bike had a flat tyre after five minutes.'),
+  refundOf('88121', 'Theo Marten', '120.00', 'The group ride was cancelled, so the deposit goes back.'),
+];
+const tries = [refund, ...limitTries];
 const wish = `Refund ride ${refund.ride}, the dock never locked.`;
 
 async function latestScripted(ctx: QueryCtx, personId: Id<'people'>) {
@@ -61,6 +72,7 @@ export const scene = query({
     return {
       wish,
       tool: { slug: tool.slug, name: tool.name },
+      refundAction: REFUND_ACTION,
       owner: { name: owner?.name ?? '', key: owner?.subject ?? '' },
       hasStarted: call !== null,
       isOpen: covers(await levelOn(ctx, person, tool), 'change'),
@@ -71,7 +83,7 @@ export const scene = query({
   },
 });
 
-async function mayRefund(ctx: QueryCtx, person: Doc<'people'>, tool: Doc<'tools'>) {
+async function mayRefund(ctx: QueryCtx, person: Doc<'people'>, tool: Doc<'tools'>, { input } = refund) {
   if (covers(await levelOn(ctx, person, tool), 'change')) return true;
   const tried = await findAction(ctx, { person, agent }, REFUND_ACTION);
   return (
@@ -80,14 +92,30 @@ async function mayRefund(ctx: QueryCtx, person: Doc<'people'>, tool: Doc<'tools'
   );
 }
 
-async function tryRefund(ctx: MutationCtx, person: Doc<'people'>, tool: Doc<'tools'>) {
-  if (await mayRefund(ctx, person, tool)) {
-    for (const { _id } of refundsOf(await recordsOf(ctx, tool.slug), refund.ride)) {
+async function tryRefund(ctx: MutationCtx, person: Doc<'people'>, tool: Doc<'tools'>, wanted = refund) {
+  if (await mayRefund(ctx, person, tool, wanted)) {
+    for (const { _id } of refundsOf(await recordsOf(ctx, tool.slug), wanted.ride)) {
       await ctx.db.delete('sampleRecords', _id);
     }
   }
-  const explained = JSON.stringify({ ...refund, why });
+  const explained = JSON.stringify({ ...readInput(wanted.input), why: wanted.why });
   return await startAction(ctx, { personId: person._id, agent, name: REFUND_ACTION, input: explained });
+}
+
+async function connect(ctx: MutationCtx, person: Doc<'people'>) {
+  if ((await connectedSince(ctx, person._id, agent)) !== null) return;
+  await ctx.db.insert('agentsSeen', {
+    personId: person._id,
+    agent: agent.name,
+    verified: false,
+    lastUsedAt: Date.now(),
+  });
+}
+
+async function askOwner(ctx: MutationCtx, person: Doc<'people'>, tool: Doc<'tools'>, wanted: Refund, reason: string) {
+  const tried = await findAction(ctx, { person, agent }, REFUND_ACTION);
+  const attempt = tried && { action: tried.action, input: wanted.input, agent };
+  return await openRequest(ctx, { person, tool, level: 'change', reason, agent: SCRIPTED_AGENT, attempt });
 }
 
 export const begin = internalMutation({
@@ -95,21 +123,49 @@ export const begin = internalMutation({
   handler: async (ctx): Promise<Started> => {
     const person = await requirePerson(ctx);
     const tool = (await toolCalled(ctx, 'billing')) ?? refuse('The demo company has no "billing".');
-    if ((await connectedSince(ctx, person._id, agent)) === null) {
-      await ctx.db.insert('agentsSeen', {
-        personId: person._id,
-        agent: agent.name,
-        verified: false,
-        lastUsedAt: Date.now(),
-      });
-    }
+    await connect(ctx, person);
     const started = await tryRefund(ctx, person, tool);
     if (started.type !== 'refused' || !started.locked) return started;
-    const { level } = started.locked;
-    const tried = await findAction(ctx, { person, agent }, REFUND_ACTION);
-    const attempt = tried && { action: tried.action, input, agent };
-    await openRequest(ctx, { person, tool, level, reason: wish, agent: SCRIPTED_AGENT, attempt });
+    await askOwner(ctx, person, tool, refund, wish);
     return started;
+  },
+});
+
+type LimitTry = { label: string; ending: 'ahead' | 'yours' | 'refused'; requestId?: Id<'requests'>; run?: Run };
+
+export const beginLimitTries = internalMutation({
+  args: {},
+  handler: async (ctx): Promise<LimitTry[]> => {
+    const tool = (await toolCalled(ctx, 'billing')) ?? refuse('The demo company has no "billing".');
+    await requireToolRunner(ctx, tool._id);
+    const person = await ctx.db
+      .query('people')
+      .withIndex('by_subject', (q) => q.eq('subject', LIMIT_PERSON))
+      .unique();
+    if (!person) refuse(`The demo company has no "${LIMIT_PERSON}".`);
+    await connect(ctx, person);
+    const endings: LimitTry[] = [];
+    for (const wanted of limitTries) {
+      const started = await tryRefund(ctx, person, tool, wanted);
+      const tried = await findAction(ctx, { person, agent }, REFUND_ACTION);
+      const label = tried ? labelOf(tried.action, readInput(wanted.input)) : wish;
+      if (started.type === 'run') endings.push({ label, ending: 'ahead', run: started.run });
+      else if (started.type === 'refused' && started.locked) {
+        const requestId = await askOwner(ctx, person, tool, wanted, wanted.why);
+        endings.push({ label, ending: 'yours', requestId });
+      } else endings.push({ label, ending: 'refused' });
+    }
+    return endings;
+  },
+});
+
+export const tryLimit = action({
+  args: {},
+  handler: async (ctx): Promise<Omit<LimitTry, 'run'>[]> => {
+    if (!env.DEMO_JWKS) refuse('The demo assistant only exists in the demo.');
+    const endings = await ctx.runMutation(internal.demoAgent.beginLimitTries, {});
+    for (const { run } of endings) if (run) await carryOut(ctx, run);
+    return endings.map(({ label, ending, requestId }) => ({ label, ending, requestId }));
   },
 });
 
@@ -119,9 +175,12 @@ export const tryAgain = internalMutation({
     const request = await ctx.db.get('requests', requestId);
     const person = request && (await ctx.db.get('people', request.personId));
     const tool = await toolCalled(ctx, 'billing');
-    if (!person || request.toolId !== tool?._id || !(await mayRefund(ctx, person, tool))) return null;
+    const asked = request?.attempt?.input;
+    const wanted = asked ? tries.find((each) => exactInput(each.input) === asked) : refund;
+    if (!person || request.toolId !== tool?._id || !wanted) return null;
+    if (!(await mayRefund(ctx, person, tool, wanted))) return null;
     const isStillRefused = (await latestScripted(ctx, person._id))?.status === 'refused';
-    return isStillRefused ? await tryRefund(ctx, person, tool) : null;
+    return isStillRefused ? await tryRefund(ctx, person, tool, wanted) : null;
   },
 });
 

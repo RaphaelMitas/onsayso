@@ -1,4 +1,4 @@
-import type { Rules } from './ActionRules';
+import type { SavedRules } from './ActionRules';
 import { ConfirmDialog } from '../ui/Dialog';
 
 const effects = {
@@ -6,12 +6,13 @@ const effects = {
   ask: 'People can then let their own AI app do this without asking each time.',
   always: 'AI apps can then do this, after a yes from the person each time.',
   people: '',
-} satisfies Record<Rules['check'], string>;
+  limit: '',
+} satisfies Record<SavedRules['check'], string>;
 
 type LoosenRuleProps = {
   title: string;
-  before: Rules;
-  after: Rules;
+  before: SavedRules;
+  after: SavedRules;
   pending: boolean;
   problem: string | null;
   onConfirm: () => Promise<boolean>;

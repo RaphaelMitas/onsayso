@@ -3,23 +3,32 @@ import type { api } from '@/convex/_generated/api';
 import { Select } from '../ui/Fields';
 
 type SavedAction = NonNullable<FunctionReturnType<typeof api.tools.get>>['actions'][number];
-export type Rules = Pick<SavedAction, 'level' | 'check'>;
+export type SavedRules = Pick<SavedAction, 'level' | 'check'>;
+export type Rules = SavedRules & { check: Exclude<SavedRules['check'], 'limit'> };
 
 const levelOptions: { value: Rules['level']; label: string }[] = [
   { value: 'look', label: 'Looks things up' },
   { value: 'change', label: 'Changes things' },
 ];
 
-const checkOptions: { value: Rules['check']; label: string }[] = [
+const checkOptions: { value: SavedRules['check']; label: string }[] = [
   { value: 'run', label: 'AI apps go ahead' },
   { value: 'ask', label: 'Ask the person first' },
   { value: 'always', label: 'Always ask, no exceptions' },
   { value: 'people', label: 'People only, not AI apps' },
 ];
 
-type ActionRulesProps = { title: string; rules: Rules; pending?: boolean; onChange: (change: Partial<Rules>) => void };
+const limitOption = { value: 'limit' as const, label: 'Go ahead up to a limit' };
 
-export function ActionRules({ title, rules, pending, onChange }: ActionRulesProps) {
+type ActionRulesProps = {
+  title: string;
+  rules: SavedRules;
+  pending?: boolean;
+  onChange: (change: Partial<Rules>) => void;
+  onLimit?: () => void;
+};
+
+export function ActionRules({ title, rules, pending, onChange, onLimit }: ActionRulesProps) {
   return (
     <div className="mt-2 flex flex-wrap gap-2">
       <Select
@@ -32,9 +41,9 @@ export function ActionRules({ title, rules, pending, onChange }: ActionRulesProp
       <Select
         label={`When AI apps use “${title}”`}
         value={rules.check}
-        options={checkOptions}
+        options={onLimit ? [limitOption, ...checkOptions] : checkOptions}
         pending={pending}
-        onChange={(check) => onChange({ check })}
+        onChange={(check) => (check === 'limit' ? onLimit?.() : onChange({ check }))}
       />
     </div>
   );

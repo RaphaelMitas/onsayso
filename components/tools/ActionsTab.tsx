@@ -2,13 +2,16 @@
 
 import { useAction, useMutation } from 'convex/react';
 import type { FunctionArgs } from 'convex/server';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { api } from '@/convex/_generated/api';
 import { summaryOf } from '@/convex/lib/actionAdvice';
 import { loosens } from '@/convex/lib/changeWords';
 import { plural } from '@/convex/lib/describe';
 import { useRun } from '@/lib/useRun';
-import { Button } from '../ui/Button';
+import { firstName, upperFirst } from '@/lib/words';
+import { useViewer } from '../shell/viewer';
+import { Button, ButtonLink } from '../ui/Button';
 import { Switch } from '../ui/Choices';
 import { Problem } from '../ui/Message';
 import { notify } from '../ui/Notice';
@@ -20,6 +23,8 @@ import type { Rules } from './ActionRules';
 import { ActionRules } from './ActionRules';
 import type { Recording } from './RecordChoice';
 import { RecordChoice } from './RecordChoice';
+import { LimitEditor } from './LimitEditor';
+import { LimitTry } from './LimitTry';
 import { LoosenRule } from './LoosenRule';
 import type { ToolDetails } from './WhyChain';
 
@@ -29,6 +34,9 @@ export function ActionsTab({ tool }: { tool: ToolDetails }) {
   const loadMore = useAction(api.cloud.moreActions);
   const { run, pending, problem } = useRun();
   const [more, setMore] = useState<AppAction[] | null>(null);
+  const wanted = useSearchParams().get('limit');
+  const limited = tool.actions.find((action) => action.name === wanted && action.limitFields.length > 0);
+  if (limited) return <LimitEditor tool={tool} action={limited} />;
   if (more) return <AddActions tool={tool} actions={more} onClose={() => setMore(null)} />;
   return (
     <Section
@@ -48,7 +56,7 @@ export function ActionsTab({ tool }: { tool: ToolDetails }) {
       ) : (
         <ul className="divide-y divide-line border-y border-line">
           {tool.actions.map((action) => (
-            <ActionRow key={action.id} action={action} />
+            <ActionRow key={action.id} tool={tool} action={action} />
           ))}
         </ul>
       )}
@@ -110,20 +118,21 @@ function AddActions({ tool, actions, onClose }: AddActionsProps) {
   );
 }
 
-function ActionRow({ action }: { action: Action }) {
+function ActionRow({ tool, action }: { tool: ToolDetails; action: Action }) {
+  const router = useRouter();
   const update = useMutation(api.tools.updateAction);
   const { run, pending, problem } = useRun();
-  const [looser, setLooser] = useState<Rules | null>(null);
+  const [looser, setLooser] = useState<Partial<Rules> | null>(null);
   const save = (change: Omit<FunctionArgs<typeof api.tools.updateAction>, 'actionId'>) =>
     run(async () => {
       await update({ actionId: action.id, ...change });
       notify(`${action.title} updated`);
     });
   const changeRules = (change: Partial<Rules>) => {
-    const after = { level: action.level, check: action.check, ...change };
-    if (loosens(action, after)) setLooser(after);
+    if (loosens(action, { ...action, ...change })) setLooser(change);
     else void save(change);
   };
+  const editor = `/tools/${tool.slug}?tab=actions&limit=${action.name}`;
   return (
     <li className="py-3">
       <div className="flex items-start gap-4">
@@ -138,12 +147,21 @@ function ActionRow({ action }: { action: Action }) {
           onChange={(enabled) => void save({ enabled })}
         />
       </div>
-      {action.enabled && <ActionRules title={action.title} rules={action} pending={pending} onChange={changeRules} />}
+      {action.enabled && (
+        <ActionRules
+          title={action.title}
+          rules={action}
+          pending={pending}
+          onChange={changeRules}
+          onLimit={action.limitFields.length > 0 ? () => router.push(editor) : undefined}
+        />
+      )}
+      {action.enabled && action.limitFields.length > 0 && <LimitLine tool={tool} action={action} editor={editor} />}
       {looser ? (
         <LoosenRule
           title={action.title}
           before={action}
-          after={looser}
+          after={{ ...action, ...looser }}
           pending={pending}
           problem={problem}
           onConfirm={() => save(looser)}
@@ -153,5 +171,29 @@ function ActionRow({ action }: { action: Action }) {
         <Problem>{problem}</Problem>
       )}
     </li>
+  );
+}
+
+function LimitLine({ tool, action, editor }: { tool: ToolDetails; action: Action; editor: string }) {
+  const { me } = useViewer();
+  if (!action.limitWords) {
+    return (
+      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
+        <p className="text-soft">Small ones could go ahead without asking.</p>
+        <ButtonLink href={editor}>Set a limit</ButtonLink>
+      </div>
+    );
+  }
+  const owner = tool.owner.id === me.id ? 'you decide' : `${firstName(tool.owner.name ?? 'the owner')} decides`;
+  return (
+    <>
+      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
+        <p>
+          {upperFirst(action.limitWords)}. Above that, {owner}.
+        </p>
+        <ButtonLink href={editor}>Change the limit</ButtonLink>
+      </div>
+      <LimitTry tool={tool} action={action} />
+    </>
   );
 }

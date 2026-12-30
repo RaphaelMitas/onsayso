@@ -4,6 +4,7 @@ import type { QueryCtx } from './_generated/server';
 import type { Doc, Id } from './_generated/dataModel';
 import { accessOf, grantsOn, levelIn, levelsWith, newRoster } from './lib/access';
 import { actionChanges, isStricter, toolChanges } from './lib/changeWords';
+import { amountOf, limitFieldsOf, wordsOfLimit } from './lib/limitRule';
 import { cloudAccountOf } from './lib/cloudAccount';
 import { closeAnswered, passSelfGain, waitingOn } from './lib/openAccess';
 import { onceOn } from './lib/passes';
@@ -22,7 +23,7 @@ import {
   requireToolRunner,
   runsTool,
 } from './lib/viewer';
-import { actionCheck, level } from './schema';
+import { actionCheck, actionLimit, level } from './schema';
 
 const MAX_TOOLS = 500;
 const statusWords = { paused: 'Paused', active: 'Turned on' };
@@ -153,6 +154,9 @@ export const get = query({
           description: action.description,
           level: action.level,
           check: action.check,
+          limit: action.limit ?? null,
+          limitWords: wordsOfLimit(action),
+          limitFields: action.level === 'change' ? limitFieldsOf(action.inputSchema) : [],
           enabled: action.enabled,
         })),
     };
@@ -230,6 +234,10 @@ export const update = mutation({
     }
     if (ownerId) await requireAdmin(ctx);
     if (change.name !== undefined && !change.name.trim()) refuse('Enter a name.');
+    if (change.logInputs === false) {
+      const limited = (await actionsOf(ctx, toolId)).find(({ check }) => check === 'limit');
+      if (limited) refuse(`“${limited.title}” has a limit, and that needs the record. Take the limit away first.`);
+    }
     if (change.allowGroups === false) {
       const grants = await grantsOn(ctx, toolId);
       if (grants.some((grant) => grant.subject.type !== 'person')) {
@@ -247,17 +255,37 @@ export const update = mutation({
   },
 });
 
+const MAX_PER_DAY = 1000;
+
+function limitFor(
+  { logInputs }: Doc<'tools'>,
+  { inputSchema }: Doc<'actions'>,
+  { check, limit }: Partial<Pick<Doc<'actions'>, 'check' | 'limit'>>,
+) {
+  if (check !== 'limit') return undefined;
+  if (!limit || !limitFieldsOf(inputSchema).some(({ name }) => name === limit.field)) refuse('Choose a limit.');
+  if (amountOf(limit.amount) === null) refuse('Choose an amount above zero.');
+  if (!Number.isInteger(limit.perDay) || limit.perDay < 1 || limit.perDay > MAX_PER_DAY) {
+    refuse('Choose how many a day are fine.');
+  }
+  if (!logInputs) refuse('A limit needs the record of what AI apps send. Turn that on in the settings first.');
+  return limit;
+}
+
 export const updateAction = mutation({
   args: {
     actionId: v.id('actions'),
     enabled: v.optional(v.boolean()),
     check: v.optional(actionCheck),
+    limit: v.optional(actionLimit),
     level: v.optional(level),
     title: v.optional(v.string()),
   },
-  handler: async (ctx, { actionId, ...change }) => {
+  handler: async (ctx, { actionId, ...wanted }) => {
     const action = (await ctx.db.get('actions', actionId)) ?? refuse('This action no longer exists.');
-    const { person } = await requireToolRunner(ctx, action.toolId);
+    const { person, tool } = await requireToolRunner(ctx, action.toolId);
+    const change = wanted.check ? { ...wanted, limit: limitFor(tool, action, wanted) } : wanted;
+    if (wanted.limit && wanted.check !== 'limit') refuse('Choose the rule with a limit first.');
     if (change.title !== undefined && !change.title.trim()) refuse('Enter a name.');
     const { toolId } = action;
     await ctx.db.patch('actions', actionId, change);

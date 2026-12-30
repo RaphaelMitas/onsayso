@@ -150,7 +150,8 @@ export async function approve(
 }
 
 export async function closeAnswered(ctx: MutationCtx, waiting: Doc<'requests'>[], actorId?: Id<'people'>) {
-  for (const { _id, personId, toolId, level } of waiting) {
+  for (const { _id, personId, toolId, level, beyondLimit } of waiting) {
+    if (beyondLimit) continue;
     const person = await ctx.db.get('people', personId);
     const tool = await ctx.db.get('tools', toolId);
     if (!person || tool?.status !== 'active') continue;
