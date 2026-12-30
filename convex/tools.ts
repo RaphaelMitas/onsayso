@@ -229,6 +229,9 @@ export const update = mutation({
       refuse('An admin paused this tool. Only an admin can turn it on again.');
     }
     if (ownerId) await requireAdmin(ctx);
+    if (change.allowGroups && tool.kind === 'table' && !person.isAdmin) {
+      refuse('Ask an admin to allow groups and everyone for this table.');
+    }
     if (change.name !== undefined && !change.name.trim()) refuse('Enter a name.');
     if (change.allowGroups === false) {
       const grants = await grantsOn(ctx, toolId);

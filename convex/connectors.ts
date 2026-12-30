@@ -173,7 +173,7 @@ export const addTool = mutation({
 
     const added = async (toolId: Id<'tools'>) => ({
       slug,
-      ownerHasAccess: await openForOwner(ctx, { actor: admin, owner, toolId, hasOwnAccount: false }),
+      ownerHasAccess: await openForOwner(ctx, { actor: admin, owner, toolId, hasItAnyway: false }),
     });
 
     const existing = await toolCalled(ctx, slug);

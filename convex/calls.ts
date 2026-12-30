@@ -2,7 +2,7 @@ import type { Infer } from 'convex/values';
 import { v } from 'convex/values';
 import { internal } from './_generated/api';
 import type { Doc } from './_generated/dataModel';
-import type { ActionCtx, MutationCtx } from './_generated/server';
+import type { ActionCtx, MutationCtx, QueryCtx } from './_generated/server';
 import { internalAction, internalMutation } from './_generated/server';
 import { openCheck } from './checks';
 import type { Level } from './lib/access';
@@ -14,6 +14,7 @@ import { findAction } from './lib/toolNames';
 import { splitWhy } from './lib/why';
 import { foreseenProblem } from './samples';
 import { agent } from './schema';
+import { planOn } from './tables';
 
 const JOB_POLL_MS = 300;
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -43,6 +44,12 @@ function runOf(call: Pick<Run, 'callId' | 'personId' | 'input'>, tool: Doc<'tool
     remoteName: action.remoteName,
     level: action.level,
   };
+}
+
+async function problemAhead(ctx: QueryCtx, args: Parameters<typeof foreseenProblem>[1]) {
+  if (args.tool.kind !== 'table') return await foreseenProblem(ctx, args);
+  const { plan } = await planOn(ctx, { ...args, remoteName: args.action.remoteName });
+  return plan.ok ? null : plan.problem;
 }
 
 const attempt = v.object({
@@ -81,7 +88,7 @@ export async function startAction(
     );
   }
   if (rule.mode === 'ask') {
-    const foreseen = await foreseenProblem(ctx, { person, tool, action, input });
+    const foreseen = await problemAhead(ctx, { person, tool, action, input });
     if (!foreseen) return { type: 'ask', ...(await openCheck(ctx, entry)) };
     await recordCall(ctx, { ...entry, why: undefined, status: 'failed', problem: foreseen });
     return no(`${foreseen} ${person.name} was not asked.`);
@@ -108,6 +115,7 @@ async function outcomeOf(ctx: ActionCtx, run: Run): Promise<Outcome> {
   try {
     if (run.kind === 'sample')
       return await ctx.runMutation(internal.samples.run, { personId, toolId, remoteName, input });
+    if (run.kind === 'table') return await ctx.runMutation(internal.tables.run, { toolId, remoteName, input });
     if (run.kind === 'cloud')
       return await ctx.runAction(internal.composio.run, { personId, toolId, remoteName, input });
     return await throughConnector(ctx, run);

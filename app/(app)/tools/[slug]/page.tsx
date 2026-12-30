@@ -6,6 +6,7 @@ import { useParams, useSearchParams } from 'next/navigation';
 import type { ComponentType } from 'react';
 import { useViewer } from '@/components/shell/viewer';
 import { deciderName, decidesWords, HAS_QUESTION, waitWords } from '@/components/requests/waitWords';
+import { TableView } from '@/components/table/TableView';
 import { ActionsTab } from '@/components/tools/ActionsTab';
 import { AgentChoices } from '@/components/tools/AgentChoices';
 import { HistoryTab } from '@/components/tools/HistoryTab';
@@ -114,10 +115,11 @@ function ForYou({ tool }: { tool: ToolDetails }) {
   return (
     <>
       <OwnAccount tool={tool} />
+      {tool.kind === 'table' && <TableView tool={tool} />}
       <Section title="Why you have it">
         <WhyChain tool={tool} personName={me.name} />
       </Section>
-      <TryIt tool={tool} />
+      {tool.kind !== 'table' && <TryIt tool={tool} />}
       <Section title="What your AI apps may do" note="These are your rules. Only you can change them.">
         {tool.actions.length > 0 ? (
           <AgentChoices tool={tool} />

@@ -13,7 +13,7 @@ export function matches(text: string, ...fields: (string | null | undefined)[]) 
   return wordsIn(text).every((word) => content.includes(word));
 }
 
-const singular = (word: string) => (word.length > 3 ? word.replace(/s$/, '') : word);
+export const singular = (word: string) => (word.length > 3 ? word.replace(/s$/, '') : word);
 
 function wordScore(word: string, titleWords: string[], detail: string): number {
   if (titleWords.some((candidate) => singular(candidate) === word)) return 4;

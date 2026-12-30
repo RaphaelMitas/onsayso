@@ -8,6 +8,7 @@ import { api } from '@/convex/_generated/api';
 import { ownSignIn, doorWords } from '@/lib/doors';
 import { useRun } from '@/lib/useRun';
 import { useViewer } from '../shell/viewer';
+import { DeleteContents } from '../table/DeleteContents';
 import { Button } from '../ui/Button';
 import { SwitchRow } from '../ui/Choices';
 import { CopyBlock } from '../ui/Copy';
@@ -49,7 +50,7 @@ export function SettingsTab({ tool }: { tool: ToolDetails }) {
         <Rows>
           <SwitchRow
             label="Allow groups and everyone"
-            detail="When this is off, each person has to be added by name."
+            detail={`When this is off, each person has to be added by name.${tool.kind === 'table' && !me.isAdmin ? ' For a table, only an admin can turn it on.' : ''}`}
             checked={tool.allowGroups}
             pending={pending}
             onChange={(allowGroups) => save({ allowGroups }, 'Saved')}
@@ -105,6 +106,7 @@ export function SettingsTab({ tool }: { tool: ToolDetails }) {
               )
             }
           />
+          {tool.kind === 'table' && <DeleteContents tool={tool} />}
         </Rows>
       </Section>
       {open === 'pause' && (

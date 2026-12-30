@@ -6,7 +6,7 @@ import type { ReactNode } from 'react';
 import { useCallback, useState } from 'react';
 import { api } from '@/convex/_generated/api';
 import { peopleWords } from '@/convex/lib/describe';
-import { ownSignIn } from '@/lib/doors';
+import { isInBrowser, ownSignIn } from '@/lib/doors';
 import { useNow } from '@/lib/useNow';
 import { useRun } from '@/lib/useRun';
 import { doingWords, firstName, momentWords } from '@/lib/words';
@@ -94,7 +94,7 @@ function resultOf(request: RequestDetails, me: string) {
       tone: 'ok' as const,
       word: 'Open',
       title: `${tool.name} is open for ${who}`,
-      text: `${isMine ? 'You' : isGroup ? `${peopleWords(openedFor.size)}` : name} can now ${doing} ${tool.browser === 'linked' ? 'in the browser and through' : 'through'} ${isMine ? 'your' : 'their'} AI apps.${tool.browser === 'own' ? ` ${ownSignIn(tool.name)}` : ''}${isStillThere ? ' This answer was closed again, but it is still open another way, for example through a group.' : ''}`,
+      text: `${isMine ? 'You' : isGroup ? `${peopleWords(openedFor.size)}` : name} can now ${doing} ${isInBrowser(tool.browser) ? 'in the browser and through' : 'through'} ${isMine ? 'your' : 'their'} AI apps.${tool.browser === 'own' ? ` ${ownSignIn(tool.name)}` : ''}${isStillThere ? ' This answer was closed again, but it is still open another way, for example through a group.' : ''}`,
     },
     declined: {
       tone: 'no' as const,

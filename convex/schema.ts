@@ -184,11 +184,11 @@ export default defineSchema({
     name: v.string(),
     description: v.string(),
     ownerId: v.id('people'),
-    kind: v.union(v.literal('sample'), v.literal('cloud'), v.literal('intranet')),
+    kind: v.union(v.literal('sample'), v.literal('cloud'), v.literal('intranet'), v.literal('table')),
     status: v.union(v.literal('draft'), v.literal('active'), v.literal('paused')),
     allowGroups: v.boolean(),
     logInputs: v.boolean(),
-    browser: v.union(v.literal('linked'), v.literal('own'), v.literal('none')),
+    browser: v.union(v.literal('linked'), v.literal('own'), v.literal('here'), v.literal('none')),
     webUrl: v.optional(v.string()),
     keyHash: v.optional(v.string()),
     toolkit: v.optional(v.string()),
@@ -197,6 +197,15 @@ export default defineSchema({
     words: v.optional(v.string()),
     examples: v.optional(v.array(v.string())),
     pausedByAdmin: v.optional(v.boolean()),
+    table: v.optional(
+      v.object({
+        columns: v.array(v.string()),
+        naming: v.number(),
+        version: v.number(),
+        pastedAt: v.number(),
+        pastedBy: v.id('people'),
+      }),
+    ),
   })
     .index('by_slug', ['slug'])
     .index('by_owner', ['ownerId'])
@@ -526,6 +535,14 @@ export default defineSchema({
     .index('by_former', ['formerId'])
     .index('by_actor', ['actorId'])
     .index('by_kind', ['kind']),
+
+  tableRows: defineTable({
+    toolId: v.id('tools'),
+    position: v.number(),
+    cells: v.array(v.string()),
+    pasted: v.optional(v.array(v.string())),
+    isNew: v.optional(v.boolean()),
+  }).index('by_tool', ['toolId', 'position']),
 
   sampleRecords: defineTable({
     slug: v.string(),

@@ -57,9 +57,9 @@ const asText = (value: unknown) => (typeof value === 'string' ? value : JSON.str
 
 export function fieldsOf(schema: string) {
   const { properties = {}, required = [] } = readSchema(schema);
-  return Object.entries(properties).map(([name, { type, description }]) => ({
+  return Object.entries(properties).map(([name, { type, description, title }]) => ({
     name,
-    label: humanise(name),
+    label: typeof title === 'string' ? title : humanise(name),
     hint: typeof description === 'string' ? description : '',
     isNumber: type === 'number' || type === 'integer',
     isRequired: Array.isArray(required) && required.includes(name),
@@ -67,9 +67,10 @@ export function fieldsOf(schema: string) {
 }
 
 export function factsOf(schema: string, input: ActionInput) {
-  const known = Object.keys(readSchema(schema).properties ?? {}).filter((name) => Object.hasOwn(input, name));
+  const labels = new Map(fieldsOf(schema).map(({ name, label }) => [name, label]));
+  const known = [...labels.keys()].filter((name) => Object.hasOwn(input, name));
   return [...new Set([...known, ...Object.keys(input)])].map((name) => ({
-    label: humanise(name),
+    label: labels.get(name) ?? humanise(name),
     value: asText(input[name]),
   }));
 }

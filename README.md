@@ -77,6 +77,10 @@ Good to know before real use:
 - Only actions through this address are recorded. Turn off other connectors in your AI apps if you need the full picture.
 - A named record of employees' work may need the agreement of your works council. You can print "What we store" for them.
 
+## Tables
+
+Anyone can paste cells from Excel or Google Sheets, or a CSV file, under "Add a tool". The table is open to nobody else until its owner opens it. AI apps look things up in it and, if the owner allows it, change a cell or add a row. The person sees the old and the new value and says yes first. The most is 2,000 rows.
+
 ## Office tools
 
 An admin creates a connector under "Add a tool" and runs one command on a machine inside the network:

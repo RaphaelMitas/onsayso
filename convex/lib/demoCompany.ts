@@ -261,6 +261,18 @@ export const demoRecords = [
   { slug: 'stock', title: 'Dock lock motor', detail: '3 left, shelf A1' },
 ];
 
+export const demoTable = [
+  'Part\tNumber\tPrice\tIn stock\tSupplier\tContact',
+  'Brake lever\tBL-204\t14.90\t36\tVelotec\torders@velotec.example',
+  'Brake cable\tBC-110\t4.20\t42\tVelotec\torders@velotec.example',
+  'Dock lock motor\tDM-9\t189.00\t3\tHafner\tk.hafner@hafner.example',
+  'Saddle\tSD-31\t22.50\t18\tPolster Ost\tinfo@polster.example',
+  'Bell\tBE-02\t3.10\t120\tVelotec\torders@velotec.example',
+  'Front light\tFL-77\t17.40\t0\tLumen\tshop@lumen.example',
+  'Tyre 28 inch\tTY-28\t19.80\t64\tReifen Krug\tkrug@reifen.example',
+  'Bike chain\tCH-8\t11.60\t27\tVelotec\torders@velotec.example',
+].join('\n');
+
 export const demoAttempt = {
   label: 'Refund €4.80 to Amir Sadeghi',
   input: '{"amount":"4.80","ride":"88190","rider":"Amir Sadeghi"}',

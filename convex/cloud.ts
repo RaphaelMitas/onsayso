@@ -152,8 +152,8 @@ function* numbered(base: string, max: number) {
   for (let count = 2; ; count += 1) yield `${base.slice(0, max - String(count).length)}${count}`;
 }
 
-async function freeSlug(ctx: QueryCtx, toolkit: string) {
-  for (const slug of numbered(toolkit.toLowerCase().replace(/[^a-z0-9]/g, ''), MAX_SLUG)) {
+export async function freeSlug(ctx: QueryCtx, name: string) {
+  for (const slug of numbered(name.toLowerCase().replace(/[^a-z0-9]/g, ''), MAX_SLUG)) {
     if (slug && !(await toolCalled(ctx, slug))) return slug;
   }
   refuse('There is no free address for this tool.');
@@ -209,8 +209,8 @@ export const saveTool = internalMutation({
     });
     await insertActions(ctx, { toolId, slug, toolkit: app.toolkit, actions });
     await log(ctx, { kind: 'tool.added', actorId: person._id, toolId, detail: `Added ${app.name}` });
-    const hasOwnAccount = app.account === 'personal';
-    return { slug, ownerHasAccess: await openForOwner(ctx, { actor: person, owner: person, toolId, hasOwnAccount }) };
+    const hasItAnyway = app.account === 'personal';
+    return { slug, ownerHasAccess: await openForOwner(ctx, { actor: person, owner: person, toolId, hasItAnyway }) };
   },
 });
 
