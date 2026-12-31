@@ -47,7 +47,9 @@ describe('the command from the app', () => {
     await join();
     expect(await card()).toMatchObject({ isWaiting: false, lastSeenAt: null });
     await expect(join()).rejects.toThrow(/already used.*Only in the office/);
-    await expect(t.mutation(api.connectors.announce, { key: command, offers: [parts] })).rejects.toThrow('not valid');
+    await expect(t.mutation(api.connectors.announce, { key: command, offers: [parts] })).rejects.toThrow(
+      'no longer connected',
+    );
     expect(await share()).toMatchObject({ name: 'Berlin', added: [] });
     await expect(join(OWN_KEY)).rejects.toThrow('already used');
   });
@@ -65,7 +67,7 @@ describe('the command from the app', () => {
     await share();
     await expect(as('omar').action(api.connectors.renew, { connectorId })).rejects.toThrow('Only admins');
     const { key } = await as('jonas').action(api.connectors.renew, { connectorId });
-    await expect(share()).rejects.toThrow('not valid');
+    await expect(share()).rejects.toThrow('no longer connected');
     expect(await t.mutation(api.connectors.announce, { key, offers: [parts] })).toMatchObject({ name: 'Berlin' });
   });
 });
@@ -168,7 +170,9 @@ describe('a tool shared from a computer', () => {
     await share();
     const isFree = async (slug: string) => await t.query(api.connectors.isSlugFree, { key: OWN_KEY, slug });
     expect([await isFree('billing'), await isFree('parts-list')]).toEqual([false, true]);
-    await expect(t.query(api.connectors.isSlugFree, { key: 'klc_no', slug: 'billing' })).rejects.toThrow('not valid');
+    await expect(t.query(api.connectors.isSlugFree, { key: 'klc_no', slug: 'billing' })).rejects.toThrow(
+      'no longer connected',
+    );
   });
 });
 

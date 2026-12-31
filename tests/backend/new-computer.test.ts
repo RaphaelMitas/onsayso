@@ -266,6 +266,48 @@ describe('removing an office tool', () => {
     await turnOn('omar');
   });
 
+  test('a yes for once ends with the tool, and a limit does not come back with it', async () => {
+    const { t, as, key, connectorId, personId, toolId, agentOf, decide, levelOf } = await sharedStock();
+    const order = {
+      name: 'order_stock',
+      title: 'Order stock',
+      description: 'Order stock.',
+      level: 'change' as const,
+      inputSchema: '{"type":"object","properties":{"amount":{"type":"string"}},"required":["amount"]}',
+    };
+    await t.mutation(api.connectors.announce, { key, offers: [stock, { ...stock, slug: 'orders', actions: [order] }] });
+    const add = async () =>
+      await as('jonas').mutation(api.connectors.addTool, {
+        connectorId,
+        offer: 'orders',
+        ownerId: await personId('omar'),
+        actions: [{ remoteName: 'order_stock', level: 'change', check: 'run' }],
+      });
+    await add();
+    expect([await levelOf('omar', 'orders'), await levelOf('omar', 'shelf')]).toEqual(['change', 'look']);
+    const id = await toolId('orders');
+    const saved = async () => (await as('omar').query(api.tools.get, { slug: 'orders' }))?.actions[0];
+    const actionId = (await saved())?.id;
+    if (!actionId) throw new Error('No action');
+    const limit = { field: 'amount', amount: 50, perDay: 5, total: 250 };
+    await as('omar').mutation(api.tools.updateAction, { actionId, check: 'limit', limit });
+    const { call } = await agentOf('mira');
+    const input = { amount: '7' };
+    const wish = { tool: 'orders', level: 'change', reason: 'Seven are missing.', action: 'orders_order_stock', input };
+    await call('request_access', wish);
+    const [request] = (await as('omar').query(api.requests.inbox, {})).yours;
+    await decide('omar', request.id, { type: 'once' });
+    const unused = async () =>
+      (await t.run(async (ctx) => await ctx.db.query('passes').collect())).filter((pass) => pass.toolId === id);
+    expect(await unused()).toHaveLength(1);
+    await as('omar').mutation(api.tools.remove, { toolId: id });
+    expect(await unused()).toEqual([]);
+    await add();
+    await as('omar').mutation(api.tools.update, { toolId: id, status: 'active' });
+    expect((await call('orders_order_stock', input)).text).toContain('is locked for Mira Adler');
+    expect(await saved()).toMatchObject({ check: 'run', limit: null, limitWords: null });
+  });
+
   test('is only for office tools', async () => {
     const { as, toolId } = await sharedStock();
     const remove = as('selin').mutation(api.tools.remove, { toolId: await toolId('billing') });
@@ -281,7 +323,7 @@ test('a connector that stops says so right away, and is back with its next heart
   expect(Date.now() - (lastSeenAt ?? 0)).toBeGreaterThan(90_000);
   await t.mutation(api.connectors.heartbeat, { key });
   expect((await shelf())?.isOffline).toBe(false);
-  await expect(t.mutation(api.connectors.goodbye, { key: 'klc_no' })).rejects.toThrow('not valid');
+  await expect(t.mutation(api.connectors.goodbye, { key: 'klc_no' })).rejects.toThrow('no longer connected');
 });
 
 test('people see that a tool is offline, until its connector is back', async () => {

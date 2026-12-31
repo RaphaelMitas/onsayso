@@ -205,7 +205,8 @@ export const saveTool = internalMutation({
     await insertActions(ctx, { toolId, slug, toolkit: app.toolkit, actions });
     await log(ctx, { kind: 'tool.added', actorId: person._id, toolId, detail: `Added ${app.name}` });
     const hasOwnAccount = app.account === 'personal';
-    return { slug, ownerHasAccess: await openForOwner(ctx, { actor: person, owner: person, toolId, hasOwnAccount }) };
+    const opening = { actor: person, owner: person, toolId, hasOwnAccount, level: 'change' } as const;
+    return { slug, ownerHasAccess: await openForOwner(ctx, opening) };
   },
 });
 

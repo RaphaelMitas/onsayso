@@ -9,7 +9,7 @@ export type Rules = Pick<Doc<'actions'>, 'level' | 'check'>;
 type Check = Infer<typeof actionCheck>;
 
 const checkWords = {
-  run: 'AI apps go ahead',
+  run: 'AI apps do it without asking',
   ask: 'ask the person first',
   always: 'always ask',
   people: 'people only, not AI apps',

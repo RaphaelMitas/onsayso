@@ -30,6 +30,7 @@ const folder = dirname(file.path);
 const background = openBackground(file.path);
 const terminal = process.stdin.isTTY ? openTerminal() : null;
 const say = terminal?.say ?? ((text = '') => console.log(clean(text)));
+const startAgain = `cd "${folder}"; node onsayso.mjs`;
 const running = new Map<JobId, Promise<void>>();
 const hurry = Promise.withResolvers<void>();
 let sayGoodbye: () => Promise<unknown> = async () => {};
@@ -103,15 +104,16 @@ const isJoining = command === 'join';
 if (isJoining && !(address && code)) await stop('This command is not complete. Copy it from the app again.');
 
 if (command === 'stop') {
+  const wasOn = background?.isOn();
   await background?.remove();
-  say('It does not run in the background.');
+  say(wasOn ? 'It is off. Nothing runs in the background any more.' : 'It was not running in the background.');
   process.exit(0);
 }
 
 const saved = isJoining ? null : await readFile();
 if (!isJoining && !saved) {
   await stop(
-    `There is no ${values.config} in ${process.cwd()}.\nIf you ran this before, go to the folder you used then.\nIf not, open the app, choose "Add a tool", "Only in the office", "Connect a computer", and copy the command from there.`,
+    `Nothing is saved in ${folder}.\nIf you ran this before, go to the folder you used then.\nIf not, open the app, choose "Add a tool", "Only in the office", "Connect a computer", and copy the command from there.`,
   );
 }
 const url =
@@ -120,7 +122,7 @@ const url =
 
 if (terminal && background?.isOn()) {
   isTakenOver = true;
-  say('It runs in the background. While this window is open, it runs here instead.');
+  say('It is already on, in the background. This window takes over while it is open.');
   await background.pause();
 }
 if (!file.hold()) {
@@ -135,7 +137,8 @@ const config = saved ?? (await join(client, url, code));
 const key = process.env.CONNECTOR_KEY ?? config.key ?? (await stop('Set CONNECTOR_KEY and CONVEX_URL first.'));
 
 async function endFor(error: unknown) {
-  say(`${messageOf(error)} It was removed in the app, or a new command took its place. Make a new command there.`);
+  say(`${messageOf(error)} It was removed in the app, or a new command took its place.`);
+  say('Nothing is shared from here now. To connect it again, get a new command in the app.');
   sayGoodbye = async () => {};
   isTakenOver = false;
   if (background?.isOn()) await background.remove();
@@ -172,11 +175,7 @@ async function take(jobId: JobId) {
 }
 
 async function moveToBackground() {
-  if (!terminal || isTakenOver) return false;
-  if (!background) {
-    say('On Linux and Windows this window has to stay open. It stops when you close it.');
-    return false;
-  }
+  if (!terminal || !background || isTakenOver) return false;
   const missing = onlyHere(office.config());
   if (missing.length > 0) {
     say(`It stops when you close this window. To change that, first put ${missing.join(', ')} into ${file.path}.`);
@@ -190,7 +189,7 @@ async function moveToBackground() {
     say('This computer did not allow that, so it stops when you close this window.');
     return false;
   }
-  say(`It runs in the background now. To share more or end it: cd "${folder}" && node onsayso.mjs`);
+  say(`It runs in the background now. To share more or turn it off: ${startAgain}`);
   return true;
 }
 
@@ -201,6 +200,14 @@ async function offerToStay(last?: string) {
   if (!isMoved) return;
   sayGoodbye = async () => {};
   say('You can close this window.');
+  await leave(0);
+}
+
+async function turnOff() {
+  isTakenOver = false;
+  if (background?.isOn()) await background.remove();
+  say('It is off. AI apps can no longer reach anything through this computer.');
+  if (sharedIn(office.config())) say(`What you shared is still saved. To start it again: ${startAgain}`);
   await leave(0);
 }
 
@@ -227,6 +234,7 @@ if (terminal) {
   say(dim(`What you share is saved in ${folder}, with its keys. Nothing is shared without your yes.`));
   if (sharedIn(config) && isJoining) await offerToStay();
   const isSlugFree = async (slug: string) => await client.query(api.connectors.isSlugFree, { key, slug });
-  await openSharing({ terminal, office, mcpAddress, isSlugFree, offerToStay })();
+  const inBackground = isTakenOver ? 'on' : background ? 'off' : 'never';
+  await openSharing({ terminal, office, folder, mcpAddress, inBackground, isSlugFree, offerToStay, turnOff })();
   say('Still connected. Press Ctrl+C to stop.');
 }

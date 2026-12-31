@@ -68,6 +68,7 @@ base('one copied command brings an office tool in, and it can be tried right the
     await jonas.getByRole('dialog').getByRole('button', { name: 'Add Shelf' }).click();
 
     await expect(jonas.getByRole('heading', { name: 'Shelf', level: 1 })).toBeVisible();
+    await expect(jonas.getByText('Look up only.')).toBeVisible();
     await expect(jonas.getByLabel('Shelf number')).toHaveValue('200');
     await jonas.getByRole('button', { name: 'See shelf' }).click();
     await expect(jonas.getByRole('status', { name: 'Answer' })).toHaveText('/shelf/200: 12 brake levers left');

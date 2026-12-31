@@ -17,7 +17,11 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-async function talk(lines: string[], answers: (request: Request) => Response) {
+async function talk(
+  lines: string[],
+  answers: (request: Request) => Response = () => new Response(''),
+  { inBackground = 'off', shares = {} }: { inBackground?: 'on' | 'off' | 'never'; shares?: object } = {},
+) {
   const asked: Request[] = [];
   vi.stubGlobal('fetch', async (request: Request) => {
     asked.push(request);
@@ -43,9 +47,11 @@ async function talk(lines: string[], answers: (request: Request) => Response) {
   };
   const announce = vi.fn(async (offers: object[]) => ({ name: '', mcpAddress: '', added: [], offers }));
   const save = vi.fn();
-  const office = openOffice({ config: readConfig({}), announce, save, say: terminal.say });
+  const office = openOffice({ config: readConfig(shares), announce, save, say: terminal.say });
   const offerToStay = async (last = '') => void said.push(`(stay?) ${plain(clean(last))}`);
-  await openSharing({ terminal, office, mcpAddress: '', isSlugFree: async () => true, offerToStay })();
+  const turnOff = async () => void said.push('(off)');
+  const way = { folder: '/home/onsayso', mcpAddress: '', inBackground, isSlugFree: async () => true };
+  await openSharing({ terminal, office, ...way, offerToStay, turnOff })();
   return { said, asked, office, announce, saved: save.mock.lastCall?.[0] };
 }
 
@@ -53,15 +59,17 @@ const PHONES = 'http://phones.local/find?name=reception';
 
 describe('sharing an address', () => {
   test('asks which part changes, shares a look-up, and ends with what to do in the browser', async () => {
-    const lines = ['1', PHONES, '1', '1', 'name', 'Phones', 'Look up a number', ''];
+    const lines = ['1', PHONES, '1', '1', 'name', 'Phones', '', ''];
     const { said, asked, saved } = await talk(lines, () => new Response('Reception: 100'));
     expect(asked.map(({ method, url }) => [method, url])).toEqual([['GET', PHONES]]);
     expect(said).toContain('reception  http://phones.local/find?name=[reception]');
     expect(said).toContain('Nothing changes');
+    expect(said).toContain('"reception" changes each time. What kind of thing is it, for example a name or a room?');
     expect(said.at(-1)).toBe('(stay?) Now press Add in your browser.');
     expect(saved.tools).toMatchObject([
       { slug: 'phones', actions: [{ url: 'http://phones.local/find?name={name}', method: 'GET', level: 'look' }] },
     ]);
+    expect(saved.tools[0].actions[0].title).toBe('Look up Phones by name');
   });
 
   test('asks for a password when the tool wants one, and keeps it in the file only', async () => {
@@ -71,6 +79,9 @@ describe('sharing an address', () => {
       headers.get('authorization') === right ? new Response('100') : new Response('No', { status: 401 }),
     );
     expect(said).toContain('It wants a password or key.');
+    const told = said.findIndex((text) => text.includes('saved as readable text on this computer, in /home/onsayso'));
+    expect(told).toBeGreaterThan(-1);
+    expect(told).toBeLessThan(said.indexOf('User name:'));
     expect(said).toContain('It did not accept that password or key.');
     expect(saved.secrets).toEqual({ PHONES_LOCAL_AUTHORIZATION: right });
     expect(JSON.stringify([said, announce.mock.calls])).not.toMatch(/sesame|401|Basic|AUTHORIZATION/);
@@ -97,6 +108,31 @@ describe('sharing an address', () => {
     const { asked, saved } = await talk(['1', 'touch /tmp/x', '1', `curl ${PHONES} -d '{'`], () => new Response(''));
     expect([asked, saved]).toEqual([[], undefined]);
     expect(openServer).not.toHaveBeenCalled();
+  });
+});
+
+describe('the way out', () => {
+  const see = { name: 'see', title: 'See', description: '', level: 'look', input: { properties: {} } };
+  const action = { ...see, method: 'GET', url: 'http://stock.local/' };
+  const shares = { tools: [{ slug: 'stock', name: 'Stock', description: '', actions: [action] }] };
+  const STAY = 'Keep it running when this window closes';
+
+  test.each([
+    ['off', '5', 'Stop sharing and end', 'Closing it stops the sharing.', true],
+    ['never', '4', 'Stop sharing and end', 'On Linux and Windows this window has to stay open.', false],
+    ['on', '4', 'Turn it off', 'It runs in the background, so you can close this window.', false],
+  ] as const)('background %s: %s ends it, and one sentence says what closing does', async (...row) => {
+    const [inBackground, number, label, sentence, canStay] = row;
+    const { said } = await talk([number], undefined, { inBackground, shares });
+    expect(said.join('\n')).toContain(sentence);
+    expect([said.includes(label), said.includes(STAY)]).toEqual([true, canStay]);
+    expect(said.at(-1)).toBe('(off)');
+  });
+
+  test('with nothing shared it can end as well', async () => {
+    const { said } = await talk(['3']);
+    expect(said).toContain('Nothing is shared from here.');
+    expect(said.at(-1)).toBe('(off)');
   });
 });
 

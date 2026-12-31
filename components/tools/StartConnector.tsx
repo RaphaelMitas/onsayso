@@ -95,9 +95,9 @@ export function RunIt({ connector: { name, lastSeenAt, isWaiting }, command, onC
       </div>
       <Fold label="What does it do there?">
         <p className="text-soft">
-          It loads one file from this app into {folderOf(name)} and only connects outward. That computer alone decides
-          what is shared, nobody can add an address or a command from here. Keys and addresses stay there. Choose a
-          computer where no AI app can use the terminal.
+          It loads one file from this app into {folderOf(name)}. That computer calls this app, never the other way
+          round, so your firewall stays as it is. It alone decides what is shared, nobody can add an address or a
+          command from here. Keys and addresses stay there. Choose a computer where no AI app can use the terminal.
         </p>
       </Fold>
       <p role="status" className="border-t border-line pt-4">

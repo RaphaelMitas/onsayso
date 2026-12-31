@@ -16,7 +16,7 @@ test('goes on after a failed or a very late heartbeat, and ends only when the ke
     .mockRejectedValueOnce(new Error('Server Error'))
     .mockImplementationOnce(async () => await new Promise((resolve) => setTimeout(resolve, 60 * MINUTE)))
     .mockResolvedValueOnce(null)
-    .mockRejectedValue(new ConvexError('This connector key is not valid.'));
+    .mockRejectedValue(new ConvexError('This computer is no longer connected.'));
   const ended = beatUntilRefused(beat, (text) => said.push(text));
   await vi.advanceTimersByTimeAsync(30 * MINUTE);
   expect(beat).toHaveBeenCalledTimes(2);

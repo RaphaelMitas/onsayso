@@ -14,18 +14,27 @@ import { bold, dim, messageOf, plain } from './terminal.ts';
 
 const SHOWN_ANSWER = 160;
 const SHOWN_DEEDS = 3;
-const BY_HAND = 'connector.json by hand. How: github.com/RaphaelMitas/onsayso, “Office tools”.';
+const BY_HAND = 'describe it by hand: github.com/RaphaelMitas/onsayso, “Office tools”.';
+const whileOpen = {
+  on: 'It runs in the background, so you can close this window.',
+  off: 'It works while this window is open. Closing it stops the sharing.',
+  never: 'On Linux and Windows this window has to stay open. Closing it stops the sharing.',
+};
 
 type SignIn = { secrets: Config['secrets']; headersFromEnv: Record<string, string> };
 type Setup = {
   terminal: Terminal;
   office: Office;
+  folder: string;
   mcpAddress: string;
+  inBackground: keyof typeof whileOpen;
   isSlugFree: (slug: string) => Promise<boolean>;
   offerToStay: (last?: string) => Promise<void>;
+  turnOff: () => Promise<void>;
 };
 
-export function openSharing({ terminal, office, mcpAddress, isSlugFree, offerToStay }: Setup) {
+export function openSharing(setup: Setup) {
+  const { terminal, office, folder, mcpAddress, inBackground, isSlugFree, offerToStay, turnOff } = setup;
   const { say, ask, askHidden, isYes, choose } = terminal;
   const shared = () => [...office.config().servers, ...office.config().tools];
   let hasOffered = shared().length > 0;
@@ -45,13 +54,18 @@ export function openSharing({ terminal, office, mcpAddress, isSlugFree, offerToS
     await offerToStay(last);
   }
 
+  async function agreesToShare(name: string, usual: boolean) {
+    say('Once shared, it shows up in the app. Nobody can use it until it is opened for them there.');
+    return await isYes(`Share “${bold(name)}”?`, usual);
+  }
+
   const isOnsayso = (run: Run) =>
     ('url' in run ? [run.url] : run.args).some((text) => text.replace(/\/$/, '') === mcpAddress);
 
   async function shareProgram() {
     const known = new Set(office.config().servers.map(({ run }) => JSON.stringify(run)));
     const found = findServers().filter(({ run }) => !known.has(JSON.stringify(run)) && !isOnsayso(run));
-    const howTo = `Set it up in Claude, Cursor or VS Code on this computer first, or write it into ${BY_HAND}`;
+    const howTo = `Set it up in Claude, Cursor or VS Code on this computer first, or ${BY_HAND}`;
     if (found.length === 0) return say(`No AI app on this computer has a program yet. ${howTo}`);
     const names = found.map(({ key, app }) => `${plain(key)}  ${dim(`from ${app}`)}`);
     const [picked] = await choose('Which program? Only you see this list.', [...names, 'None of these']);
@@ -74,7 +88,7 @@ export function openSharing({ terminal, office, mcpAddress, isSlugFree, offerToS
       const more = left > 0 ? ` It has ${left} more, only the first ${tools.length} can be shared.` : '';
       say(`${bold(name)} can do ${plural(tools.length, 'thing', 'things')}, ${looks} of them only look up.${more}`);
       say('Everyone who gets it uses it the way it is signed in on this computer.');
-      if (!(await isYes(`Share ${bold(name)} with your company?`, false))) throw new Error('Not shared.');
+      if (!(await agreesToShare(name, false))) throw new Error('Not shared.');
       const description = summaryOf(plain(about?.description ?? '')) || deedsIn(tools.map(titleOf));
       const entry = { slug: await freeSlug(name), name, description, run, names: {}, actions: [] };
       await office.shareServer(entry, server);
@@ -86,7 +100,9 @@ export function openSharing({ terminal, office, mcpAddress, isSlugFree, offerToS
   }
 
   async function askSignIn({ host }: Address): Promise<SignIn> {
-    const [way] = await choose('How do you give it?', [
+    say(`You type it here next. It is saved as readable text on this computer, in ${folder}.`);
+    say('Only your user on this computer can open that file. It is not sent to the app.');
+    const [way] = await choose('What do you have?', [
       'A user name and a password',
       'A key with a name, for example X-Office-Key',
       'A token',
@@ -153,7 +169,7 @@ export function openSharing({ terminal, office, mcpAddress, isSlugFree, offerToS
     );
     const changing: Changing[] = [];
     for (const part of picked.flatMap((index) => parts[index] ?? [])) {
-      changing.push({ part, words: await ask(`What do people call "${plain(part.value)}"?`, part.name) });
+      changing.push({ part, words: await ask(whatIs(part.value), part.name) });
     }
     return changing;
   }
@@ -161,7 +177,7 @@ export function openSharing({ terminal, office, mcpAddress, isSlugFree, offerToS
   async function shareAddress() {
     say();
     say('This way AI apps can only look things up.');
-    say(dim(`To let them change something, share a program, or write it into ${BY_HAND}`));
+    say(dim(`To let them change something, share a program, or ${BY_HAND}`));
     const address = readAddress(await ask('Paste the address you open in your browser:'));
     const sibling = office
       .config()
@@ -172,8 +188,9 @@ export function openSharing({ terminal, office, mcpAddress, isSlugFree, offerToS
     const [host] = new URL(address.origin).hostname.split('.');
     const usual = /^(localhost|\d+|\[.*)$/.test(host) ? '' : humanise(host);
     const toolName = sibling?.name ?? (await ask('What is the tool called?', usual));
-    const words = changing[0]?.words ?? toolName;
-    const title = await ask('What do AI apps do there, in a few words?', humanise(`look up ${words}`));
+    const by = changing.map(({ words }) => words).join(' and ');
+    const usualTitle = by ? `Look up ${toolName} by ${by}` : `See what is in ${toolName}`;
+    const title = await ask('What do AI apps do there, in a few words?', usualTitle);
     const actions = sibling?.actions ?? [];
     const name = firstFree(plainName(title), MAX_NAME, (wanted) => actions.some((action) => action.name === wanted));
     const action = lookUpAt(address, changing, { name, title, headersFromEnv: signIn.headersFromEnv });
@@ -181,7 +198,7 @@ export function openSharing({ terminal, office, mcpAddress, isSlugFree, offerToS
     if (Object.keys(signIn.headersFromEnv).length > 0) {
       say('Everyone who gets it uses this password or key, without seeing it. It stays on this computer.');
     }
-    if (!(await isYes(`Share ${bold(title)} with your company?`, true))) return say('Not shared.');
+    if (!(await agreesToShare(title, true))) return say('Not shared.');
     const description = `${title}, inside the office network.`;
     const tool = sibling ?? { slug: await freeSlug(toolName), name: toolName, description, actions };
     if (await office.shareTool({ ...tool, actions: [...actions, action] }, signIn.secrets)) {
@@ -203,17 +220,41 @@ export function openSharing({ terminal, office, mcpAddress, isSlugFree, offerToS
 
   async function askOnce() {
     const names = shared().map(({ name }) => plain(name));
-    const [picked] = await choose(names.length > 0 ? 'What next?' : 'What do you want to share?', [
-      `Share something with an address  ${dim('like http://wiki.local/search?q=holiday')}`,
-      'Share a program on this computer',
-      ...(names.length > 0 ? [`Stop sharing ${names.join(', ')}`, 'Keep it running when this window closes'] : []),
-    ]);
-    await [shareAddress, shareProgram, stopOne, offerToStay][picked]();
+    const isSharing = names.length > 0;
+    const end = isSharing ? 'Stop sharing and end' : 'End';
+    const choices = [
+      {
+        label: `Share something with an address  ${dim('like http://wiki.local/search?q=holiday')}`,
+        act: shareAddress,
+      },
+      { label: 'Share a program on this computer', act: shareProgram },
+      ...(isSharing ? [{ label: `Take away ${names.join(', ')}`, act: stopOne }] : []),
+      ...(isSharing && inBackground === 'off'
+        ? [{ label: 'Keep it running when this window closes', act: offerToStay }]
+        : []),
+      { label: inBackground === 'on' ? 'Turn it off' : end, act: turnOff },
+    ];
+    say();
+    say(isSharing ? `Shared: ${bold(names.join(', '))}. ${whileOpen[inBackground]}` : 'Nothing is shared from here.');
+    const [picked] = await choose(
+      isSharing ? 'What next?' : 'What do you want to share?',
+      choices.map(({ label }) => label),
+    );
+    await choices[picked].act();
   }
 
   return async () => {
     while (!terminal.isClosed()) await askOnce().catch((error: unknown) => say(plain(messageOf(error))));
   };
+}
+
+function whatIs(value: string) {
+  const example = /^\d+$/.test(value)
+    ? 'an order number'
+    : /^\d+\D\d+\D\d+$/.test(value)
+      ? 'a day'
+      : 'a name or a room';
+  return `"${plain(value)}" changes each time. What kind of thing is it, for example ${example}?`;
 }
 
 function deedsIn(titles: string[]) {

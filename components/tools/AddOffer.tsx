@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from 'convex/react';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useState, useTransition } from 'react';
 import { api } from '@/convex/_generated/api';
 import { riskOf, summaryOf } from '@/convex/lib/actionAdvice';
 import { useRun } from '@/lib/useRun';
@@ -24,7 +24,9 @@ function asAppAction({ name, title, description, level }: Offer['actions'][numbe
 
 export function AddOffer({ connector, offer, onClose }: { connector: Connector; offer: Offer; onClose: () => void }) {
   const addTool = useMutation(api.connectors.addTool);
-  const { run, ...state } = useRun();
+  const { run, pending, problem } = useRun();
+  const [isOpening, startOpening] = useTransition();
+  const isAdding = pending || isOpening;
   const router = useRouter();
   const { me } = useViewer();
   const [owner, setOwner] = useState<PickedPerson | null>(null);
@@ -50,17 +52,18 @@ export function AddOffer({ connector, offer, onClose }: { connector: Connector; 
         ownerId: owner.id,
         actions: choicesOf(chosen),
       });
-      router.push(`/tools/${slug}`);
+      startOpening(() => router.push(`/tools/${slug}`));
     });
   return (
     <ConfirmDialog
       title={`What may AI apps do in ${offer.name}?`}
       mark={<ToolMark slug={offer.slug} name={offer.name} />}
-      confirm={`Add ${offer.name}`}
+      confirm={isAdding ? `Adding ${offer.name}…` : `Add ${offer.name}`}
       disabled={Object.keys(chosen).length === 0}
       onConfirm={() => void confirm()}
       onClose={onClose}
-      {...state}
+      pending={isAdding}
+      problem={problem}
     >
       <p className="text-soft">
         Only what you pick is on. The tool itself says what only looks things up. Change that if you know better.

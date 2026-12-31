@@ -54,7 +54,7 @@ async function connectorOf(ctx: QueryCtx, key: string, problem: string) {
 }
 
 export const connectorWith = async (ctx: QueryCtx, key: string) =>
-  await connectorOf(ctx, key, 'This connector key is not valid.');
+  await connectorOf(ctx, key, 'This computer is no longer connected.');
 
 async function toolsThrough(ctx: QueryCtx, connectorId: Id<'connectors'>) {
   const tools = await ctx.db
@@ -288,7 +288,7 @@ async function turnOn(
     const row = rows.get(remoteName);
     const offered = offer.actions.find(({ name }) => name === remoteName);
     if (!row || !offered) refuse('The office computer no longer offers one of these actions.');
-    await ctx.db.patch('actions', row._id, { level, check, enabled: true });
+    await ctx.db.patch('actions', row._id, { level, check, limit: undefined, enabled: true });
     if (level === 'look' && offered.level === 'change') loosened.push(row.title);
   }
   return loosened;
@@ -313,10 +313,14 @@ export const addTool = mutation({
     const owner = await ctx.db.get('people', ownerId);
     if (owner?.status !== 'active') refuse('Choose someone who is active.');
 
-    const added = async (toolId: Id<'tools'>) => ({
-      slug,
-      ownerHasAccess: await openForOwner(ctx, { actor: admin, owner, toolId, hasOwnAccount: false }),
-    });
+    const added = async (toolId: Id<'tools'>) => {
+      const canChange = (await actionsOf(ctx, toolId)).some((each) => each.level === 'change');
+      const level = canChange ? 'change' : 'look';
+      return {
+        slug,
+        ownerHasAccess: await openForOwner(ctx, { actor: admin, owner, toolId, hasOwnAccount: false, level }),
+      };
+    };
 
     const existing = await toolCalled(ctx, slug);
     if (existing) {
