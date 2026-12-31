@@ -6,6 +6,17 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from './demo';
 
+function runIn(home: string, command: string) {
+  const env = { ...process.env, HOME: home };
+  const shell = spawn('/bin/sh', ['-c', `exec 0</dev/null 2>&1; ${command}`], { env, detached: true });
+  let said = '';
+  shell.stdout.on('data', (chunk) => (said += chunk));
+  const stop = () => {
+    if (shell.pid && shell.exitCode === null) process.kill(-shell.pid, 'SIGTERM');
+  };
+  return { said: () => said, stop };
+}
+
 const base = test.extend<{ shelf: string; home: string }>({
   shelf: async ({}, provide) => {
     const server = createServer((request, response) => response.end(`${request.url}: 12 brake levers left`));
@@ -42,12 +53,12 @@ base('one copied command brings an office tool in, and it can be tried right the
   await jonas.getByRole('button', { name: 'New connector' }).click();
   await jonas.getByRole('textbox', { name: 'Where does it run?' }).fill('Berlin office');
   await jonas.getByRole('button', { name: 'Get the command' }).click();
-  const command = await jonas.getByLabel('Command to start the connector').textContent();
-  const run = () =>
-    spawn('/bin/sh', ['-c', `exec 0</dev/null; ${command}`], { env: { ...process.env, HOME: home }, detached: true });
-  const connector = run();
+  await jonas.getByText('Mac or Linux', { exact: true }).click();
+  const command = await jonas.getByLabel('Command to start the connector').innerText();
+  const connector = runIn(home, command);
   try {
-    await expect(jonas.getByRole('heading', { name: 'Berlin office is connected' })).toBeVisible({ timeout: 30_000 });
+    await expect.poll(connector.said, { timeout: 30_000 }).toContain('Offering Shelf');
+    await expect(jonas.getByRole('heading', { name: 'Berlin office is connected' })).toBeVisible();
     await expect(jonas.getByRole('dialog').getByText('It answers')).toBeVisible();
     await jonas.getByRole('dialog').getByRole('button', { name: 'Add Shelf' }).click();
     await jonas.getByRole('combobox', { name: 'Find a person' }).fill('Jonas');
@@ -61,14 +72,15 @@ base('one copied command brings an office tool in, and it can be tried right the
     await jonas.getByRole('button', { name: 'See shelf' }).click();
     await expect(jonas.getByRole('status', { name: 'Answer' })).toHaveText('/shelf/200: 12 brake levers left');
     await jonas.goto('/activity');
-    await expect(jonas.getByRole('listitem').filter({ hasText: 'See shelf' }).first()).toContainText('Shelf');
+    await expect(jonas.getByText(/looked at shelf in Shelf, in the browser/)).toBeVisible();
   } finally {
-    if (connector.pid) process.kill(-connector.pid, 'SIGTERM');
+    connector.stop();
   }
 
-  const again = run();
-  let said = '';
-  again.stdout.on('data', (chunk) => (said += chunk));
-  await expect.poll(() => said, { timeout: 20_000 }).toMatch(/used before.*saved in this folder[^]*Offering Shelf/);
-  if (again.pid) process.kill(-again.pid, 'SIGTERM');
+  const again = runIn(home, command);
+  try {
+    await expect.poll(again.said, { timeout: 30_000 }).toMatch(/used before.*saved in this folder[^]*Offering Shelf/);
+  } finally {
+    again.stop();
+  }
 });
