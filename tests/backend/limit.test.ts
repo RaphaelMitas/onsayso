@@ -538,6 +538,43 @@ describe('the same one never goes out twice', () => {
   });
 });
 
+describe('yeses for the same one', () => {
+  test('two spellings that both got a yes go out once', async () => {
+    const { pay, ask, inbox, decide } = await companyWithLimit();
+    const big = { ride: '90003', rider: 'Ben Auer' };
+    await ask({ ...big, amount: '380.00' });
+    await ask({ ...big, amount: '380' });
+    for (const { id } of await inbox()) await decide('selin', id, { type: 'once' });
+    expect((await pay({ ...big, amount: '380.00' })).text).toContain('Refunded');
+    expect((await pay({ ...big, amount: '380' })).text).toContain('above the limit');
+  });
+
+  test('a yes that leaves the amount open can be used and stops nobody else', async () => {
+    const { agentOf, waitingRequest, decide, pay } = await companyWithLimit();
+    const { call } = await agentOf('mira');
+    const known = { ride: '90001', rider: 'Ada Kern' };
+    const wanted = { tool: 'billing', level: 'change', action: 'billing_create_refund', reason: 'The ride failed.' };
+    await call('request_access', { ...wanted, input: known });
+    await decide('selin', await waitingRequest(), { type: 'once' });
+    expect((await pay({ ...known, ride: '90002', amount: '5.00' })).failed).toBe(false);
+    const filled = await call('billing_create_refund', { ...known, amount: '12.00' });
+    expect(filled.text).toContain('needs an OK from Mira Adler');
+  });
+
+  test('the owner reads that a ride was paid, also when the amount can’t be read', async () => {
+    const { as, ask, pay, inbox, decide } = await companyWithLimit();
+    const big = { ride: '90003', rider: 'Ben Auer' };
+    await ask({ ...big, amount: '380,00' });
+    const [first] = await inbox();
+    await decide('selin', first.id, { type: 'once' });
+    expect((await pay({ ...big, amount: '380,00' })).failed).toBe(false);
+    await ask({ ...big, amount: '380.00' });
+    const [second] = await inbox();
+    const seen = await as('selin').query(api.requests.get, { requestId: second.id });
+    expect(seen?.already).toContain('For the same ride, an amount that can’t be read for sure already went out');
+  });
+});
+
 describe('who reads what', () => {
   test('no refusal says what others paid out', async () => {
     const { pay, agentOf, as, toolId, personId, inbox } = await companyWithLimit({ total: 60 });

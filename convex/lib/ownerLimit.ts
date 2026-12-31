@@ -21,7 +21,7 @@ import {
 import { maskedInput } from './mask';
 import { fold } from './matching';
 import { MAX_REQUESTS, waitingOn } from './openAccess';
-import { exactInput } from './passes';
+import { exactInput, hasGaps } from './passes';
 
 const LONGEST_CHECK_MS = 15 * 60_000;
 const MAX_RECENT = 1000;
@@ -108,7 +108,8 @@ async function waitingUses(ctx: QueryCtx, { action, personId, input }: Sent, fie
     attempt?.actionId === action._id ? [{ _creationTime, personId: by, input: attempt.input }] : [],
   );
   const key = sameKey(action, input);
-  return [...checks, ...passes, ...asked]
+  const complete = passes.filter((pass) => !hasGaps(action, pass));
+  return [...checks, ...complete, ...asked]
     .filter((each) => each.personId !== personId || sameKey(action, each.input ?? '{}') !== key)
     .map(({ _creationTime: at, personId: person, input: sent = '{}' }): Use<Id<'people'>> => {
       return { at, person, state: 'waiting', ...readSent(action.inputSchema, field, sent) };
@@ -151,8 +152,8 @@ export async function alreadyForSame(ctx: QueryCtx, sent: Sent) {
   if (!limit) return null;
   const { use, others } = await besides(ctx, sent, limit, Date.now());
   const { uses, field } = forSame(use, others ?? []);
-  const sum = field && sumWords(uses, unitOf(inputSchema, limit));
-  return sum && `For the same ${field}, ${sum} already went out in the last 24 hours or wait for a yes.`;
+  const sum = sumWords(uses, unitOf(inputSchema, limit)) ?? 'an amount that can’t be read for sure';
+  return field && `For the same ${field}, ${sum} already went out in the last 24 hours or wait for a yes.`;
 }
 
 export async function limitOffer(ctx: QueryCtx, { action, input }: Sent) {

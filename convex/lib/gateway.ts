@@ -210,7 +210,6 @@ async function closeSame(ctx: MutationCtx, personId: Id<'people'>, action: Doc<'
   for (const request of await waitingOf(ctx, personId, action.toolId)) {
     if (request.attempt && isSame(request.attempt)) await closeUndecided(ctx, request, WENT_AHEAD, WENT_AHEAD);
   }
-  if (!sent.byLimit) return;
   for (const pass of await livePassesOf(ctx, personId)) {
     if (pass.usedAt === undefined && isSame(pass)) await endPass(ctx, pass, 'the same one went ahead already');
   }
