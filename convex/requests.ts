@@ -10,11 +10,12 @@ import { accessOf, covers, grantOf, groupsOf, levelIn, levelOn, sameSubject } fr
 import { levelWords } from './lib/describe';
 import { appOf } from './lib/agentChoice';
 import type { Agent } from './lib/gateway';
-import { labelOf, readInput } from './lib/input';
+import { gapsIn, gapWords, labelOf, readInput } from './lib/input';
 import { limits } from './lib/limits';
 import { maskedInput } from './lib/mask';
-import { approve, setGrant, waitingOf, waitingOn } from './lib/openAccess';
-import { exactInput, openPass, passFrom, unusedPasses } from './lib/passes';
+import { alreadyForSame, beyondLimit, limitOffer } from './lib/ownerLimit';
+import { approve, closeUndecided, setGrant, waitingOf, waitingOn } from './lib/openAccess';
+import { exactInput, hasGaps, openPass, passFrom, unusedPasses } from './lib/passes';
 import { firstName, nameOf, personCard, subjectCard, subjectName } from './lib/present';
 import { receiptOf } from './lib/receipt';
 import { refuse } from './lib/refuse';
@@ -85,19 +86,34 @@ export async function askFor(ctx: MutationCtx, args: Ask): Promise<{ requestId: 
   const { person, tool } = args;
   if (tool.status !== 'active') refuse(`${marked(tool).name} is not available right now.`);
   const wanted = args.attempt?.action.level === 'change' ? 'change' : args.level;
-  if (covers(await levelOn(ctx, person, tool), wanted)) refuse(`${marked(tool).name} is already open for you.`);
-  const reason = trimmed(args.reason) ?? refuse('Say what you need it for.');
+  const isOpen = covers(await levelOn(ctx, person, tool), wanted);
   const attempt = args.attempt && readyAttempt(args.attempt);
-  if (attempt && (await openPass(ctx, { personId: person._id, ...attempt }))) {
-    refuse('This is already allowed, once. Send the same action again with exactly the same input.');
+  const beyond =
+    args.attempt && tool.ownerId !== person._id && (await beyondLimit(ctx, { ...args.attempt, personId: person._id }));
+  const waiting = await waitingOf(ctx, person._id, tool._id);
+  const same = waiting.find((request) => {
+    if (!isOpen) return request.beyondLimit === undefined;
+    if (!attempt) return request.beyondLimit !== undefined && awaitsAnswer(request);
+    return request.attempt?.actionId === attempt.actionId && request.attempt.input === attempt.input;
+  });
+  if (isOpen && !beyond && !same) refuse(`${marked(tool).name} is already open for you.`);
+  const reason = trimmed(args.reason) ?? refuse('Say what you need it for.');
+  if (args.attempt && attempt) {
+    const { action, input } = args.attempt;
+    const gaps = isOpen ? gapsIn(action.inputSchema, input) : [];
+    if (gaps.length > 0) refuse(`Missing: ${gapWords(gaps)}. Nothing was asked yet, send all of it.`);
+    const pass = await openPass(ctx, { personId: person._id, ...attempt });
+    if (pass && !(beyond && hasGaps(action, pass))) {
+      refuse('This is already allowed, once. Send the same action again with exactly the same input.');
+    }
   }
-  const latest = await latestRequest(ctx, person._id, tool._id);
-  if (latest?.status === 'waiting') {
-    const ask = { reason, level: wanted, agent: args.agent, attempt };
-    return { requestId: latest._id, outcome: await addTo(ctx, { request: latest, person, tool, ask }) };
+  if (same) {
+    const ask = { reason, level: isOpen ? same.level : wanted, agent: args.agent, attempt };
+    return { requestId: same._id, outcome: await addTo(ctx, { request: same, person, tool, ask }) };
   }
   const limit = await limits.limit(ctx, 'accessRequests', { key: person._id });
   if (!limit.ok) refuse('That is a lot of requests in one hour. Wait a few minutes, then ask again.');
+  const what = isOpen ? 'for one above the limit' : `to ${levelWords[wanted]}`;
   const requestId = await ctx.db.insert('requests', {
     personId: person._id,
     toolId: tool._id,
@@ -105,6 +121,7 @@ export async function askFor(ctx: MutationCtx, args: Ask): Promise<{ requestId: 
     reason,
     agent: args.agent,
     attempt,
+    beyondLimit: isOpen && beyond ? beyond : undefined,
     status: 'waiting',
     escalated: false,
   });
@@ -113,7 +130,7 @@ export async function askFor(ctx: MutationCtx, args: Ask): Promise<{ requestId: 
     actorId: person._id,
     personId: person._id,
     toolId: tool._id,
-    detail: withLabel(tool, `${person.name} asked to ${levelWords[wanted]}`, attempt?.label),
+    detail: withLabel(tool, `${person.name} asked ${what}`, attempt?.label),
   });
   await requestMade(ctx, requestId);
   return { requestId, outcome: 'new' };
@@ -207,15 +224,7 @@ export const withdraw = mutation({
     const person = await requirePerson(ctx);
     const request = await ctx.db.get('requests', requestId);
     if (request?.personId !== person._id || request.status !== 'waiting') refuse('This request is already closed.');
-    const decidedAt = Date.now();
-    await ctx.db.patch('requests', requestId, { status: 'withdrawn', decidedAt });
-    await log(ctx, {
-      kind: 'request.withdrawn',
-      actorId: person._id,
-      toolId: request.toolId,
-      detail: `${person.name} withdrew the request`,
-    });
-    await forgetAttemptLater(ctx, requestId, decidedAt);
+    await closeUndecided(ctx, request, `${person.name} withdrew the request`);
   },
 });
 
@@ -295,6 +304,7 @@ export const inbox = query({
         isMine: request.personId === viewer._id,
         isForAsker: isForAsker(request, asker),
         canOnce: (await attemptOf(ctx, request))?.canOnce === true,
+        isBeyond: request.beyondLimit !== undefined,
         tool: { slug: tool.slug, name: tool.name },
         owner: await nameOf(ctx, tool.ownerId),
         standsInFor: owner?.name ?? null,
@@ -508,6 +518,9 @@ export const get = query({
     const actions = (await actionsOf(ctx, tool._id)).filter((action) => action.enabled);
     const titles = (wanted: Level) => actions.filter((action) => action.level === wanted).map((action) => action.title);
     const { question, openedFor } = request;
+    const { attempt } = request;
+    const action = decides && attempt?.input ? await ctx.db.get('actions', attempt.actionId) : null;
+    const tried = attempt && action && { ...attempt, action, personId: person._id };
     const once = await passOf(ctx, request);
     const opened = openedFor && (await grantOf(ctx, tool._id, openedFor));
     const held = levelIn((await accessOf(ctx, person)).get(tool._id));
@@ -520,6 +533,9 @@ export const get = query({
       reasons: reasonsOf(request),
       agent: request.agent ?? null,
       attempt: await attemptOf(ctx, request),
+      beyond: request.beyondLimit ?? null,
+      already: tried && request.status === 'waiting' && request.beyondLimit ? await alreadyForSame(ctx, tried) : null,
+      limitOffer: tried && canManage && request.status === 'approved' ? await limitOffer(ctx, tried) : null,
       question: question && {
         text: question.text,
         by: await nameOf(ctx, question.by),
@@ -637,6 +653,7 @@ async function settle(ctx: MutationCtx, { actor, requestId, seen: shown, decisio
     await forgetAttemptLater(ctx, requestId, answer.decidedAt);
     await requestDecided(ctx, requestId);
   } else {
+    if (request.beyondLimit) refuse('This is above the limit. Allow it once, or change the limit.');
     const who = made.subject;
     const isForPerson = sameSubject(who, asker);
     if (!runsTool(actor, tool) && !(isForPerson && covers(request.level, made.level))) {
@@ -790,12 +807,12 @@ async function reopenAnsweredWith(
 async function undoProblem(ctx: QueryCtx, actor: Doc<'people'>, { request, tool, person }: Asked) {
   const { decidedAt = 0, openedFor, heldBefore, openedLevel } = request;
   if (request.status === 'waiting') return 'This already waits again.';
-  if (request.status === 'withdrawn') return `${person.name} withdrew the request.`;
+  if (request.status === 'withdrawn') return request.note ?? `${person.name} withdrew the request.`;
   if (request.decidedBy !== actor._id) return 'Only the person who decided can undo it.';
   if (Date.now() > decidedAt + UNDO_MS) {
     return 'This was more than 10 minutes ago. Change it on the page of the tool.';
   }
-  if ((await latestRequest(ctx, person._id, tool._id))?._id !== request._id) {
+  if (!request.beyondLimit && (await latestRequest(ctx, person._id, tool._id))?._id !== request._id) {
     return `${person.name} already asked again. Decide the new request.`;
   }
   const once = await passOf(ctx, request);

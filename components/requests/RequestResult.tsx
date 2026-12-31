@@ -15,7 +15,7 @@ import { ReviewChanges } from '../access/ReviewChanges';
 import { BackToWatching } from '../watch/BackToWatching';
 import { Button, ButtonLink } from '../ui/Button';
 import { CopyBlock } from '../ui/Copy';
-import { Problem } from '../ui/Message';
+import { Offer, Problem } from '../ui/Message';
 import { Page } from '../ui/Page';
 import { Status } from '../ui/Status';
 import { ForAsker } from './ForAsker';
@@ -104,9 +104,9 @@ function resultOf(request: RequestDetails, me: string) {
     },
     withdrawn: {
       tone: 'off' as const,
-      word: 'Withdrawn',
-      title: `${isMine ? 'You' : name} withdrew the request`,
-      text: nothing,
+      word: request.note ? 'Closed' : 'Withdrawn',
+      title: request.note ? 'This went ahead already' : `${isMine ? 'You' : name} withdrew the request`,
+      text: request.note ? '' : nothing,
     },
     waiting: { tone: 'wait' as const, word: 'Waiting', title: tool.name, text: '' },
   }[request.status];
@@ -193,7 +193,7 @@ function AskerSteps({ request }: { request: RequestDetails }) {
 }
 
 function DeciderSteps({ request, now }: { request: RequestDetails; now: number }) {
-  const { tool, person, undoUntil, once, openedFor } = request;
+  const { tool, person, undoUntil, once, openedFor, limitOffer } = request;
   const isWatching = useSearchParams().get('from') === 'watch';
   const inbox = useQuery(api.requests.inbox);
   const waiting = inbox?.yours ?? [];
@@ -241,6 +241,16 @@ function DeciderSteps({ request, now }: { request: RequestDetails; now: number }
           <ButtonLink href={`/tools/${tool.slug}?tab=people`}>See who can use {tool.name}</ButtonLink>
         )}
       </div>
+      {limitOffer && (
+        <Offer
+          action={
+            <ButtonLink href={`/tools/${tool.slug}?tab=actions&limit=${limitOffer.action}`}>Set a limit</ButtonLink>
+          }
+        >
+          <span className="font-medium">Let small ones go ahead, for people with access?</span> With a limit of{' '}
+          {limitOffer.upTo}, {limitOffer.ahead} of the last {limitOffer.of} would not have needed a yes.
+        </Offer>
+      )}
       {isClosing && openedFor && (
         <ReviewChanges
           changes={[{ tool, subject: openedFor.subject, subjectName: openedFor.name, level: null }]}

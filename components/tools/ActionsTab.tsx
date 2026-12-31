@@ -2,13 +2,14 @@
 
 import { useAction, useMutation } from 'convex/react';
 import type { FunctionArgs } from 'convex/server';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { api } from '@/convex/_generated/api';
 import { summaryOf } from '@/convex/lib/actionAdvice';
 import { loosens } from '@/convex/lib/changeWords';
 import { plural } from '@/convex/lib/describe';
 import { useRun } from '@/lib/useRun';
-import { Button } from '../ui/Button';
+import { Button, ButtonLink } from '../ui/Button';
 import { Switch } from '../ui/Choices';
 import { Problem } from '../ui/Message';
 import { notify } from '../ui/Notice';
@@ -20,6 +21,7 @@ import type { Rules } from './ActionRules';
 import { ActionRules } from './ActionRules';
 import type { Recording } from './RecordChoice';
 import { RecordChoice } from './RecordChoice';
+import { LimitEditor } from './LimitEditor';
 import { LoosenRule } from './LoosenRule';
 import type { ToolDetails } from './WhyChain';
 
@@ -29,6 +31,9 @@ export function ActionsTab({ tool }: { tool: ToolDetails }) {
   const loadMore = useAction(api.cloud.moreActions);
   const { run, pending, problem } = useRun();
   const [more, setMore] = useState<AppAction[] | null>(null);
+  const wanted = useSearchParams().get('limit');
+  const limited = tool.actions.find((action) => action.name === wanted && action.limitFields.length > 0);
+  if (limited) return <LimitEditor tool={tool} action={limited} />;
   if (more) return <AddActions tool={tool} actions={more} onClose={() => setMore(null)} />;
   return (
     <Section
@@ -48,7 +53,7 @@ export function ActionsTab({ tool }: { tool: ToolDetails }) {
       ) : (
         <ul className="divide-y divide-line border-y border-line">
           {tool.actions.map((action) => (
-            <ActionRow key={action.id} action={action} isFixed={tool.kind === 'table'} />
+            <ActionRow key={action.id} tool={tool} action={action} />
           ))}
         </ul>
       )}
@@ -110,18 +115,23 @@ function AddActions({ tool, actions, onClose }: AddActionsProps) {
   );
 }
 
-function ActionRow({ action, isFixed }: { action: Action; isFixed: boolean }) {
+function ActionRow({ tool, action }: { tool: ToolDetails; action: Action }) {
+  const router = useRouter();
+  const editor = `/tools/${tool.slug}?tab=actions&limit=${action.name}`;
+  const canLimit = action.limitFields.length > 0;
+  const isLimited = action.check === 'limit';
+  const upTo = `Go ahead up to ${action.limitUpTo ?? 'a limit'}`;
   const update = useMutation(api.tools.updateAction);
   const { run, pending, problem } = useRun();
-  const [looser, setLooser] = useState<Rules | null>(null);
+  const [looser, setLooser] = useState<Partial<Rules> | null>(null);
   const save = (change: Omit<FunctionArgs<typeof api.tools.updateAction>, 'actionId'>) =>
     run(async () => {
       await update({ actionId: action.id, ...change });
       notify(`${action.title} updated`);
     });
   const changeRules = (change: Partial<Rules>) => {
-    const after = { level: action.level, check: action.check, ...change };
-    if (loosens(action, after)) setLooser(after);
+    if (change.check === 'limit') return router.push(editor);
+    if (loosens(action, { ...action, ...change })) setLooser(change);
     else void save(change);
   };
   return (
@@ -138,14 +148,28 @@ function ActionRow({ action, isFixed }: { action: Action; isFixed: boolean }) {
           onChange={(enabled) => void save({ enabled })}
         />
       </div>
-      {action.enabled && !isFixed && (
-        <ActionRules title={action.title} rules={action} pending={pending} onChange={changeRules} />
+      {action.enabled && tool.kind !== 'table' && (
+        <div className="flex flex-wrap items-end gap-2">
+          <ActionRules
+            title={action.title}
+            rules={action}
+            pending={pending}
+            onChange={changeRules}
+            limitLabel={
+              isLimited && !action.limit ? 'Ask the owner each time' : isLimited || canLimit ? upTo : undefined
+            }
+          />
+          {isLimited && canLimit && <ButtonLink href={editor}>Change the limit</ButtonLink>}
+          {action.hasCurrency && (action.check === 'ask' || action.check === 'always') && (
+            <p className="basis-full text-soft">This can be in different currencies, so it has no limit and asks.</p>
+          )}
+        </div>
       )}
       {looser ? (
         <LoosenRule
           title={action.title}
           before={action}
-          after={looser}
+          after={{ ...action, ...looser }}
           pending={pending}
           problem={problem}
           onConfirm={() => save(looser)}

@@ -251,7 +251,7 @@ function Checked({ check, call, toolName }: { check: Check; call: Call | null | 
     <>
       <Said by={SCRIPTED_AGENT} isAgent>
         <ToolCall action={refundIn(toolName)} answer={`Allowed for ${me.name}. Needs an OK first.`} />
-        <p>Refunds always need your OK, so look at the exact amount first.</p>
+        <p>This refund needs your OK, so look at the exact amount first.</p>
         {check.status === 'waiting' && (
           <ButtonLink href={`/checks/${check.id}`} look="primary">
             Look at it

@@ -53,7 +53,7 @@ test('paste a table, fix a cell, say yes to an AI app, and nobody else sees more
   await mira.goto(linkIn(await claude.call('ersatzteile2026_change_cell', change), 'checks'));
   await expect(mira.getByRole('heading', { name: 'Change Preis of Bremsbelag from 14,90 to 15,90' })).toBeVisible();
   await mira.getByRole('button', { name: /^Yes, change Preis/ }).click();
-  await expect(mira.getByRole('heading', { name: 'Done' })).toBeVisible();
+  await expect(mira.getByText('It worked. Claude has the result.')).toBeVisible();
   await mira.goto(address);
   await expect(table.getByRole('row', { name: /Bremsbelag/ })).toContainText('15,90');
 

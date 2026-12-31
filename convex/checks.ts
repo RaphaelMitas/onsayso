@@ -113,6 +113,8 @@ async function allowedOnce(ctx: QueryCtx, { personId, actionId, input, status }:
   };
 }
 
+const canRemember = ({ check }: Doc<'actions'>) => check !== 'always' && check !== 'limit';
+
 async function checkCard(ctx: QueryCtx, check: Doc<'checks'>): Promise<CheckCard | null> {
   const call = await ctx.db.get('calls', check.callId);
   const action = await ctx.db.get('actions', check.actionId);
@@ -131,7 +133,7 @@ async function checkCard(ctx: QueryCtx, check: Doc<'checks'>): Promise<CheckCard
     why: call.why ?? null,
     allowed: await allowedOnce(ctx, check, call),
     problem: call.problem ?? null,
-    canRemember: action.check !== 'always' && call.agent !== UNKNOWN_AGENT,
+    canRemember: canRemember(action) && call.agent !== UNKNOWN_AGENT,
     createdAt: check._creationTime,
     expiresAt: check.expiresAt,
   };
@@ -192,7 +194,7 @@ async function askedBy(ctx: QueryCtx, { actionId, callId }: Doc<'checks'>) {
 
 async function assertCanRemember(ctx: QueryCtx, check: Doc<'checks'>) {
   const { action, call } = await askedBy(ctx, check);
-  if (action.check === 'always') refuse('The owner wants a check every time.');
+  if (!canRemember(action)) refuse('The owner wants a check every time.');
   if (call.agent === UNKNOWN_AGENT) refuse('This app did not say who it is, so it has to ask every time.');
 }
 
@@ -202,17 +204,17 @@ async function rememberFor(ctx: MutationCtx, check: Doc<'checks'>) {
 }
 
 async function goAhead(ctx: MutationCtx, check: Doc<'checks'>): Promise<boolean> {
-  const { _id, callId, personId, actionId, input = '{}' } = check;
+  const { _id, _creationTime: askedAt, callId, personId, actionId, input = '{}' } = check;
   const { action, call } = await askedBy(ctx, check);
   await ctx.db.patch('calls', callId, { confirmedAt: Date.now() });
-  const rule = await ruleOn(ctx, { personId, actionId, door: 'agent', agent: agentOf(call), input });
+  const rule = await ruleOn(ctx, { personId, actionId, door: 'agent', agent: agentOf(call), input, askedAt });
   const problem = rule.allowed ? inputProblem(action.inputSchema, input) : rule.problem;
   if (problem) {
     await endCall(ctx, callId, { status: rule.allowed ? 'failed' : 'refused', problem });
     return false;
   }
   await ctx.db.patch('checks', _id, { status: 'running' });
-  await startCall(ctx, callId, rule.allowed && rule.passId ? { passId: rule.passId, input } : null);
+  await startCall(ctx, callId, { ...rule, input });
   await ctx.scheduler.runAfter(0, internal.calls.runApproved, { callId });
   return true;
 }

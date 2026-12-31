@@ -257,6 +257,7 @@ export const demoRecords = [
   { slug: 'rider', title: '88190', detail: 'Amir Sadeghi, 13 December, dock 3, 12 minutes.' },
   { slug: 'billing', title: '88213', detail: 'Jule Peters, 14.20 euros, paid by card.' },
   { slug: 'billing', title: '88190', detail: 'Amir Sadeghi, 4.80 euros, paid by card.' },
+  { slug: 'billing', title: '88121', detail: 'Theo Marten, 120.00 euros, paid by card.' },
   { slug: 'stock', title: 'Brake cable', detail: '42 left, shelf B3' },
   { slug: 'stock', title: 'Dock lock motor', detail: '3 left, shelf A1' },
 ];
@@ -277,6 +278,25 @@ export const demoAttempt = {
   label: 'Refund €4.80 to Amir Sadeghi',
   input: '{"amount":"4.80","ride":"88190","rider":"Amir Sadeghi"}',
 };
+
+export const demoRefunds = [
+  { daysAgo: 23, refunds: '4.80 Pia Lorenz, 9.60 Ben Auer, 22.00 Carla Neri' },
+  { daysAgo: 22, refunds: '12.40 Emil Roth, 6.20 Dana Wirth, 31.50 Luis Ferro' },
+  { daysAgo: 20, refunds: '3.10 Ada Kern, 380.00 Kite Travel, 18.90 Ravi Menon' },
+  { daysAgo: 19, refunds: '7.40 Tess Vogel, 26.00 Owen Hale, 14.20 Mia Stern, 9.90 Jan Falk' },
+  { daysAgo: 17, refunds: '5.50 Lea Brandl, 42.00 Hugo Prinz, 11.80 Sara Iqbal' },
+  { daysAgo: 16, refunds: '28.00 Finn Adler, 28.00 Finn Adler, 8.30 Vera Hahn' },
+  { daysAgo: 14, refunds: '16.70 Nils Berger, 4.10 Rosa Lind, 35.00 Ivo Danner' },
+  { daysAgo: 13, refunds: '19.40 Marta Zell, 6.90 Kim Sauer, 13.60 Leo Pape, 24.50 Aylin Demir' },
+  { daysAgo: 11, refunds: '10.20 Paula Rink, 47.90 Georg Haas, 7.70 Zoe Martin' },
+  { daysAgo: 9, refunds: '4.80 Anton Rief, 12.00 Celia Moor, 9.10 Noah Beck' },
+  { daysAgo: 9, refunds: '15.30 Ella Thoma, 6.60 Max Oster, 21.00 Yara Klein' },
+  { daysAgo: 7, refunds: '17.20 Otto Senn, 5.90 Lina Graf, 33.40 Samir Aziz' },
+  { daysAgo: 6, refunds: '120.00 Hill School, 8.80 Uma Reiter, 11.10 Jakob Wolff' },
+  { daysAgo: 4, refunds: '14.90 Hanna Ebert, 29.00 Milan Horak, 7.20 Fee Janssen' },
+  { daysAgo: 3, refunds: '23.60 Tom Riedel, 5.40 Inga Holm, 39.00 Paolo Conti' },
+  { daysAgo: 2, refunds: '12.80 Rita Song, 9.30 Alex Dorn, 18.10 Clara Fuchs' },
+];
 
 export const demoChanges = [
   { actor: 'jonas', tool: 'rider', detail: 'Owner: Jonas Weil, now Lena Okafor' },

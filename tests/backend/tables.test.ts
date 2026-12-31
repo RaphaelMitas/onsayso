@@ -302,6 +302,20 @@ describe('who gets a pasted table', () => {
     await expect(save({ check: 'run' })).rejects.toThrow('is fixed');
   });
 
+  test('a table with prices offers no limit, and none can be set', async () => {
+    const { as } = await withTable();
+    const { actions = [] } = (await as('tomasz').query(api.tools.get, { slug })) ?? {};
+    expect(actions.flatMap(({ limitFields, limitWords }) => [...limitFields, limitWords])).toEqual([null, null, null]);
+    const limit = { field: 'new_value', amount: 50, perDay: 5, total: 250 };
+    for (const { id: actionId } of actions) {
+      for (const change of [{ check: 'limit' as const, limit }, { limit }]) {
+        await expect(as('tomasz').mutation(api.tools.updateAction, { actionId, ...change })).rejects.toThrow(
+          'is fixed',
+        );
+      }
+    }
+  });
+
   test('tables of colleagues stay out of the lists until someone looks for them', async () => {
     const { as, agentOf, openFor } = await withTable();
     const claude = await agentOf('mira');
@@ -610,6 +624,23 @@ describe('a yes counts only for what the person was asked about', () => {
     await claude.call('pricelist_change_cell', change);
     expect((await sayYes())?.status).toBe('done');
     expect((await cells())?.[0]).toEqual(['Reifen', 'C', '8']);
+  });
+
+  test('a yes to the question before a newer version leaves the new question open', async () => {
+    const { as, t, cells, sayYes, replace, claude, waitingCheck, runScheduled } = await asked(
+      bolts,
+      'change_cell',
+      change,
+    );
+    const { id: old } = await waitingCheck('tomasz');
+    await replace(bolts);
+    await claude.call('pricelist_change_cell', change);
+    await as('tomasz').mutation(api.checks.decide, { checkId: old, go: true, remember: false });
+    await runScheduled();
+    expect((await t.run(async (ctx) => await ctx.db.get('checks', old)))?.status).toBe('failed');
+    expect(await cells()).toEqual(bolts.rows);
+    expect((await sayYes())?.status).toBe('done');
+    expect((await cells())?.at(-1)).toEqual(['Reifen', 'C', '8']);
   });
 
   test('part of a word is not a column, and a cleared cell is asked in words', async () => {

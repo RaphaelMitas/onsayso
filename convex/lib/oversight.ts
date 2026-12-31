@@ -4,6 +4,7 @@ import { activePeople, grantsOn, levelsWith, newRoster } from './access';
 import { needsAdmin } from './viewer';
 import { switchedOff } from '../agentSettings';
 import { actionsOf, visibleTools } from '../tools';
+import { wordsOfLimit } from './limitRule';
 import { subjectCard } from './present';
 import { localGroups } from './successors';
 
@@ -47,6 +48,7 @@ export async function changeRules(ctx: QueryCtx) {
     run: count('run'),
     ask: count('ask'),
     always: count('always'),
+    limit: count('limit'),
     people: count('people'),
   };
 }
@@ -81,6 +83,7 @@ export async function whoMayChange(ctx: QueryCtx, tools: Doc<'tools'>[]) {
           id: action._id,
           title: action.title,
           check: action.check,
+          limitWords: wordsOfLimit(action),
           switchedOff: await switchedOff(ctx, action, able),
         })),
       ),

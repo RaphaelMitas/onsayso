@@ -9,7 +9,21 @@ export const subject = v.union(
   v.object({ type: v.literal('person'), id: v.id('people') }),
 );
 
-export const actionCheck = v.union(v.literal('run'), v.literal('ask'), v.literal('always'), v.literal('people'));
+export const actionCheck = v.union(
+  v.literal('run'),
+  v.literal('limit'),
+  v.literal('ask'),
+  v.literal('always'),
+  v.literal('people'),
+);
+
+export const actionLimit = v.object({ field: v.string(), amount: v.number(), perDay: v.number(), total: v.number() });
+
+const counted = v.object({
+  field: v.string(),
+  amount: v.nullable(v.number()),
+  about: v.nullable(v.array(v.object({ field: v.string(), value: v.string() }))),
+});
 
 export const agentChoice = v.union(v.literal('run'), v.literal('ask'), v.literal('never'));
 
@@ -211,6 +225,7 @@ export default defineSchema({
     description: v.string(),
     level,
     check: actionCheck,
+    limit: v.optional(actionLimit),
     enabled: v.boolean(),
     inputSchema: v.string(),
     remoteName: v.string(),
@@ -246,6 +261,7 @@ export default defineSchema({
     openedLevel: v.optional(level),
     openedFor: v.optional(subject),
     openedOnce: v.optional(v.boolean()),
+    beyondLimit: v.optional(v.string()),
     heldBefore: v.optional(v.union(level, v.null())),
     grantBefore: v.optional(
       v.object({
@@ -322,6 +338,8 @@ export default defineSchema({
     inputs: v.optional(v.string()),
     label: v.optional(v.string()),
     confirmedAt: v.optional(v.number()),
+    byLimit: v.optional(v.boolean()),
+    counted: v.optional(counted),
     status: callStatus,
     problem: v.optional(v.string()),
     keyId: v.optional(v.id('agentKeys')),
@@ -329,7 +347,8 @@ export default defineSchema({
   })
     .index('by_person', ['personId'])
     .index('by_app', ['agent', 'personId', 'agentVerified', 'keyId'])
-    .index('by_tool', ['toolId']),
+    .index('by_tool', ['toolId'])
+    .index('by_action', ['actionId', 'door', 'status']),
 
   checks: defineTable({
     callId: v.id('calls'),
@@ -351,6 +370,7 @@ export default defineSchema({
     awaitedAt: v.optional(v.number()),
   })
     .index('by_person', ['personId', 'status'])
+    .index('by_action', ['actionId', 'status'])
     .index('by_call', ['callId']),
 
   connectors: defineTable({
@@ -471,6 +491,7 @@ export default defineSchema({
   })
     .index('by_person', ['personId', 'actionId'])
     .index('by_request', ['requestId'])
+    .index('by_action', ['actionId', 'usedAt'])
     .index('by_use', ['usedAt']),
 
   agentsSeen: defineTable({

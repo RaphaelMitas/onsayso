@@ -134,7 +134,8 @@ async function applyOffer(ctx: MutationCtx, tool: Doc<'tools'>, offer: Offer, be
     const isSame =
       title === row.title && level === row.level && description === row.description && inputSchema === row.inputSchema;
     if (isSame) continue;
-    await ctx.db.patch('actions', row._id, { title, level, description, inputSchema, enabled: false });
+    const limit = inputSchema === row.inputSchema ? row.limit : undefined;
+    await ctx.db.patch('actions', row._id, { title, level, description, inputSchema, limit, enabled: false });
     if (level === 'change' && row.level === 'look') await askAgainAsChange(ctx, row);
     const after = { ...row, ...(await ctx.db.get('actions', row._id)), enabled: row.enabled };
     for (const change of actionChanges(row, after)) {

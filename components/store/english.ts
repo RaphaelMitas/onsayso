@@ -42,6 +42,7 @@ export const inEnglish = (facts: StoreFacts): StoreText => ({
         ? `${facts.guardian} has to agree each time before anyone opens a record or looks into a tool. Nobody can look alone, and only with a yes from ${facts.guardian} can this rule end.`
         : 'The company can name a second person, for example from the works council, who has to agree each time. Right now nobody is named, so one admin or owner can look alone.',
       'The owner of a tool, their stand-in and admins see who can use it, and the requests for it. The owner does not see what you did with it in any other way.',
+      'One exception, without names: when the owner sets a limit, for example “refunds up to 50 euros”, they see the amount and the time of the last 50 uses by AI apps and those of the day before, and how much went ahead in the last 24 hours, but not who it was or what for. If you ask for one that does not fit, they read which part of the limit it is, and how much already went to the same customer, but not through whom.',
       'Admins see if you have signed in here yet, all changes to access and settings, which AI apps you connected and when each was last used, when you let one do something without asking, and wishes for new tools.',
       'What is in a pasted table: everyone it was opened for. Its name and what its owner says it is for: everyone who can sign in here, and their AI apps.',
       'Everyone who can sign in here can look up your name, team, work email and groups.',
