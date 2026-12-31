@@ -53,8 +53,9 @@ async function mayTurnOn(ctx: QueryCtx, person: Doc<'people'>, { newComputer, ow
 
 export async function newComputerCard(ctx: QueryCtx, person: Doc<'people'>, tool: Doc<'tools'>) {
   if (!tool.newComputer) return null;
+  const { by } = tool.newComputer;
   return {
-    by: (await nameOf(ctx, tool.newComputer.by)) ?? 'An admin',
+    by: by === person._id ? 'You' : ((await nameOf(ctx, by)) ?? 'An admin'),
     at: tool.newComputer.at,
     isShared: await isShared(ctx, tool),
     mayTurnOn: await mayTurnOn(ctx, person, tool),

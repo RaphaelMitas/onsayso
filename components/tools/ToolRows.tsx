@@ -212,8 +212,7 @@ export function TurnOnButton({ tool }: { tool: SleepingTool }) {
         >
           <p>{newComputerWords(newComputer)}</p>
           <p className="text-soft">
-            If not, leave it off and ask {newComputer.by}. A wrong computer could read what is sent and give false
-            answers.
+            If not, leave it off. A wrong computer could read what is sent and give false answers.
           </p>
         </ConfirmDialog>
       ) : (

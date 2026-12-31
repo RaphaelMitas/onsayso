@@ -40,21 +40,20 @@ base('one copied command brings an office tool in, and it can be tried right the
   const jonas = await demo.as('Jonas Weil');
   await jonas.goto('/tools/new?office');
   await jonas.getByRole('button', { name: 'New connector' }).click();
-  await jonas.getByLabel('Where does it run?').fill('Berlin office');
+  await jonas.getByRole('textbox', { name: 'Where does it run?' }).fill('Berlin office');
   await jonas.getByRole('button', { name: 'Get the command' }).click();
   const command = await jonas.getByLabel('Command to start the connector').textContent();
-  const connector = spawn('/bin/sh', ['-c', `exec 0</dev/null; ${command}`], {
-    env: { ...process.env, HOME: home },
-    detached: true,
-  });
+  const run = () =>
+    spawn('/bin/sh', ['-c', `exec 0</dev/null; ${command}`], { env: { ...process.env, HOME: home }, detached: true });
+  const connector = run();
   try {
     await expect(jonas.getByRole('heading', { name: 'Berlin office is connected' })).toBeVisible({ timeout: 30_000 });
     await expect(jonas.getByRole('dialog').getByText('It answers')).toBeVisible();
-    await jonas.getByRole('button', { name: 'Add Shelf' }).click();
+    await jonas.getByRole('dialog').getByRole('button', { name: 'Add Shelf' }).click();
     await jonas.getByRole('combobox', { name: 'Find a person' }).fill('Jonas');
     await jonas.getByRole('option').filter({ hasText: 'Jonas Weil' }).click();
     await expect(jonas.getByText('You decide who gets it, and you can use it right away.')).toBeVisible();
-    await jonas.getByRole('button', { name: 'Add Shelf' }).click();
+    await jonas.getByRole('dialog').getByRole('button', { name: 'Add Shelf' }).click();
 
     await expect(jonas.getByRole('heading', { name: 'Shelf', level: 1 })).toBeVisible();
     await expect(jonas.getByText('Look up and change')).toHaveCount(0);
@@ -66,4 +65,10 @@ base('one copied command brings an office tool in, and it can be tried right the
   } finally {
     if (connector.pid) process.kill(-connector.pid, 'SIGTERM');
   }
+
+  const again = run();
+  let said = '';
+  again.stdout.on('data', (chunk) => (said += chunk));
+  await expect.poll(() => said, { timeout: 20_000 }).toMatch(/used before.*saved in this folder[^]*Offering Shelf/);
+  if (again.pid) process.kill(-again.pid, 'SIGTERM');
 });

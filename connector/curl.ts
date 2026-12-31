@@ -234,7 +234,7 @@ export function guessTitle({ method, path }: Pasted, marked: Marked[]) {
   const blanks = marked.flatMap(({ piece }) => (piece.place === 'path' ? [Number(piece.key)] : []));
   const blank = Math.max(-1, ...blanks);
   const thing = blank > 0 ? singular(spaced(path[blank - 1])) : '';
-  const last = blank === path.length - 1 ? '' : spaced(path.findLast(Boolean) ?? 'page');
+  const last = blank === path.length - 1 ? '' : spaced(path.findLast((segment) => /\D/.test(segment)) ?? 'page');
   const deed = { GET: 'see', POST: 'create', PUT: 'change', PATCH: 'change', DELETE: 'delete' }[method];
   const isDeed = /^(search|find|look)/i.test(last) || (method !== 'GET' && thing && last);
   const title = (isDeed ? `${last} ${thing}` : `${deed} ${thing} ${last}`).replace(/\s+/g, ' ').trim().toLowerCase();

@@ -1,11 +1,11 @@
 import { dirname, resolve } from 'node:path';
-import { setTimeout as wait } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 import { ConvexClient } from 'convex/browser';
 import type { FunctionReturnType } from 'convex/server';
 import { ConvexError } from 'convex/values';
 import { api } from '../convex/_generated/api.js';
 import { hashOf, newSecret } from '../convex/lib/secrets.ts';
+import { beatUntilRefused } from './alive.ts';
 import { openBackground } from './background.ts';
 import { onlyHere, readConfig } from './config.ts';
 import type { Config } from './config.ts';
@@ -15,9 +15,7 @@ import { openSharing } from './share.ts';
 import { bold, dim, messageOf, openTerminal, plain } from './terminal.ts';
 import { logLine, work } from './work.ts';
 
-const HEARTBEAT_MS = 30_000;
 const SLOW_MS = 5000;
-const LATE_MS = 15_000;
 
 type JobId = FunctionReturnType<typeof api.jobs.waiting>[number];
 
@@ -53,6 +51,7 @@ async function stop(problem: unknown): Promise<never> {
 }
 
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, () => void leave(0));
+process.on('uncaughtException', (error) => void stop(error));
 process.stdout.on('error', () => {});
 process.stderr.on('error', () => {});
 
@@ -136,17 +135,8 @@ async function endFor(error: unknown) {
   await leave(terminal ? 1 : 0);
 }
 
-async function beat() {
-  try {
-    await client.mutation(api.connectors.heartbeat, { key });
-    return true;
-  } catch (error) {
-    if (error instanceof ConvexError) await endFor(error);
-    throw error;
-  }
-}
-
-await beat().catch(stop);
+const beat = async () => await client.mutation(api.connectors.heartbeat, { key });
+await beat().catch(async (error: unknown) => await (error instanceof ConvexError ? endFor(error) : stop(error)));
 
 const office = openOffice({
   config,
@@ -163,17 +153,6 @@ if (terminal) {
 } else console.log(`Connected. Offering ${sharedIn(config) || 'nothing yet'}.`);
 
 const reportProblem = (error: unknown) => say(messageOf(error));
-
-async function stayConnected() {
-  for (;;) {
-    await wait(HEARTBEAT_MS);
-    const beating = beat().catch(reportProblem);
-    const isLate = await Promise.race([beating.then(() => false), wait(LATE_MS, true)]);
-    if (isLate) say(`Lost the connection to ${url}. Trying until it is back.`);
-    if ((await beating) && isLate) say('Connected again.');
-    await office.tryBroken().catch(reportProblem);
-  }
-}
 
 async function take(jobId: JobId) {
   const done = await work({
@@ -194,7 +173,7 @@ async function offerToStay() {
     say(`and save a file named onsayso.cmd there with this line: cd /d "${folder}" && node onsayso.mjs`);
     return;
   }
-  const missing = onlyHere(config);
+  const missing = onlyHere(office.config());
   if (missing.length > 0) {
     say(`It stops when you close this window. To change that, first put ${missing.join(', ')} into ${file.path}.`);
     return;
@@ -215,7 +194,7 @@ async function offerToStay() {
 }
 
 void office.tryAll().catch(reportProblem);
-void stayConnected();
+void beatUntilRefused({ beat, then: async () => await office.tryBroken().catch(reportProblem), say }).then(endFor);
 client.onUpdate(
   api.jobs.waiting,
   { key },

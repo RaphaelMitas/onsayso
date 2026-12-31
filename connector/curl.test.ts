@@ -68,6 +68,7 @@ describe('a pasted curl line', () => {
     const marked = request.pieces.filter(({ isLikely }) => isLikely).map((piece) => ({ piece, words: piece.name }));
     expect(marked.map(({ words }) => words)).toEqual([field]);
     expect([guessTitle(request, marked), guessTool(request)]).toEqual([title, tool]);
+    expect(guessTitle(request, [])).not.toMatch(/\d/);
   });
 
   test('sends its example only for a look-up, and never one that looks like a secret', () => {
