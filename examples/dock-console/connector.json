@@ -18,7 +18,7 @@
           "method": "GET",
           "url": "http://127.0.0.1:4600/api/docks/{dock}",
           "headersFromEnv": { "X-Dock-Key": "DOCK_API_KEY" },
-          "example": { "dock": "3" }
+          "example": { "dock": "14" }
         },
         {
           "name": "restart_dock",
