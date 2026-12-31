@@ -15,7 +15,6 @@ import { hasGaps, openPass, passOnTheWay } from './passes';
 import { pausedProblem } from './pause';
 import { spendPublicDemo } from './publicDemo';
 import { nameOf } from './present';
-import type { Use } from './receipt';
 import { spendPass } from './receipt';
 import { countUse } from './usage';
 
@@ -60,9 +59,10 @@ export async function ruleOn(
     agent?: Agent;
     input?: string;
     callId?: Id<'calls'>;
+    askedAt?: number;
   },
 ): Promise<
-  | { allowed: true; mode: 'run' | 'ask'; passId?: Id<'passes'> }
+  | { allowed: true; mode: 'run' | 'ask'; passId?: Id<'passes'>; byLimit?: boolean }
   | { allowed: false; locked: boolean; beyond?: string; problem: string }
 > {
   const no = (problem: string, locked = false) => ({ allowed: false as const, locked, problem });
@@ -119,16 +119,15 @@ export async function ruleOn(
   }
   const isExactlyAllowed = pass !== null && !hasGaps(action, pass);
   const isStarting = args.door === 'agent' && args.callId === undefined;
-  const beyond =
-    isStarting && !isExactlyAllowed
-      ? await beyondLimit(ctx, { action, personId: person._id, input: args.input ?? '{}' })
-      : null;
+  const byLimit = action.check === 'limit' && isStarting && !isExactlyAllowed;
+  const { input = '{}', askedAt } = args;
+  const beyond = byLimit ? await beyondLimit(ctx, { action, personId: person._id, input, askedAt }) : null;
   if (beyond && tool.ownerId === person._id) return { allowed: true, mode: 'ask' };
   if (beyond) {
     const problem = `${beyond} So nothing was done, and ${owner} decides about this one. Do not split it up, smaller parts are added together.`;
     return { ...no(problem, true), beyond };
   }
-  return { allowed: true, mode: pass && !isOpen && hasGaps(action, pass) ? 'ask' : rule, passId: pass?._id };
+  return { allowed: true, mode: pass && !isOpen && hasGaps(action, pass) ? 'ask' : rule, passId: pass?._id, byLimit };
 }
 
 function keptInput(tool: Doc<'tools'>, action: Doc<'actions'> | undefined, sent: string | undefined) {
@@ -187,9 +186,13 @@ export async function countSoon(ctx: MutationCtx, callId: Id<'calls'>) {
   await ctx.scheduler.runAfter(0, internal.calls.count, { callId });
 }
 
-export async function startCall(ctx: MutationCtx, callId: Id<'calls'>, use: Use | null) {
-  if (use) await spendPass(ctx, callId, use);
-  await ctx.db.patch('calls', callId, { status: 'running' });
+export async function startCall(
+  ctx: MutationCtx,
+  callId: Id<'calls'>,
+  { passId, byLimit, input }: { passId?: Id<'passes'>; byLimit?: boolean; input: string },
+) {
+  if (passId) await spendPass(ctx, callId, { passId, input });
+  await ctx.db.patch('calls', callId, { status: 'running', byLimit: byLimit || undefined });
   await countSoon(ctx, callId);
   await ctx.scheduler.runAfter(GIVE_UP_MS, internal.calls.giveUp, { callId });
 }

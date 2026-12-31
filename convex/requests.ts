@@ -13,7 +13,7 @@ import type { Agent } from './lib/gateway';
 import { gapsIn, gapWords, labelOf, readInput } from './lib/input';
 import { limits } from './lib/limits';
 import { maskedInput } from './lib/mask';
-import { beyondLimit, lastDayOf } from './lib/ownerLimit';
+import { beyondLimit, lastDayOf, limitOffer } from './lib/ownerLimit';
 import { approve, setGrant, waitingOf, waitingOn } from './lib/openAccess';
 import { exactInput, hasGaps, openPass, passFrom, unusedPasses } from './lib/passes';
 import { firstName, nameOf, personCard, subjectCard, subjectName } from './lib/present';
@@ -529,7 +529,9 @@ export const get = query({
     const titles = (wanted: Level) => actions.filter((action) => action.level === wanted).map((action) => action.title);
     const { question, openedFor } = request;
     const limited = request.beyondLimit && request.attempt && (await ctx.db.get('actions', request.attempt.actionId));
-    const lastDay = limited && decides ? await lastDayOf(ctx, limited, person._id) : null;
+    const lastDay = limited && decides ? await lastDayOf(ctx, limited, (use) => use.person === person._id) : null;
+    const wanted = canManage && request.status === 'approved' && tool.logInputs ? request.attempt : undefined;
+    const wantedAction = wanted && (await ctx.db.get('actions', wanted.actionId));
     const once = await passOf(ctx, request);
     const opened = openedFor && (await grantOf(ctx, tool._id, openedFor));
     const held = levelIn((await accessOf(ctx, person)).get(tool._id));
@@ -543,6 +545,7 @@ export const get = query({
       agent: request.agent ?? null,
       attempt: await attemptOf(ctx, request),
       beyond: request.beyondLimit && limited ? { why: request.beyondLimit, action: limited.name, lastDay } : null,
+      limitOffer: wantedAction ? await limitOffer(ctx, wantedAction, wanted.input) : null,
       question: question && {
         text: question.text,
         by: await nameOf(ctx, question.by),

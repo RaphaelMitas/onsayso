@@ -7,6 +7,7 @@ import { RequestRow } from '@/components/requests/RequestRow';
 import { StandIn } from '@/components/requests/StandIn';
 import { listWords } from '@/components/requests/waitWords';
 import { WaitingList } from '@/components/requests/WaitingList';
+import { WentAhead } from '@/components/tools/WentAhead';
 import { useViewer } from '@/components/shell/viewer';
 import { Page, PageLoading, Section } from '@/components/ui/Page';
 import { Pager } from '@/components/ui/Pager';
@@ -41,7 +42,7 @@ export default function RequestsPage() {
       }
     >
       {decides && (
-        <Section title="For you">
+        <Section title="For you" note={<WentAhead />}>
           {yours.length > 0 ? <WaitingList requests={yours} me={me.name} /> : <Empty>Nobody is waiting for you.</Empty>}
         </Section>
       )}

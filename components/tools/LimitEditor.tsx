@@ -1,11 +1,12 @@
 'use client';
 
 import { useMutation, useQuery } from 'convex/react';
+import type { FunctionReturnType } from 'convex/server';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { api } from '@/convex/_generated/api';
-import type { Limit, Use } from '@/convex/lib/limitRule';
-import { amountWords, overLimit, overWords } from '@/convex/lib/limitRule';
+import type { Limit } from '@/convex/lib/limitRule';
+import { amountWords, judgePast, overWords, startLimit, unitWords } from '@/convex/lib/limitRule';
 import { useNow } from '@/lib/useNow';
 import { useRun } from '@/lib/useRun';
 import { firstName, orWords, upperFirst, whenWords } from '@/lib/words';
@@ -21,20 +22,21 @@ import { Slider } from '../ui/Slider';
 import type { ToolDetails } from './WhyChain';
 
 type Action = ToolDetails['actions'][number];
-type PastUse = Use<number>;
 type LimitField = Action['limitFields'][number];
+type Past = FunctionReturnType<typeof api.pastUses.list>;
 
-const SHOWN_USES = 50;
 const LISTED = 5;
-const START = { amount: 50, perDay: 5 };
 const LEAST_TOP = 100;
 const perDayChoices = [1, 2, 3, 5, 10, 20, 50];
+const totalChoices = [1, 2, 5, 10, 20, 50];
 const steps = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8];
 const amounts = [1, 10, 100, 1000, 10_000, 100_000]
   .flatMap((size) => steps.map((step) => step * size))
   .filter(Number.isInteger);
 
-function stopsFor(uses: PastUse[], chosen: number) {
+const inOrder = (values: number[]) => [...new Set(values)].sort((a, b) => a - b);
+
+function stopsFor(uses: Past['uses'], chosen: number) {
   const known = uses.flatMap(({ amount }) => amount ?? []);
   const least = Math.min(chosen, ...known);
   const most = Math.max(chosen, LEAST_TOP, ...known);
@@ -44,18 +46,23 @@ function stopsFor(uses: PastUse[], chosen: number) {
   );
   const to = amounts.findIndex((stop) => stop >= most);
   const range = amounts.slice(from, to === -1 ? undefined : to + 1);
-  return [...new Set([...range, chosen])].sort((a, b) => a - b);
+  return inOrder([...range, chosen]);
 }
 
-const judged = (limit: Limit, uses: PastUse[]) =>
-  uses.map((use, index) => ({ index, use, over: overLimit(limit, use, uses.slice(0, index)) })).slice(-SHOWN_USES);
-
 export function LimitEditor({ tool, action }: { tool: ToolDetails; action: Action }) {
-  const [name, setName] = useState(action.limit?.field ?? action.limitFields[0].name);
+  const [name, setName] = useState(action.limit?.field);
   const field = action.limitFields.find((each) => each.name === name) ?? action.limitFields[0];
-  const uses = useQuery(api.pastUses.list, { actionId: action.id, field: field.name });
+  const past = useQuery(api.pastUses.list, { actionId: action.id, field: field.name });
+  const asksNow = action.check === 'ask' || action.check === 'always';
   return (
-    <Section title={`A limit for “${action.title}”`} note="Small ones go ahead by themselves. Big ones wait for a yes.">
+    <Section
+      title={`A limit for “${action.title}”`}
+      note={
+        asksNow
+          ? 'So far, the person says yes first. With a limit, small ones go ahead without that.'
+          : 'Small ones go ahead by themselves. Big ones wait for a yes.'
+      }
+    >
       {action.limitFields.length > 1 && (
         <Select
           label="What the limit counts"
@@ -66,10 +73,10 @@ export function LimitEditor({ tool, action }: { tool: ToolDetails; action: Actio
       )}
       {!tool.logInputs ? (
         <NeedsRecord tool={tool} />
-      ) : uses === undefined ? (
+      ) : past === undefined ? (
         <RowsLoading />
       ) : (
-        <Chooser key={field.name} tool={tool} action={action} field={field} uses={uses} />
+        <Chooser key={field.name} tool={tool} action={action} field={field} past={past} />
       )}
     </Section>
   );
@@ -83,20 +90,23 @@ function NeedsRecord({ tool }: { tool: ToolDetails }) {
   );
 }
 
-type ChooserProps = { tool: ToolDetails; action: Action; field: LimitField; uses: PastUse[] };
+type ChooserProps = { tool: ToolDetails; action: Action; field: LimitField; past: Past };
 
-function Chooser({ tool, action, field, uses }: ChooserProps) {
+function Chooser({ tool, action, field, past: { uses, people } }: ChooserProps) {
   const { me } = useViewer();
   const router = useRouter();
   const update = useMutation(api.tools.updateAction);
   const { run, pending, problem } = useRun();
   const now = useNow();
-  const [{ amount, perDay }, setChosen] = useState(action.limit ?? START);
+  const [limit, setLimit] = useState(() =>
+    action.limit?.field === field.name ? action.limit : startLimit(field, uses),
+  );
+  const { amount, perDay, total, currency } = limit;
   const [stops] = useState(() => stopsFor(uses, amount));
-  const limit = { field: field.name, amount, perDay };
-  const words = (value: number) => amountWords(value, field.unit);
+  const unit = unitWords(field, currency);
+  const words = (value: number) => amountWords(value, unit);
   const owner = tool.owner.id === me.id ? 'you' : firstName(tool.owner.name ?? 'the owner');
-  const past = judged(limit, uses);
+  const past = judgePast(limit, uses);
   const asked = past.filter(({ over }) => over !== null).reverse();
   const back = `/tools/${tool.slug}?tab=actions`;
   const save = () =>
@@ -106,7 +116,7 @@ function Chooser({ tool, action, field, uses }: ChooserProps) {
       router.push(back);
     });
   return (
-    <div className="grid gap-6 border-t border-line pt-5">
+    <div className="grid gap-5 border-t border-line pt-5">
       <p className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-lg leading-8">
         <span>
           Up to <strong className="font-semibold tabular-nums">{words(amount)}</strong> is fine,
@@ -114,50 +124,72 @@ function Chooser({ tool, action, field, uses }: ChooserProps) {
         <Select
           label="How many a day for each person"
           value={String(perDay)}
-          options={[...new Set([...perDayChoices, perDay])]
-            .sort((a, b) => a - b)
-            .map((count) => ({ value: String(count), label: `${count} a day` }))}
-          onChange={(count) => setChosen({ amount, perDay: Number(count) })}
+          options={inOrder([...perDayChoices, perDay]).map((count) => ({
+            value: String(count),
+            label: `${count} a day`,
+          }))}
+          onChange={(count) => setLimit({ ...limit, perDay: Number(count) })}
         />
-        <span>for each person. Above that, ask {owner === 'you' ? 'me' : owner}.</span>
+        <span>for each person and</span>
+        <Select
+          label="How much a day for everyone together"
+          value={String(total)}
+          options={inOrder([...totalChoices.map((times) => times * amount), total]).map((sum) => ({
+            value: String(sum),
+            label: `${words(sum)} a day`,
+          }))}
+          onChange={(sum) => setLimit({ ...limit, total: Number(sum) })}
+        />
+        <span>for everyone together. Above that, ask {owner === 'you' ? 'me' : owner}.</span>
+      </p>
+      {field.currencies && currency && (
+        <Select
+          label="The currency that counts"
+          value={currency}
+          options={[...new Set([...field.currencies, currency])].map((code) => ({
+            value: code,
+            label: `Only ${code}, others ask`,
+          }))}
+          onChange={(code) => setLimit({ ...limit, currency: code })}
+        />
+      )}
+      <p aria-live="polite" className="text-base">
+        {past.length === 0 ? (
+          'No AI app has done this yet, so there is nothing to compare the limit with.'
+        ) : (
+          <>
+            Of the last {past.length}, <Dot /> <strong className="font-semibold">{past.length - asked.length}</strong>{' '}
+            would have gone ahead and <Dot asks /> <strong className="font-semibold">{asked.length}</strong> would have
+            come to {owner}.
+          </>
+        )}
       </p>
       <Slider
         label={`${field.label} that is fine`}
         stops={stops}
         value={amount}
         read={words}
-        tick={(value) => value.toLocaleString('en-GB')}
-        onChange={(next) => setChosen({ amount: next, perDay })}
+        tick={(stop) => (/^[125]0*$/.test(String(stop)) ? stop.toLocaleString('en-GB') : null)}
+        onChange={(next) => setLimit({ ...limit, amount: next, total: Math.round((total / amount) * next) })}
         above={(stop) => <Dots past={past} from={stops[stops.indexOf(stop) - 1] ?? 0} to={stop} />}
       />
-      {past.length === 0 ? (
-        <p className="text-soft">No AI app has done this yet, so there is nothing to compare the limit with.</p>
-      ) : (
-        <div className="grid gap-3">
-          <p aria-live="polite" className="text-base">
-            With this limit, <Dot /> <strong className="font-semibold">{past.length - asked.length}</strong> of the last{' '}
-            {past.length} would have gone ahead and <Dot asks />{' '}
-            <strong className="font-semibold">{asked.length}</strong> would have come to {owner}.
-          </p>
-          {asked.length > 0 && (
-            <Paged key={`${amount} ${perDay}`} label="Would have asked" items={asked} size={LISTED}>
-              {(shown) => (
-                <Rows label="Would have asked">
-                  {shown.map(({ index, use, over }) => (
-                    <Row
-                      key={index}
-                      title={use.amount === null ? 'Not readable' : upperFirst(words(use.amount))}
-                      meta={over && (over.type === 'amount' ? 'Above the limit.' : overWords(over, limit, field.unit))}
-                      aside={<span className="text-soft">{whenWords(use.at, now)}</span>}
-                    />
-                  ))}
-                </Rows>
-              )}
-            </Paged>
+      {asked.length > 0 && (
+        <Paged key={`${amount} ${perDay} ${total}`} label="Would have asked" items={asked} size={LISTED}>
+          {(shown) => (
+            <Rows label="Would have asked">
+              {shown.map(({ use, over }, index) => (
+                <Row
+                  key={index}
+                  title={use.amount === null ? 'Not readable' : upperFirst(words(use.amount))}
+                  meta={over && (over.type === 'amount' ? 'Above the limit.' : overWords(over, limit, unit))}
+                  aside={<span className="text-soft">{whenWords(use.at, now)}</span>}
+                />
+              ))}
+            </Rows>
           )}
-        </div>
+        </Paged>
       )}
-      <Safety action={action} limit={limit} field={field} owner={owner} />
+      <Worst action={action} limit={limit} field={field} people={people} owner={owner} />
       <Problem>{problem}</Problem>
       <div className="flex flex-wrap gap-2">
         <Button look="primary" pending={pending} onClick={save}>
@@ -178,42 +210,31 @@ function Dot({ asks = false }: { asks?: boolean }) {
   );
 }
 
-function Dots({ past, from, to }: { past: ReturnType<typeof judged>; from: number; to: number }) {
-  const here = past.filter(({ use }) => use.amount !== null && use.amount > from && use.amount <= to);
+function Dots({ past, from, to }: { past: ReturnType<typeof judgePast>; from: number; to: number }) {
   return (
     <span className="grid grid-flow-col grid-rows-[repeat(9,auto)] gap-x-0.5 *:mb-0.5">
-      {here
+      {past
+        .filter(({ use }) => use.amount !== null && use.amount > from && use.amount <= to)
         .sort((a, b) => Number(b.over !== null) - Number(a.over !== null))
-        .map(({ index, over }) => (
+        .map(({ over }, index) => (
           <Dot key={index} asks={over !== null} />
         ))}
     </span>
   );
 }
 
-type SafetyProps = { action: Action; limit: Limit; field: LimitField; owner: string };
+type WorstProps = { action: Action; limit: Limit; field: LimitField; people: number; owner: string };
 
-function Safety({ action, limit, field, owner }: SafetyProps) {
-  const { whom } = field;
+function Worst({ action, limit, field, people, owner }: WorstProps) {
   const others = action.limitFields.filter(({ name }) => name !== field.name).map(({ label }) => `“${label}”`);
-  const most = whom.length > 0 ? limit.amount * limit.perDay : limit.amount;
+  const each = field.whom.length > 0 ? limit.amount * limit.perDay : limit.amount;
+  const most = Math.min(limit.total, each * Math.max(people, 1));
+  const who = ['Nobody has access yet', '1 person has access'][people] ?? `${people} people have access`;
   return (
-    <ul aria-label="Good to know" className="grid max-w-prose list-disc gap-1 pl-4.5 text-soft marker:text-soft">
-      <li>
-        {whom.length > 0
-          ? `Splitting does not help: everything for the same ${orWords(whom)} is added up.`
-          : 'This action does not say who it is for, so everything one person sends in 24 hours is added up.'}
-      </li>
-      <li>
-        At worst, an AI app that goes wrong reaches {amountWords(most, field.unit)} a day for one person. Then it has to
-        ask {owner}.
-      </li>
-      {others.length > 0 && (
-        <li>
-          Only “{field.label}” counts, not {orWords(others)}.
-        </li>
-      )}
-      <li>An amount that can’t be read for sure always goes to {owner}.</li>
-    </ul>
+    <p className="max-w-prose text-soft">
+      {who}. At worst, if every AI app goes wrong, {amountWords(most, unitWords(field, limit.currency))} go out in 24
+      hours before {owner} {owner === 'you' ? 'are' : 'is'} asked.
+      {others.length > 0 && ` Only “${field.label}” counts, not ${orWords(others)}.`}
+    </p>
   );
 }

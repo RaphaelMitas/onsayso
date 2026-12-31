@@ -28,30 +28,32 @@ export function LimitTry({ tool, action }: LimitTryProps) {
   return (
     <div className="mt-3 grid gap-3">
       {endings ? (
-        <Rows label="What happened">
-          {endings.map(({ label, ending, requestId }) => (
-            <Row
-              key={label}
-              title={label}
-              meta={
-                ending === 'ahead' ? (
-                  <Status tone="ok">Went ahead</Status>
-                ) : ending === 'yours' ? (
-                  <Status tone="wait">Waits for {isYours ? 'you' : owner}</Status>
-                ) : (
-                  <Status tone="no">Did not go through</Status>
-                )
-              }
-              aside={
-                requestId && (
-                  <ButtonLink look="primary" href={`/requests/${requestId}`}>
-                    Decide
-                  </ButtonLink>
-                )
-              }
-            />
-          ))}
-        </Rows>
+        <div className="rounded-lg bg-fill px-4 *:border-y-0">
+          <Rows label="What happened">
+            {endings.map(({ label, ending, requestId }) => (
+              <Row
+                key={label}
+                title={label}
+                meta={
+                  ending === 'ahead' ? (
+                    <Status tone="ok">Went ahead</Status>
+                  ) : ending === 'yours' ? (
+                    <Status tone="wait">Waits for {isYours ? 'you' : owner}</Status>
+                  ) : (
+                    <Status tone="no">Did not go through</Status>
+                  )
+                }
+                aside={
+                  requestId && (
+                    <ButtonLink look="primary" href={`/requests/${requestId}`}>
+                      Decide
+                    </ButtonLink>
+                  )
+                }
+              />
+            ))}
+          </Rows>
+        </div>
       ) : (
         <Offer
           action={

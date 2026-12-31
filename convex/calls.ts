@@ -88,7 +88,7 @@ export async function startAction(
     return no(`${foreseen} ${person.name} was not asked.`);
   }
   const callId = await recordCall(ctx, { ...entry, status: 'running' });
-  await startCall(ctx, callId, rule.passId ? { passId: rule.passId, input } : null);
+  await startCall(ctx, callId, { ...rule, input });
   return { type: 'run', run: runOf({ callId, personId, input }, tool, action) };
 }
 

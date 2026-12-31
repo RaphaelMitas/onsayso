@@ -18,17 +18,17 @@ const checkOptions: { value: SavedRules['check']; label: string }[] = [
   { value: 'people', label: 'People only, not AI apps' },
 ];
 
-const limitOption = { value: 'limit' as const, label: 'Go ahead up to a limit' };
-
 type ActionRulesProps = {
   title: string;
   rules: SavedRules;
   pending?: boolean;
   onChange: (change: Partial<Rules>) => void;
+  upTo?: string | null;
   onLimit?: () => void;
 };
 
-export function ActionRules({ title, rules, pending, onChange, onLimit }: ActionRulesProps) {
+export function ActionRules({ title, rules, pending, onChange, upTo, onLimit }: ActionRulesProps) {
+  const limitOption = { value: 'limit' as const, label: `Go ahead up to ${upTo ?? 'a limit'}` };
   return (
     <div className="mt-2 flex flex-wrap gap-2">
       <Select
@@ -41,7 +41,7 @@ export function ActionRules({ title, rules, pending, onChange, onLimit }: Action
       <Select
         label={`When AI apps use “${title}”`}
         value={rules.check}
-        options={onLimit ? [limitOption, ...checkOptions] : checkOptions}
+        options={onLimit || upTo ? [limitOption, ...checkOptions] : checkOptions}
         pending={pending}
         onChange={(check) => (check === 'limit' ? onLimit?.() : onChange({ check }))}
       />

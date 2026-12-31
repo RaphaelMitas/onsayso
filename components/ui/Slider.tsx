@@ -8,17 +8,14 @@ type SliderProps<T> = {
   stops: T[];
   value: T;
   read: (stop: T) => string;
-  tick: (stop: T) => string;
+  tick: (stop: T) => string | null;
   onChange: (stop: T) => void;
   above?: (stop: T) => ReactNode;
 };
 
-const LABELS = 5;
-
 export function Slider<T>({ label, stops, value, read, tick, onChange, above }: SliderProps<T>) {
   const last = stops.length - 1;
   const index = stops.indexOf(value);
-  const labelled = Math.ceil(stops.length / LABELS);
   const at = (position: number) => ({ left: `${(position / last) * 100}%` });
   return (
     <BaseSlider<number>
@@ -50,14 +47,11 @@ export function Slider<T>({ label, stops, value, read, tick, onChange, above }: 
         </SliderTrack>
       </SliderControl>
       <div aria-hidden="true" className="relative h-5 text-xs text-soft tabular-nums">
-        {stops.map(
-          (stop, position) =>
-            position % labelled === 0 && (
-              <span key={position} style={at(position)} className="absolute -translate-x-1/2">
-                {tick(stop)}
-              </span>
-            ),
-        )}
+        {stops.map((stop, position) => (
+          <span key={position} style={at(position)} className="absolute -translate-x-1/2">
+            {tick(stop)}
+          </span>
+        ))}
       </div>
     </BaseSlider>
   );

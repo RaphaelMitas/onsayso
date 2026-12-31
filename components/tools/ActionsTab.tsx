@@ -9,8 +9,6 @@ import { summaryOf } from '@/convex/lib/actionAdvice';
 import { loosens } from '@/convex/lib/changeWords';
 import { plural } from '@/convex/lib/describe';
 import { useRun } from '@/lib/useRun';
-import { firstName, upperFirst } from '@/lib/words';
-import { useViewer } from '../shell/viewer';
 import { Button, ButtonLink } from '../ui/Button';
 import { Switch } from '../ui/Choices';
 import { Problem } from '../ui/Message';
@@ -26,6 +24,7 @@ import { RecordChoice } from './RecordChoice';
 import { LimitEditor } from './LimitEditor';
 import { LimitTry } from './LimitTry';
 import { LoosenRule } from './LoosenRule';
+import { WentAhead } from './WentAhead';
 import type { ToolDetails } from './WhyChain';
 
 type Action = ToolDetails['actions'][number];
@@ -148,15 +147,26 @@ function ActionRow({ tool, action }: { tool: ToolDetails; action: Action }) {
         />
       </div>
       {action.enabled && (
-        <ActionRules
-          title={action.title}
-          rules={action}
-          pending={pending}
-          onChange={changeRules}
-          onLimit={action.limitFields.length > 0 ? () => router.push(editor) : undefined}
-        />
+        <div className="flex flex-wrap items-end gap-2">
+          <ActionRules
+            title={action.title}
+            rules={action}
+            pending={pending}
+            onChange={changeRules}
+            upTo={action.limitUpTo}
+            onLimit={action.limitFields.length > 0 ? () => router.push(editor) : undefined}
+          />
+          {action.limitUpTo && <ButtonLink href={editor}>Change the limit</ButtonLink>}
+        </div>
       )}
-      {action.enabled && action.limitFields.length > 0 && <LimitLine tool={tool} action={action} editor={editor} />}
+      {action.enabled && action.limitUpTo && (
+        <>
+          <p className="mt-2 text-soft empty:hidden">
+            <WentAhead actionId={action.id} />
+          </p>
+          <LimitTry tool={tool} action={action} />
+        </>
+      )}
       {looser ? (
         <LoosenRule
           title={action.title}
@@ -171,29 +181,5 @@ function ActionRow({ tool, action }: { tool: ToolDetails; action: Action }) {
         <Problem>{problem}</Problem>
       )}
     </li>
-  );
-}
-
-function LimitLine({ tool, action, editor }: { tool: ToolDetails; action: Action; editor: string }) {
-  const { me } = useViewer();
-  if (!action.limitWords) {
-    return (
-      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
-        <p className="text-soft">Small ones could go ahead without asking.</p>
-        <ButtonLink href={editor}>Set a limit</ButtonLink>
-      </div>
-    );
-  }
-  const owner = tool.owner.id === me.id ? 'you decide' : `${firstName(tool.owner.name ?? 'the owner')} decides`;
-  return (
-    <>
-      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
-        <p>
-          {upperFirst(action.limitWords)}. Above that, {owner}.
-        </p>
-        <ButtonLink href={editor}>Change the limit</ButtonLink>
-      </div>
-      <LimitTry tool={tool} action={action} />
-    </>
   );
 }

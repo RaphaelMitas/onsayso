@@ -4,7 +4,7 @@ import type { QueryCtx } from './_generated/server';
 import type { Doc, Id } from './_generated/dataModel';
 import { accessOf, grantsOn, levelIn, levelsWith, newRoster } from './lib/access';
 import { actionChanges, isStricter, toolChanges } from './lib/changeWords';
-import { amountOf, limitFieldsOf, wordsOfLimit } from './lib/limitRule';
+import { amountOf, amountWords, currencyCode, limitFieldsOf, unitOf, wordsOfLimit } from './lib/limitRule';
 import { cloudAccountOf } from './lib/cloudAccount';
 import { closeAnswered, passSelfGain, waitingOn } from './lib/openAccess';
 import { onceOn } from './lib/passes';
@@ -156,7 +156,8 @@ export const get = query({
           check: action.check,
           limit: action.limit ?? null,
           limitWords: wordsOfLimit(action),
-          limitFields: action.level === 'change' ? limitFieldsOf(action.inputSchema) : [],
+          limitUpTo: action.limit ? amountWords(action.limit.amount, unitOf(action.inputSchema, action.limit)) : null,
+          limitFields: action.level === 'change' || action.limit ? limitFieldsOf(action.inputSchema) : [],
           enabled: action.enabled,
         })),
     };
@@ -263,13 +264,19 @@ function limitFor(
   { check, limit }: Partial<Pick<Doc<'actions'>, 'check' | 'limit'>>,
 ) {
   if (check !== 'limit') return undefined;
-  if (!limit || !limitFieldsOf(inputSchema).some(({ name }) => name === limit.field)) refuse('Choose a limit.');
+  const field = limitFieldsOf(inputSchema).find(({ name }) => name === limit?.field);
+  if (!limit || !field) refuse('Choose a limit.');
   if (amountOf(limit.amount) === null) refuse('Choose an amount above zero.');
+  if (amountOf(limit.total) === null || limit.total < limit.amount) {
+    refuse('Everyone together needs at least as much as one of these.');
+  }
+  const currency = field.currencies ? currencyCode(limit.currency) : undefined;
+  if (currency === '') refuse('Choose the currency that counts.');
   if (!Number.isInteger(limit.perDay) || limit.perDay < 1 || limit.perDay > MAX_PER_DAY) {
     refuse('Choose how many a day are fine.');
   }
   if (!logInputs) refuse('A limit needs the record of what AI apps send. Turn that on in the settings first.');
-  return limit;
+  return { ...limit, currency };
 }
 
 export const updateAction = mutation({

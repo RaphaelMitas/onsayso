@@ -13,7 +13,13 @@ export const plainCheck = v.union(v.literal('run'), v.literal('ask'), v.literal(
 
 export const actionCheck = v.union(plainCheck, v.literal('limit'));
 
-export const actionLimit = v.object({ field: v.string(), amount: v.number(), perDay: v.number() });
+export const actionLimit = v.object({
+  field: v.string(),
+  amount: v.number(),
+  perDay: v.number(),
+  total: v.number(),
+  currency: v.optional(v.string()),
+});
 
 export const agentChoice = v.union(v.literal('run'), v.literal('ask'), v.literal('never'));
 
@@ -327,6 +333,7 @@ export default defineSchema({
     inputs: v.optional(v.string()),
     label: v.optional(v.string()),
     confirmedAt: v.optional(v.number()),
+    byLimit: v.optional(v.boolean()),
     status: callStatus,
     problem: v.optional(v.string()),
     keyId: v.optional(v.id('agentKeys')),
@@ -356,6 +363,7 @@ export default defineSchema({
     awaitedAt: v.optional(v.number()),
   })
     .index('by_person', ['personId', 'status'])
+    .index('by_action', ['actionId', 'status'])
     .index('by_call', ['callId']),
 
   connectors: defineTable({
