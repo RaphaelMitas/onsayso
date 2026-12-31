@@ -46,6 +46,9 @@ next-env.d.ts
 .convex/
 .env.demo.local
 
+# the connector keeps these next to its file
+connector.json.*
+
 # test output
 /test-results/
 /playwright-report/

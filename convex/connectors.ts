@@ -12,6 +12,7 @@ import { pauseForNewComputer, tellOfNewComputer } from './lib/newComputer';
 import { openForOwner, passSelfGain } from './lib/openAccess';
 import { askAgainAsChange } from './lib/becomeChange';
 import { slugOf } from './lib/numbered';
+import { schemaProblem } from './lib/offeredSchema';
 import { refuse } from './lib/refuse';
 import { handOver } from './lib/successors';
 import { hashOf, newSecret } from './lib/secrets';
@@ -56,10 +57,11 @@ export const connectorWith = async (ctx: QueryCtx, key: string) =>
   await connectorOf(ctx, key, 'This connector key is not valid.');
 
 async function toolsThrough(ctx: QueryCtx, connectorId: Id<'connectors'>) {
-  return await ctx.db
+  const tools = await ctx.db
     .query('tools')
     .withIndex('by_connector', (q) => q.eq('connectorId', connectorId))
     .take(MAX_TOOLS);
+  return tools.filter(({ status }) => status !== 'removed');
 }
 
 export const list = query({
@@ -86,22 +88,21 @@ export const list = query({
 
 type NewKey = { connectorId: Id<'connectors'>; key: string; url: string };
 
+async function newKey(save: (keyHash: string) => Promise<Id<'connectors'>>): Promise<NewKey> {
+  const key = newSecret('klc');
+  return { connectorId: await save(await hashOf(key)), key, url: env.CONVEX_CLOUD_URL };
+}
+
 export const create = action({
   args: { name: v.string() },
-  handler: async (ctx, { name }): Promise<NewKey> => {
-    const key = newSecret('klc');
-    const connectorId = await ctx.runMutation(internal.connectors.save, { name, keyHash: await hashOf(key) });
-    return { connectorId, key, url: env.CONVEX_CLOUD_URL };
-  },
+  handler: async (ctx, { name }): Promise<NewKey> =>
+    await newKey(async (keyHash) => await ctx.runMutation(internal.connectors.save, { name, keyHash })),
 });
 
 export const renew = action({
   args: { connectorId: v.id('connectors') },
-  handler: async (ctx, { connectorId }): Promise<NewKey> => {
-    const key = newSecret('klc');
-    await ctx.runMutation(internal.connectors.replaceKey, { connectorId, keyHash: await hashOf(key) });
-    return { connectorId, key, url: env.CONVEX_CLOUD_URL };
-  },
+  handler: async (ctx, { connectorId }): Promise<NewKey> =>
+    await newKey(async (keyHash) => await ctx.runMutation(internal.connectors.replaceKey, { connectorId, keyHash })),
 });
 
 export const save = internalMutation({
@@ -139,6 +140,15 @@ export const forgetUnused = internalMutation({
   },
 });
 
+export const goodbye = mutation({
+  args: { key: v.string() },
+  handler: async (ctx, { key }): Promise<void> => {
+    const { _id } = await connectorWith(ctx, key);
+    await ctx.db.patch('connectors', _id, { lastSeenAt: Date.now() - ONLINE_MS - 1 });
+    await markOffline(ctx, _id, true);
+  },
+});
+
 async function connectorToChange(ctx: QueryCtx, connectorId: Id<'connectors'>) {
   const connector = (await ctx.db.get('connectors', connectorId)) ?? refuse('This connector no longer exists.');
   if (env.DEMO_JWKS && connector.name === DEMO_OFFICE) refuse('The demo needs this connector.');
@@ -147,7 +157,7 @@ async function connectorToChange(ctx: QueryCtx, connectorId: Id<'connectors'>) {
 
 export const replaceKey = internalMutation({
   args: { connectorId: v.id('connectors'), keyHash: v.string() },
-  handler: async (ctx, { connectorId, keyHash }) => {
+  handler: async (ctx, { connectorId, keyHash }): Promise<Id<'connectors'>> => {
     const admin = await requireAdmin(ctx);
     const connector = await connectorToChange(ctx, connectorId);
     if (connector.revoked) refuse('This connector no longer exists.');
@@ -156,6 +166,7 @@ export const replaceKey = internalMutation({
     await pauseForNewComputer(ctx, admin, await toolsThrough(ctx, connectorId));
     const detail = `Made a new key for the office connector ${connector.name}`;
     await log(ctx, { kind: 'connector.changed', actorId: admin._id, detail });
+    return connectorId;
   },
 });
 
@@ -209,6 +220,7 @@ export const noticeOffline = internalMutation({
 
 async function isFree(ctx: QueryCtx, tool: Doc<'tools'>) {
   if (tool.kind !== 'intranet') return false;
+  if (tool.status === 'removed') return true;
   const connector = tool.connectorId && (await ctx.db.get('connectors', tool.connectorId));
   return !connector || connector.revoked;
 }
@@ -367,8 +379,8 @@ function checkOffer({ slug, webUrl, actions }: Offer) {
   if (actions.length > MAX_ACTIONS) refuse(`${slug} can have at most ${MAX_ACTIONS} actions.`);
   for (const { name, inputSchema } of actions) {
     if (!ACTION.test(name)) refuse(`"${name}" can only have small letters, digits and underscores.`);
-    const parsed: { type?: unknown } = JSON.parse(inputSchema);
-    if (parsed.type !== 'object') refuse(`The input of "${name}" must be an object.`);
+    const problem = schemaProblem(inputSchema);
+    if (problem) refuse(`The input of "${name}" ${problem}.`);
   }
   if (new Set(actions.map(({ name }) => name)).size < actions.length) refuse(`${slug} has two actions with one name.`);
 }
@@ -383,7 +395,7 @@ export const announce = mutation({
     await ctx.db.patch('connectors', connector._id, { offers: next, lastSeenAt: Date.now(), keyUntil: undefined });
     for (const offer of next) {
       const tool = await toolCalled(ctx, offer.slug);
-      if (!tool) continue;
+      if (!tool || tool.status === 'removed') continue;
       if (tool.connectorId === connector._id) {
         const before = connector.offers.find(({ slug }) => slug === offer.slug);
         await applyOffer(ctx, tool, offer, before);

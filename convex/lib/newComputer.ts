@@ -3,13 +3,23 @@ import type { MutationCtx, QueryCtx } from '../_generated/server';
 import { nameOf } from './present';
 import { refuse } from './refuse';
 import { tell } from './tell';
-import { activeAdmins, isOnlyAdmin, log } from './viewer';
+import { activeAdmins, isLately, isOnlyAdmin, log, SETTLED_MS } from './viewer';
+
+const MAX_CHANGED = 100;
+
+async function adminsUntilLately(ctx: QueryCtx) {
+  const changed = await ctx.db
+    .query('people')
+    .withIndex('by_admin_change', (q) => q.gt('adminChangedAt', Date.now() - SETTLED_MS))
+    .take(MAX_CHANGED);
+  return changed.filter(({ isAdmin, status }) => !isAdmin || status !== 'active');
+}
 
 export async function pauseForNewComputer(ctx: MutationCtx, by: Doc<'people'>, tools: Doc<'tools'>[]) {
   for (const { _id: toolId, status } of tools) {
     await ctx.db.patch('tools', toolId, {
       newComputer: { by: by._id, at: Date.now() },
-      status: status === 'active' ? 'paused' : status,
+      status: status === 'draft' ? 'draft' : 'paused',
     });
     const detail = 'Paused, because a new command can bring it to another computer';
     await log(ctx, { kind: 'tool.changed', actorId: by._id, toolId, detail });
@@ -20,8 +30,11 @@ export async function tellOfNewComputer(
   ctx: MutationCtx,
   { by, office, tools }: { by: Id<'people'>; office: string; tools: Doc<'tools'>[] },
 ) {
-  const owners = await Promise.all(tools.map(({ ownerId }) => ctx.db.get('people', ownerId)));
-  const people = [...owners.filter((owner) => owner?.status === 'active'), ...(await activeAdmins(ctx))];
+  const ownerIds = tools.flatMap(({ ownerId, handedOver }) =>
+    handedOver && isLately(handedOver.at) ? [ownerId, handedOver.from] : [ownerId],
+  );
+  const owners = await Promise.all(ownerIds.map((id) => ctx.db.get('people', id)));
+  const people = [...owners, ...(await activeAdmins(ctx)), ...(await adminsUntilLately(ctx))];
   const name = (await nameOf(ctx, by)) ?? 'An admin';
   await tell(
     ctx,
@@ -47,25 +60,31 @@ async function isShared(ctx: QueryCtx, { connectorId, slug }: Doc<'tools'>) {
   return connector.offers.some((offer) => offer.slug === slug);
 }
 
-async function mayTurnOn(ctx: QueryCtx, person: Doc<'people'>, { newComputer, ownerId }: Doc<'tools'>) {
-  return person._id !== newComputer?.by || (ownerId === person._id && (await isOnlyAdmin(ctx, person)));
+async function whyNot(ctx: QueryCtx, person: Doc<'people'>, { name, newComputer, ownerId, handedOver }: Doc<'tools'>) {
+  const isAdmin = person.isAdmin && !isLately(person.adminChangedAt);
+  const isOwner = ownerId === person._id && !isLately(handedOver?.at);
+  if (!isAdmin && !isOwner) {
+    return `Your right to run ${name} is less than a day old. Until then, someone who had it before has to turn it on.`;
+  }
+  if (person._id !== newComputer?.by) return null;
+  const isAlone = isAdmin && isOwner && (await isOnlyAdmin(ctx, person)) && (await adminsUntilLately(ctx)).length === 0;
+  return isAlone ? null : `You made the new command, so its owner or another admin has to turn ${name} on.`;
 }
 
 export async function newComputerCard(ctx: QueryCtx, person: Doc<'people'>, tool: Doc<'tools'>) {
   if (!tool.newComputer) return null;
-  const { by } = tool.newComputer;
+  const { by, at } = tool.newComputer;
   return {
     by: by === person._id ? 'You' : ((await nameOf(ctx, by)) ?? 'An admin'),
-    at: tool.newComputer.at,
+    at,
     isShared: await isShared(ctx, tool),
-    mayTurnOn: await mayTurnOn(ctx, person, tool),
+    whyNot: await whyNot(ctx, person, tool),
   };
 }
 
-export async function requireLook(ctx: QueryCtx, person: Doc<'people'>, tool: Doc<'tools'>) {
+export async function requireMayTurnOn(ctx: QueryCtx, person: Doc<'people'>, tool: Doc<'tools'>) {
   if (!tool.newComputer) return;
-  if (!(await mayTurnOn(ctx, person, tool))) {
-    refuse(`You made the new command, so someone else has to turn ${tool.name} on: its owner or another admin.`);
-  }
+  const problem = await whyNot(ctx, person, tool);
+  if (problem) refuse(problem);
   if (!(await isShared(ctx, tool))) refuse(`The new computer does not share ${tool.name} yet.`);
 }

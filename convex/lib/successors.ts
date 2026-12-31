@@ -7,7 +7,7 @@ import { activePeople, grantsOn, levelsWith, peopleIn } from './access';
 import { nameOf } from './present';
 import { refuse } from './refuse';
 import { tell } from './tell';
-import { log } from './viewer';
+import { isLately, log } from './viewer';
 
 const MAX_RUN = 500;
 
@@ -17,10 +17,11 @@ export const handover = v.object({
 });
 
 export async function ownedTools(ctx: QueryCtx, personId: Id<'people'>) {
-  return await ctx.db
+  const tools = await ctx.db
     .query('tools')
     .withIndex('by_owner', (q) => q.eq('ownerId', personId))
     .take(MAX_RUN);
+  return tools.filter(({ status }) => status !== 'removed');
 }
 
 export async function localGroups(ctx: QueryCtx) {
@@ -61,6 +62,7 @@ export async function successorFinder(ctx: QueryCtx, admin: Doc<'people'>) {
 
 export async function handOver(ctx: MutationCtx, actor: Doc<'people'>, { tools, groups }: Infer<typeof handover>) {
   const given = new Map<Id<'people'>, string[]>();
+  const taken = new Map<Id<'people'>, string[]>();
   const give = async (next: Id<'people'>, name: string) => {
     const person = await ctx.db.get('people', next);
     if (person?.status !== 'active') refuse('Choose someone who is active.');
@@ -71,7 +73,9 @@ export async function handOver(ctx: MutationCtx, actor: Doc<'people'>, { tools, 
     const tool = (await ctx.db.get('tools', toolId)) ?? refuse('This tool no longer exists.');
     if (tool.ownerId === ownerId) continue;
     const detail = `Owner: ${await nameOf(ctx, tool.ownerId)}, now ${await give(ownerId, tool.name)}`;
-    await ctx.db.patch('tools', toolId, { ownerId });
+    const from = isLately(tool.handedOver?.at) ? tool.handedOver?.from : undefined;
+    await ctx.db.patch('tools', toolId, { ownerId, handedOver: { from: from ?? tool.ownerId, at: Date.now() } });
+    taken.set(tool.ownerId, [...(taken.get(tool.ownerId) ?? []), `${tool.name}: now ${await nameOf(ctx, ownerId)}`]);
     const between = { personId: ownerId, formerId: tool.ownerId };
     await log(ctx, { kind: 'tool.changed', actorId: actor._id, ...between, toolId, detail });
   }
@@ -83,6 +87,14 @@ export async function handOver(ctx: MutationCtx, actor: Doc<'people'>, { tools, 
     await ctx.db.patch('groups', groupId, { managerId });
     const between = { personId: managerId, formerId: group.managerId };
     await log(ctx, { kind: 'group.changed', actorId: actor._id, ...between, groupId, detail });
+  }
+  for (const [id, lines] of taken) {
+    const person = await ctx.db.get('people', id);
+    await tell(ctx, person?.status === 'active' && id !== actor._id ? [person] : [], {
+      subject: 'Someone else runs your tools now',
+      lines: [`${actor.name} changed who decides about these tools:`, ...lines, 'If that is not right, ask an admin.'],
+      button: { label: 'See your tools', path: '/' },
+    });
   }
   for (const [id, names] of given) {
     const person = await ctx.db.get('people', id);

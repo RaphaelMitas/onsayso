@@ -89,7 +89,7 @@ describe('what a computer shares', () => {
     const { office, lastTold, save } = officeWith({ servers: [entry] });
     await office.open();
     const trying = office.tryAll();
-    expect(await office.stopSharing('parts')).toBe('Parts');
+    await office.stopSharing('parts');
     answer();
     await trying;
     expect(lastTold()).toEqual([]);
@@ -107,5 +107,49 @@ describe('what a computer shares', () => {
     await office.tryBroken();
     expect(lastTold()).toMatchObject([{ slug: 'docks', isAnswering: true }]);
     expect(JSON.stringify(announce.mock.calls)).not.toMatch(/pasted-key|docks\.local|X-Key/);
+  });
+
+  test('a server that grows too big keeps what it had, and the other tools stay', async () => {
+    const list = vi.fn(async () => ({ about: undefined, tools, left: 0 }));
+    serverWith(list);
+    const { office, lastTold, save, announce } = officeWith({ servers: [entry], tools: [docks] });
+    vi.stubGlobal('fetch', async () => new Response('Fine'));
+    await office.open();
+    await office.tryAll();
+    const before = save.mock.lastCall?.[0];
+    announce.mockRejectedValueOnce(new Error('Value is too large'));
+    list.mockResolvedValue({ about: undefined, tools: [...tools, { name: 'grown', inputSchema }], left: 0 });
+    await office.tryAll();
+    expect(save.mock.lastCall?.[0]).toBe(before);
+    expect(office.config().servers[0].actions.map(({ name }) => name)).toEqual(['find_part', 'order_part']);
+    expect(lastTold().map(({ slug }) => slug)).toEqual(['docks', 'parts']);
+  });
+
+  test('more than a computer can share is refused before it is told or saved', async () => {
+    const { office, announce, save } = officeWith({ tools: [docks] });
+    await office.open();
+    const description = 'x'.repeat(1_000_000);
+    await expect(office.shareTool({ ...office.config().tools[0], description }, {})).rejects.toThrow('more than one');
+    expect(announce).toHaveBeenCalledOnce();
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  test('an action shared while the tool is still being tried does not get lost', async () => {
+    let answer = () => {};
+    const slow = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    vi.stubGlobal('fetch', async () => {
+      await slow;
+      return new Response('Fine');
+    });
+    const { office, lastTold } = officeWith({ tools: [docks] });
+    await office.open();
+    const trying = office.tryAll();
+    const [tool] = office.config().tools;
+    await office.shareTool({ ...tool, actions: [...tool.actions, { ...tool.actions[0], name: 'two' }] }, {});
+    answer();
+    await trying;
+    expect(lastTold()).toMatchObject([{ actions: [{ name: 'see_dock' }, { name: 'two' }] }]);
   });
 });

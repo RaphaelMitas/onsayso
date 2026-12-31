@@ -128,7 +128,7 @@ function lastingNode() {
 
 export function openBackground(config: string) {
   const folder = dirname(config);
-  const label = `onsayso.connector.${createHash('sha256').update(folder).digest('hex').slice(0, 10)}`;
+  const label = `onsayso.connector.${createHash('sha256').update(config).digest('hex').slice(0, 10)}`;
   const { PATH = '', NODE_EXTRA_CA_CERTS } = process.env;
   const env = { PATH, ...(NODE_EXTRA_CA_CERTS ? { NODE_EXTRA_CA_CERTS } : {}) };
   const program = { words: [lastingNode(), process.argv[1], '--config', config], folder, env };

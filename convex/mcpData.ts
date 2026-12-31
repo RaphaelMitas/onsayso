@@ -220,7 +220,8 @@ export const ask = internalMutation({
     const person = await ctx.db.get('people', personId);
     if (person?.status !== 'active') refuse('Your access is paused. Ask an admin.');
     const tool = await toolCalled(ctx, slug);
-    if (!tool || tool.status === 'draft') refuse(`There is no tool called "${slug}". Use find_tools to see all tools.`);
+    if (!tool || ['draft', 'removed'].includes(tool.status))
+      refuse(`There is no tool called "${slug}". Use find_tools to see all tools.`);
     const tried = attempt && (await triedAction(ctx, { person, agent: calling, tool, attempt }));
     const { requestId, outcome } = await askFor(ctx, {
       person,

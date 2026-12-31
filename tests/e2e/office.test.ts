@@ -50,24 +50,24 @@ base('one copied command brings an office tool in, and it can be tried right the
 
   const jonas = await demo.as('Jonas Weil');
   await jonas.goto('/tools/new?office');
-  await jonas.getByRole('button', { name: 'New connector' }).click();
-  await jonas.getByRole('textbox', { name: 'Where does it run?' }).fill('Berlin office');
+  await jonas.getByRole('button', { name: 'Connect a computer' }).click();
+  await jonas.getByRole('textbox', { name: 'Name for this computer' }).fill('Berlin office');
   await jonas.getByRole('button', { name: 'Get the command' }).click();
   await jonas.getByText('Mac or Linux', { exact: true }).click();
-  const command = await jonas.getByLabel('Command to start the connector').innerText();
+  const command = await jonas.getByLabel('Command to connect this computer').innerText();
   const connector = runIn(home, command);
   try {
     await expect.poll(connector.said, { timeout: 30_000 }).toContain('Offering Shelf');
-    await expect(jonas.getByRole('heading', { name: 'Berlin office is connected' })).toBeVisible();
-    await expect(jonas.getByRole('dialog').getByText('It answers')).toBeVisible();
-    await jonas.getByRole('dialog').getByRole('button', { name: 'Add Shelf' }).click();
+    await expect(jonas.getByRole('dialog')).toHaveCount(0);
+    await expect(jonas.getByRole('heading', { name: 'Tools from Berlin office' })).toBeVisible();
+    await expect(jonas.getByRole('listitem').filter({ hasText: 'Shelf' })).toContainText('It answers');
+    await jonas.getByRole('button', { name: 'Add Shelf' }).click();
     await jonas.getByRole('combobox', { name: 'Find a person' }).fill('Jonas');
     await jonas.getByRole('option').filter({ hasText: 'Jonas Weil' }).click();
     await expect(jonas.getByText('You decide who gets it, and you can use it right away.')).toBeVisible();
     await jonas.getByRole('dialog').getByRole('button', { name: 'Add Shelf' }).click();
 
     await expect(jonas.getByRole('heading', { name: 'Shelf', level: 1 })).toBeVisible();
-    await expect(jonas.getByText('Look up and change')).toHaveCount(0);
     await expect(jonas.getByLabel('Shelf number')).toHaveValue('200');
     await jonas.getByRole('button', { name: 'See shelf' }).click();
     await expect(jonas.getByRole('status', { name: 'Answer' })).toHaveText('/shelf/200: 12 brake levers left');
@@ -76,10 +76,17 @@ base('one copied command brings an office tool in, and it can be tried right the
   } finally {
     connector.stop();
   }
+  await jonas.goto('/');
+  await expect(jonas.getByRole('listitem').filter({ hasText: 'Shelf' }).getByText('Offline')).toBeVisible();
 
   const again = runIn(home, command);
   try {
     await expect.poll(again.said, { timeout: 30_000 }).toMatch(/used before.*saved in this folder[^]*Offering Shelf/);
+    await jonas.goto('/tools/shelf?tab=settings');
+    await jonas.getByRole('button', { name: 'Remove', exact: true }).click();
+    await jonas.getByRole('button', { name: 'Remove it' }).click();
+    await expect(jonas.getByText('Shelf is removed')).toBeVisible();
+    await expect(jonas.getByRole('link', { name: 'Shelf', exact: true })).toHaveCount(0);
   } finally {
     again.stop();
   }

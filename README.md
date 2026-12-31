@@ -79,11 +79,16 @@ Good to know before real use:
 
 ## Office tools
 
-Under "Add a tool", "Only in the office", an admin gets one command. Paste it into a terminal on a computer that stays on and can reach the tools. It needs Node 22 or newer, and nothing from this repository. It makes its own folder, `~/onsayso/<name of the connector>`.
+Under "Add a tool", "Only in the office", "Connect a computer", an admin gets one command. Paste it into a terminal on a computer that stays on and can reach the tools. It needs Node.js 22 or newer, and nothing from this repository. It makes its own folder, `~/onsayso/<name of the computer>`.
 
-It asks there what to share: a web address inside your network, or a program (an MCP server) on that computer. A `curl` line works too. Nothing is shared without a yes. The app follows along and offers "Add", and whoever has the tool can try its look-ups right on its page.
+It asks there what to share:
 
-At the end it asks if it may keep running when the window closes. In its folder:
+1. **Something with an address.** Paste the address you open in your browser, look at the answer, say which part changes. If the tool wants a password or key, it asks for it without showing it. This way AI apps can only look things up.
+2. **A program on this computer.** It lists the MCP servers that Claude, Cursor or VS Code already use there. One starts only after a yes that names it, and is shared only after a second yes.
+
+Everything else, such as changes or a body, is for a hand-written `connector.json` (below) or an MCP server. Then press "Add" in the browser. Whoever has the tool can try its look-ups right on its page.
+
+It offers to keep running when the window closes. In its folder:
 
 | Command                   | What it does                                                     |
 | ------------------------- | ---------------------------------------------------------------- |
@@ -93,7 +98,7 @@ At the end it asks if it may keep running when the window closes. In its folder:
 
 On a Mac this is a launchd agent, on Linux a systemd user unit, both without admin rights. On Windows the terminal says how to set it up by hand. Only the Mac way has been run for real so far. After sleep or a lost network it connects again by itself.
 
-It only connects outward. What it may call is saved on that computer in `connector.json`, together with the keys, and only that computer can change it. The app gets the names of the actions, one example for a look-up, and the answers. New and changed actions are off until someone picks them. A new command for a connector turns all its tools off until their owner, or an admin who did not make the command, turns them on again. The owners and admins are told.
+It only connects outward. What it may call is saved on that computer in `connector.json`, together with the keys, in a file only that user can read, and only that computer can change it. The app gets the names of the actions, one example for a look-up, and the answers. New and changed actions are off until someone picks them. A new command for a computer turns all its tools off until their owner, or an admin who did not make the command, turns them on again. Whoever became owner or admin less than a day ago cannot do that. The owners and admins are told, also those who stopped being one that day. An owner or admin can remove an office tool: everyone loses it, the record stays.
 
 You can also write the file by hand, see `examples/dock-console/connector.json`:
 

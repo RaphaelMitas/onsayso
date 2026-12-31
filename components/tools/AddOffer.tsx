@@ -81,7 +81,7 @@ export function AddOffer({ connector, offer, onClose }: { connector: Connector; 
             : 'You decide who gets it, and you can use it right away.'}
       </p>
       <p className="text-soft">
-        The tool itself sees one sign-in for everyone, the one saved on that computer. Who did what is recorded here.
+        The tool itself only sees that computer, not who asked. Who did what is recorded here.
       </p>
     </ConfirmDialog>
   );

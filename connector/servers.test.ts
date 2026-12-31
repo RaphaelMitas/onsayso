@@ -1,6 +1,10 @@
-import { expect, test } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 import { serversIn } from './found';
-import { actionsFrom, namesFor, outcomeFrom } from './servers';
+import { actionsFrom, namesFor, openServer, outcomeFrom } from './servers';
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 const inputSchema = { type: 'object' } as const;
 
@@ -51,4 +55,42 @@ test('one broken entry hides no other found server', () => {
     'Claude',
   );
   expect(found.map(({ key }) => key)).toEqual(['parts', 'wiki']);
+});
+
+test('an action whose input cannot be read or is far too big is left out, and titles are plain text', () => {
+  const nothing = { type: 'object', properties: { a: null } } as unknown as typeof inputSchema;
+  const huge = { type: 'object', properties: { a: { description: 'x'.repeat(50_000) } } } as const;
+  const tools = [
+    { name: 'nothing', inputSchema: nothing },
+    { name: 'huge', inputSchema: huge },
+    { name: 'fine', title: 'Fine\u001b]52;c;aGk=\u0007', inputSchema },
+  ];
+  const actions = actionsFrom(tools, { nothing: 'nothing', huge: 'huge', fine: 'fine' });
+  expect(actions).toMatchObject([{ name: 'fine', title: 'Fine ]52;c;aGk=' }]);
+});
+
+test('a server with an address that was restarted works again, without repeating the call that failed', async () => {
+  let session = 'first';
+  const calls: string[] = [];
+  vi.stubGlobal('fetch', async (_: string, { method, headers, body }: RequestInit) => {
+    if (method !== 'POST') return new Response(null, { status: 405 });
+    const { id, method: wanted, params } = JSON.parse(String(body));
+    const isStart = wanted === 'initialize';
+    if (!isStart && new Headers(headers).get('mcp-session-id') !== session) {
+      return new Response('Session not found', { status: 404 });
+    }
+    if (id === undefined) return new Response(null, { status: 202 });
+    if (wanted === 'tools/call') calls.push(params.name);
+    const about = { capabilities: { tools: {} }, serverInfo: { name: 'wiki', version: '1' } };
+    const result = isStart
+      ? { protocolVersion: params.protocolVersion, ...about }
+      : { content: [{ type: 'text', text: 'Found' }] };
+    return Response.json({ jsonrpc: '2.0', id, result }, { headers: { 'mcp-session-id': session } });
+  });
+  const server = openServer({ url: 'http://wiki.local/mcp', headers: {} });
+  expect(await server.call('order', {}, 'change')).toEqual({ ok: true, text: 'Found' });
+  session = 'second';
+  expect(await server.call('order', {}, 'change')).toMatchObject({ ok: false, ended: 'unknown' });
+  expect(await server.call('order', {}, 'change')).toEqual({ ok: true, text: 'Found' });
+  expect(calls).toEqual(['order', 'order']);
 });

@@ -7,7 +7,7 @@ type Input = Record<string, unknown>;
 type Json = ActionConfig['body'];
 
 export const MAX_DETAIL = 2000;
-const FIELD = /\{(\w+)\}/g;
+export const FIELD = /\{(\w+)\}/g;
 export const UNCLEAR = 'It is not clear if this went through. Look there before you try again.';
 const NEVER_ARRIVED = ['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'EHOSTUNREACH', 'ENETUNREACH'];
 const NOT_TRUSTED = [
@@ -57,6 +57,7 @@ function secretHeaders(action: ActionConfig, env: Record<string, string | undefi
   return Object.entries(action.headersFromEnv).map(([header, variable]): [string, string] => {
     const value = env[variable];
     if (!value) throw new Error(`${variable} is missing on the connector.`);
+    if (!/^[\t\x20-\x7e\x80-\xff]+$/.test(value)) throw new Error(`${variable} has signs that cannot be sent.`);
     return [header, value];
   });
 }
@@ -94,9 +95,14 @@ export function neverSent(error: unknown) {
   };
 }
 
-export async function send(request: Request, level: ActionConfig['level']): Promise<Outcome> {
+export async function send(
+  request: Request,
+  level: ActionConfig['level'],
+  onAnswer: (response: Response) => void = () => {},
+): Promise<Outcome> {
   try {
     const response = await fetch(request);
+    onAnswer(response);
     const text = await response.text();
     if (response.ok) return { ok: true, text: clip(text) || 'Done.' };
     const { status } = response;

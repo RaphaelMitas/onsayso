@@ -4,18 +4,21 @@ import { ConvexClient } from 'convex/browser';
 import type { FunctionReturnType } from 'convex/server';
 import { ConvexError } from 'convex/values';
 import { api } from '../convex/_generated/api.js';
+import { REPORT_WITHIN_MS } from '../convex/lib/jobTimes.ts';
 import { hashOf, newSecret } from '../convex/lib/secrets.ts';
-import { beatUntilRefused } from './alive.ts';
+import { beatUntilRefused, wait } from './alive.ts';
 import { openBackground } from './background.ts';
 import { onlyHere, readConfig } from './config.ts';
 import type { Config } from './config.ts';
 import { openFile } from './file.ts';
+import { finishEarlier, joinAs } from './join.ts';
 import { openOffice } from './office.ts';
 import { openSharing } from './share.ts';
-import { bold, dim, messageOf, openTerminal, plain } from './terminal.ts';
+import { bold, clean, dim, messageOf, openTerminal, plain } from './terminal.ts';
 import { logLine, work } from './work.ts';
 
 const SLOW_MS = 5000;
+const GOODBYE_MS = 3000;
 
 type JobId = FunctionReturnType<typeof api.jobs.waiting>[number];
 
@@ -27,36 +30,44 @@ const file = openFile(resolve(values.config));
 const folder = dirname(file.path);
 const background = openBackground(file.path);
 const terminal = process.stdin.isTTY ? openTerminal() : null;
-const say = terminal?.say ?? console.log;
+const say = terminal?.say ?? ((text = '') => console.log(clean(text)));
 const running = new Map<JobId, Promise<void>>();
+const hurry = Promise.withResolvers<void>();
+let sayGoodbye: () => Promise<unknown> = async () => {};
 let closeOffice = async () => {};
+let letGo = () => {};
 let isTakenOver = false;
 let isLeaving = false;
 
 async function leave(code: number): Promise<never> {
   if (isLeaving) return await new Promise<never>(() => {});
   isLeaving = true;
-  await Promise.allSettled(running.values());
-  await closeOffice();
-  if (isTakenOver) {
-    const isBack = await background?.start();
-    say(isBack ? 'It keeps running in the background.' : 'It did not start in the background again.');
-  }
+  if (running.size > 0) say('Finishing what is running. Press Ctrl+C again to leave now.');
+  await Promise.race([Promise.allSettled(running.values()), wait(REPORT_WITHIN_MS), hurry.promise]);
+  await Promise.race([closeOffice(), wait(GOODBYE_MS)]);
+  letGo();
+  const isBack = isTakenOver && (await background?.start());
+  if (isTakenOver) say(isBack ? 'It keeps running in the background.' : 'It did not start in the background again.');
+  if (!isBack) await Promise.race([sayGoodbye().catch(() => {}), wait(GOODBYE_MS)]);
   process.exit(code);
 }
 
 async function stop(problem: unknown): Promise<never> {
-  console.error(messageOf(problem));
+  console.error(clean(messageOf(problem)));
   return await leave(1);
 }
 
-for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, () => void leave(0));
+for (const signal of ['SIGTERM', 'SIGHUP'] as const) process.on(signal, () => void leave(0));
+process.on('SIGINT', () => {
+  if (isLeaving) hurry.resolve();
+  void leave(0);
+});
 process.on('uncaughtException', (error) => void stop(error));
 process.stdout.on('error', () => {});
 process.stderr.on('error', () => {});
 
 if (!globalThis.WebSocket) {
-  await stop(`This needs Node 22 or newer, and this is ${process.version}. Get it at nodejs.org.`);
+  await stop(`This needs Node.js 22 or newer, and this is ${process.version}. Get it for free at nodejs.org.`);
 }
 
 const sharedIn = ({ tools, servers }: Config) => [...tools, ...servers].map(({ name }) => plain(name)).join(', ');
@@ -70,24 +81,24 @@ async function readFile() {
 }
 
 async function join(client: ConvexClient, url: string, code: string) {
+  const files = { file, waiting: openFile(`${file.path}.new`) };
+  await finishEarlier(files, async (key) => await client.mutation(api.connectors.heartbeat, { key })).catch(stop);
   const before = await readFile();
   if (before?.url && before.url !== url && sharedIn(before)) {
     const question = `This folder already shares ${sharedIn(before)} with ${before.url}. Share it with ${url} instead?`;
     if (!(await terminal?.isYes(question, false))) await stop('Nothing was changed. Use an empty folder.');
   }
   const key = newSecret('klc');
-  const config = { ...(before ?? readConfig({})), url, key };
-  file.write(config);
+  const next = { ...(before ?? readConfig({})), url, key };
   try {
-    await client.mutation(api.connectors.join, { key: code, keyHash: await hashOf(key) });
+    const keyHash = await hashOf(key);
+    await joinAs(next, files, async () => await client.mutation(api.connectors.join, { key: code, keyHash }));
+    return next;
   } catch (error) {
-    if (before) file.write(before);
-    else file.remove();
     if (!(before?.key && before.url === url && error instanceof ConvexError)) return await stop(error);
     say('This command was used before. Starting what is already saved in this folder.');
     return before;
   }
-  return config;
 }
 
 const [command, address, code] = positionals;
@@ -108,7 +119,7 @@ if (command === 'status' || command === 'stop') {
 const saved = isJoining ? null : await readFile();
 if (!isJoining && !saved) {
   await stop(
-    `There is no ${values.config} in ${process.cwd()}.\nIf you ran this before, go to the folder you used then.\nIf not, open the app, choose "Add a tool", "Only in the office", "New connector", and copy the command from there.`,
+    `There is no ${values.config} in ${process.cwd()}.\nIf you ran this before, go to the folder you used then.\nIf not, open the app, choose "Add a tool", "Only in the office", "Connect a computer", and copy the command from there.`,
   );
 }
 const url =
@@ -120,6 +131,11 @@ if (terminal && background?.isOn()) {
   say('It runs in the background. While this window is open, it runs here instead.');
   await background.pause();
 }
+if (!file.hold()) {
+  isTakenOver = false;
+  await stop('It already runs from this folder in another window. Use that window, or close it first.');
+}
+letGo = file.release;
 
 const client = new ConvexClient(url, { logger: false });
 const slow = setTimeout(() => say(`Cannot reach ${url} yet. Still trying.`), SLOW_MS);
@@ -127,9 +143,8 @@ const config = saved ?? (await join(client, url, code));
 const key = process.env.CONNECTOR_KEY ?? config.key ?? (await stop('Set CONNECTOR_KEY and CONVEX_URL first.'));
 
 async function endFor(error: unknown) {
-  say(
-    `${messageOf(error)} The connector was removed in the app, or a new command took its place. Make a new command there.`,
-  );
+  say(`${messageOf(error)} It was removed in the app, or a new command took its place. Make a new command there.`);
+  sayGoodbye = async () => {};
   isTakenOver = false;
   if (background?.isOn()) await background.remove();
   await leave(terminal ? 1 : 0);
@@ -137,6 +152,7 @@ async function endFor(error: unknown) {
 
 const beat = async () => await client.mutation(api.connectors.heartbeat, { key });
 await beat().catch(async (error: unknown) => await (error instanceof ConvexError ? endFor(error) : stop(error)));
+sayGoodbye = async () => await client.mutation(api.connectors.goodbye, { key });
 
 const office = openOffice({
   config,
@@ -150,7 +166,7 @@ clearTimeout(slow);
 if (terminal) {
   say();
   say(`${bold('Onsayso')}  Connected as ${bold(plain(name))}.`);
-} else console.log(`Connected. Offering ${sharedIn(config) || 'nothing yet'}.`);
+} else say(`Connected. Offering ${sharedIn(config) || 'nothing yet'}.`);
 
 const reportProblem = (error: unknown) => say(messageOf(error));
 
@@ -163,33 +179,40 @@ async function take(jobId: JobId) {
   if (done) say(logLine(done.job, done.outcome));
 }
 
-async function offerToStay() {
-  if (!terminal || isTakenOver) return;
-  say();
+async function moveToBackground() {
+  if (!terminal || isTakenOver) return false;
   if (!background) {
     say(
       'It stops when you close this window. To start it with this computer, press Windows and R, type shell:startup,',
     );
     say(`and save a file named onsayso.cmd there with this line: cd /d "${folder}" && node onsayso.mjs`);
-    return;
+    return false;
   }
   const missing = onlyHere(office.config());
   if (missing.length > 0) {
     say(`It stops when you close this window. To change that, first put ${missing.join(', ')} into ${file.path}.`);
-    return;
+    return false;
   }
-  if (!(await terminal.isYes('Keep it running when this window closes, also after a restart?', false))) {
-    say('It stops when you close this window. To change that later, type: background');
-    return;
-  }
+  if (!(await terminal.isYes('Keep it running when this window closes, also after a restart?', true))) return false;
+  file.release();
   if (!(await background.start())) {
     await background.remove();
+    file.hold();
     say('This computer did not allow that, so it stops when you close this window.');
-    return;
+    return false;
   }
-  say('Done. It runs in the background, and you can close this window.');
+  say(`It runs in the background now. To share more or end it: cd "${folder}" && node onsayso.mjs`);
   if (background.note) say(background.note);
-  say(`To share more, look at it or end it: cd "${folder}", then node onsayso.mjs, with status or stop after it.`);
+  return true;
+}
+
+async function offerToStay(last?: string) {
+  say();
+  const isMoved = await moveToBackground();
+  if (last) say(last);
+  if (!isMoved) return;
+  sayGoodbye = async () => {};
+  say('You can close this window.');
   await leave(0);
 }
 
@@ -200,7 +223,7 @@ client.onUpdate(
   { key },
   (jobIds) => {
     for (const jobId of jobIds) {
-      if (running.has(jobId)) continue;
+      if (isLeaving || running.has(jobId)) continue;
       running.set(
         jobId,
         take(jobId)
@@ -213,11 +236,8 @@ client.onUpdate(
 );
 
 if (terminal) {
-  say(dim(`What you share is saved in ${folder}, with its keys.`));
-  if (sharedIn(config) && !isTakenOver) {
-    if (isJoining) await offerToStay();
-    else say(dim('It stops when you close this window. To keep it running, type: background'));
-  }
+  say(dim(`What you share is saved in ${folder}, with its keys. Nothing is shared without your yes.`));
+  if (sharedIn(config) && isJoining) await offerToStay();
   const isSlugFree = async (slug: string) => await client.query(api.connectors.isSlugFree, { key, slug });
   await openSharing({ terminal, office, mcpAddress, isSlugFree, offerToStay })();
   say('Still connected. Press Ctrl+C to stop.');

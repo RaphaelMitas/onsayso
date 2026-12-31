@@ -1,16 +1,19 @@
-import { Client, StreamableHTTPClientTransport, UnauthorizedError } from '@modelcontextprotocol/client';
+import { Client, SdkHttpError, StreamableHTTPClientTransport, UnauthorizedError } from '@modelcontextprotocol/client';
 import type { CallToolResult, Tool } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { humanise } from '../convex/lib/describe.ts';
 import { TOOL_ANSWERS_WITHIN_MS } from '../convex/lib/jobTimes.ts';
+import { schemaProblem } from '../convex/lib/offeredSchema.ts';
 import { firstFree } from '../convex/lib/numbered.ts';
 import type { Outcome } from '../convex/lib/outcome.ts';
 import { clip } from '../convex/lib/outcome.ts';
 import type { Run, ServerConfig } from './config.ts';
 import { MAX_DETAIL, neverSent, UNCLEAR } from './send.ts';
+import { plain } from './terminal.ts';
 
 const STARTS_WITHIN_MS = 120_000;
 export const MAX_NAME = 30;
+const MAX_TITLE = 100;
 const MAX_DESCRIPTION = 2000;
 const MAX_ACTIONS = 100;
 
@@ -19,7 +22,8 @@ type Names = ServerConfig['names'];
 export const levelOf = ({ annotations }: Tool) =>
   annotations?.readOnlyHint === true && annotations.destructiveHint !== true ? 'look' : 'change';
 
-export const titleOf = ({ title, annotations, name }: Tool) => title ?? annotations?.title ?? humanise(name);
+export const titleOf = ({ title, annotations, name }: Tool) =>
+  plain(title ?? annotations?.title ?? humanise(name)).slice(0, MAX_TITLE);
 
 export const plainName = (name: string) =>
   name
@@ -44,14 +48,15 @@ export function actionsFrom(tools: Tool[], names: Names) {
   const byTool = new Map(Object.entries(names).map(([name, tool]) => [tool, name]));
   return tools.flatMap((tool) => {
     const name = byTool.get(tool.name);
-    if (!name) return [];
+    const inputSchema = JSON.stringify(tool.inputSchema);
+    if (!name || schemaProblem(inputSchema)) return [];
     return [
       {
         name,
         title: titleOf(tool),
         description: (tool.description ?? '').slice(0, MAX_DESCRIPTION),
         level: levelOf(tool),
-        inputSchema: JSON.stringify(tool.inputSchema),
+        inputSchema,
       } as const,
     ];
   });
@@ -80,11 +85,11 @@ function wayTo(run: Run) {
 
 function whyNot(run: Run, error: unknown) {
   if ('url' in run) {
-    return neverSent(error)?.problem ?? 'There is no MCP server that answers at this address.';
+    return neverSent(error)?.problem ?? 'Nothing that AI apps can use answers at this address.';
   }
   const isUnknown = error instanceof Error && 'code' in error && error.code === 'ENOENT';
   if (isUnknown) return `This computer does not know the command "${run.command}".`;
-  return 'This command starts, but it is no MCP server.';
+  return 'It starts, but it is not made for AI apps.';
 }
 
 export function openServer(run: Run) {
@@ -118,13 +123,22 @@ export function openServer(run: Run) {
     return current;
   };
 
+  async function forgetLost(client: Client, error: unknown) {
+    if (!SdkHttpError.isInstance(error)) return;
+    current = null;
+    await client.close().catch(() => {});
+  }
+
   return {
     watch: (told: () => void) => {
       onChanged = told;
     },
     list: async () => {
       const client = await connected();
-      const { tools } = await client.listTools();
+      const { tools } = await client.listTools().catch(async (error: unknown) => {
+        await forgetLost(client, error);
+        throw error;
+      });
       return { about: client.getServerVersion(), tools: tools.slice(0, MAX_ACTIONS), left: tools.length - MAX_ACTIONS };
     },
     call: async (tool: string, input: Record<string, unknown>, level: 'look' | 'change'): Promise<Outcome> => {
@@ -135,6 +149,7 @@ export function openServer(run: Run) {
           await client.callTool({ name: tool, arguments: input }, { timeout: TOOL_ANSWERS_WITHIN_MS }),
         );
       } catch (error) {
+        await forgetLost(client, error);
         const detail = error instanceof Error ? error.message.slice(0, MAX_DETAIL) : undefined;
         if (level === 'look') return { ok: false, problem: 'The tool did not answer.', detail };
         return { ok: false, ended: 'unknown', problem: `The tool did not answer. ${UNCLEAR}`, detail };

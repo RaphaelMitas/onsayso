@@ -35,11 +35,7 @@ export function OpenToolRow({ tool }: ToolProps) {
       tag={tool.isOwner && <Tag>Yours to run</Tag>}
       meta={
         <>
-          {tool.isOffline ? (
-            <Status tone="no">Offline</Status>
-          ) : (
-            <Status tone="ok">{levelLabel[tool.usableLevel ?? tool.level]}</Status>
-          )}
+          {tool.isOffline ? <Status tone="no">Offline</Status> : <Status tone="ok">{levelLabel[tool.level]}</Status>}
           <span aria-hidden="true"> · </span>
           {yourReasons(tool.reasons)}
           {!tool.isOwner && tool.owner && (
@@ -171,9 +167,9 @@ export function SleepingToolRow({ tool }: ToolProps) {
 
 type NewComputer = NonNullable<HomeTool['newComputer']>;
 
-export function newComputerWords({ by, at, isShared, mayTurnOn }: NewComputer) {
-  if (!mayTurnOn) return 'You made a new command for its connector, so its owner or another admin has to turn it on.';
-  const what = `${by} made a new command for its connector on ${dayMonth(at)}, so it may run on another computer now.`;
+export function newComputerWords({ by, at, isShared, whyNot }: NewComputer) {
+  if (whyNot) return whyNot;
+  const what = `${by} made a new command for it on ${dayMonth(at)}, so it may run on another computer now.`;
   return isShared ? `${what} Did you expect this?` : `${what} That computer does not share it yet.`;
 }
 
@@ -185,7 +181,7 @@ export function TurnOnButton({ tool }: { tool: SleepingTool }) {
   const { run, pending, problem } = useRun();
   const [looking, setLooking] = useState(false);
   const { newComputer } = tool;
-  if (newComputer && !(newComputer.isShared && newComputer.mayTurnOn)) return null;
+  if (newComputer && (newComputer.whyNot || !newComputer.isShared)) return null;
   if ((tool.status === 'draft' || tool.pausedByAdmin) && !me.isAdmin) return null;
   const turnOn = () =>
     run(async () => {

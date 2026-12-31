@@ -60,6 +60,7 @@ import type * as lib_months from "../lib/months.js";
 import type * as lib_newComputer from "../lib/newComputer.js";
 import type * as lib_nextStep from "../lib/nextStep.js";
 import type * as lib_numbered from "../lib/numbered.js";
+import type * as lib_offeredSchema from "../lib/offeredSchema.js";
 import type * as lib_openAccess from "../lib/openAccess.js";
 import type * as lib_outcome from "../lib/outcome.js";
 import type * as lib_outside from "../lib/outside.js";
@@ -170,6 +171,7 @@ declare const fullApi: ApiFromModules<{
   "lib/newComputer": typeof lib_newComputer;
   "lib/nextStep": typeof lib_nextStep;
   "lib/numbered": typeof lib_numbered;
+  "lib/offeredSchema": typeof lib_offeredSchema;
   "lib/openAccess": typeof lib_openAccess;
   "lib/outcome": typeof lib_outcome;
   "lib/outside": typeof lib_outside;

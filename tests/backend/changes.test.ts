@@ -132,6 +132,7 @@ describe('nothing changes hands or gets looser without a trace', () => {
     ]);
     const mails = await t.run(async (ctx) => await ctx.db.system.query('_scheduled_functions').take(50));
     expect(mails.flatMap(({ args }) => args[0].mails ?? [])).toMatchObject([
+      { to: ['tomasz@rackline.example'], subject: 'Someone else runs your tools now' },
       { to: ['priya@rackline.example'], subject: 'You run Warehouse stock now' },
       { to: ['priya@rackline.example'], subject: 'You run Dock crew now' },
     ]);

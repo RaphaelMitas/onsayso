@@ -3,6 +3,10 @@ import type { MutationCtx, QueryCtx } from '../_generated/server';
 import { spendPublicDemo } from './publicDemo';
 import { refuse } from './refuse';
 
+export const SETTLED_MS = 24 * 60 * 60_000;
+
+export const isLately = (at = 0) => at > Date.now() - SETTLED_MS;
+
 export async function currentPerson(ctx: QueryCtx): Promise<Doc<'people'> | null> {
   const identity = await ctx.auth.getUserIdentity();
   if (!identity) return null;
@@ -35,7 +39,8 @@ export function runsTool(person: Doc<'people'>, tool: Doc<'tools'>) {
 
 export async function requireToolRunner(ctx: QueryCtx, toolId: Id<'tools'>) {
   const person = await requirePerson(ctx);
-  const tool = (await ctx.db.get('tools', toolId)) ?? refuse('This tool no longer exists.');
+  const tool = await ctx.db.get('tools', toolId);
+  if (!tool || tool.status === 'removed') refuse('This tool no longer exists.');
   if (!runsTool(person, tool)) refuse('Only the owner of this tool or an admin can do this.');
   return { person, tool };
 }

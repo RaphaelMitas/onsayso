@@ -2,6 +2,7 @@
 
 import { useAction, useMutation } from 'convex/react';
 import type { FunctionArgs } from 'convex/server';
+import { useRouter } from 'next/navigation';
 import type { FormEvent } from 'react';
 import { useState } from 'react';
 import { api } from '@/convex/_generated/api';
@@ -26,8 +27,10 @@ import type { ToolDetails } from './WhyChain';
 export function SettingsTab({ tool }: { tool: ToolDetails }) {
   const { me } = useViewer();
   const update = useMutation(api.tools.update);
+  const remove = useMutation(api.tools.remove);
+  const router = useRouter();
   const { run, pending, problem } = useRun();
-  const [open, setOpen] = useState<'pause' | 'owner' | 'key' | null>(null);
+  const [open, setOpen] = useState<'pause' | 'owner' | 'key' | 'remove' | null>(null);
   const [owner, setOwner] = useState<PickedPerson | null>(null);
   const close = () => {
     setOpen(null);
@@ -105,6 +108,13 @@ export function SettingsTab({ tool }: { tool: ToolDetails }) {
               )
             }
           />
+          {tool.kind === 'intranet' && (
+            <Row
+              title="Remove this tool"
+              meta="Closes it for everyone and takes it off the list. What was done with it stays in the record."
+              aside={<Button onClick={() => setOpen('remove')}>Remove</Button>}
+            />
+          )}
         </Rows>
       </Section>
       {open === 'pause' && (
@@ -123,6 +133,25 @@ export function SettingsTab({ tool }: { tool: ToolDetails }) {
               : `It stops for everyone right away ${doorWords(tool.browser)}.`}{' '}
             {me.isAdmin ? 'Only an admin can turn it on again.' : 'You can turn it on again any time.'}
           </p>
+        </ConfirmDialog>
+      )}
+      {open === 'remove' && (
+        <ConfirmDialog
+          title={`Remove ${tool.name}?`}
+          confirm="Remove it"
+          danger
+          pending={pending}
+          problem={problem}
+          onConfirm={() =>
+            void run(async () => {
+              await remove({ toolId: tool.id });
+              notify(`${tool.name} is removed`);
+              router.push('/');
+            })
+          }
+          onClose={close}
+        >
+          <p>Everyone loses it right away. If an admin adds it again, access starts from zero.</p>
         </ConfirmDialog>
       )}
       {open === 'owner' && !owner && (

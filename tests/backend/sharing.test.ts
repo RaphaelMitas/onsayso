@@ -172,3 +172,13 @@ describe('a tool shared from a computer', () => {
     await expect(t.query(api.connectors.isSlugFree, { key: 'klc_no', slug: 'billing' })).rejects.toThrow('not valid');
   });
 });
+
+test.each([
+  ['{"type":"object","properties":{"a":null}}', 'has a field that says nothing'],
+  ['null', 'must be an object'],
+  [JSON.stringify({ type: 'object', properties: { a: { description: 'x'.repeat(50_000) } } }), 'is too long'],
+])('an input that would break the page of the tool is refused: %#', async (inputSchema, problem) => {
+  const { join, share } = await newOffice();
+  await join();
+  await expect(share([{ ...parts, actions: [{ ...find, inputSchema }, order] }])).rejects.toThrow(problem);
+});

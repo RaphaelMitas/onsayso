@@ -1,14 +1,13 @@
 import { z } from 'zod';
 import { maskedInput } from '../convex/lib/mask.ts';
+import { FIELD } from './send.ts';
 
 const inputSchema = z.strictObject({
   properties: z.record(z.string(), z.record(z.string(), z.json())),
   required: z.array(z.string()).default([]),
 });
 
-const FIELDS = /\{(\w+)\}/g;
-
-const actionSchema = z
+export const actionSchema = z
   .strictObject({
     name: z.string(),
     title: z.string(),
@@ -30,15 +29,15 @@ const actionSchema = z
   });
 
 export const runSchema = z.union([
-  z.strictObject({
+  z.object({
     command: z.string().min(1),
     args: z.array(z.string()).default([]),
-    env: z.record(z.string(), z.string()).default({}),
+    env: z.record(z.string(), z.coerce.string()).default({}),
     cwd: z.string().optional(),
   }),
-  z.strictObject({
+  z.object({
     url: z.url({ protocol: /^https?$/ }),
-    headers: z.record(z.string(), z.string()).default({}),
+    headers: z.record(z.string(), z.coerce.string()).default({}),
   }),
 ]);
 
@@ -88,7 +87,7 @@ export type ServerConfig = Config['servers'][number];
 export type Run = z.infer<typeof runSchema>;
 
 export function fieldsIn({ url, body }: { url: string; body?: unknown }) {
-  return [...`${url}${JSON.stringify(body) ?? ''}`.matchAll(FIELDS)].map(([, field]) => field);
+  return [...`${url}${JSON.stringify(body) ?? ''}`.matchAll(FIELD)].map(([, field]) => field);
 }
 
 export function readConfig(raw: unknown): Config {

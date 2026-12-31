@@ -57,7 +57,7 @@ function tasksIn(needs: Needs, waiting: Waiting): Task[] {
       : []),
     ...waiting.offline.map(({ id, name, offers }) => ({
       key: id,
-      title: `The connector ${name} is offline`,
+      title: `The computer ${name} is offline`,
       detail: `AI apps can’t use ${joinWords(offers.filter(({ added }) => added).map((offer) => offer.name))} until it runs again.`,
       button: 'Start it again',
       href: '/tools/new?office',

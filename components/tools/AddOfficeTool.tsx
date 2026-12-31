@@ -10,38 +10,40 @@ import { momentWords } from '@/lib/words';
 import { Button } from '../ui/Button';
 import { ConfirmDialog } from '../ui/Dialog';
 import { PlusIcon } from '../ui/icons';
+import { ToolMark } from '../ui/marks';
 import { notify } from '../ui/Notice';
 import { RowsLoading, Section } from '../ui/Page';
-import { Empty, Row, Rows } from '../ui/Rows';
+import { Empty, Row, Rows, Tag } from '../ui/Rows';
 import { Status } from '../ui/Status';
 import type { Offer } from './AddOffer';
-import { AddOffer } from './AddOffer';
+import { AddOffer, OfferState } from './AddOffer';
 import type { Connector } from './isOnline';
 import { isOnline } from './isOnline';
 import type { Command } from './StartConnector';
-import { FollowConnector, NewConnector, OfferRow, StartAgain } from './StartConnector';
+import { NewConnector, RunIt, StartAgain } from './StartConnector';
 
 export function AddOfficeTool() {
   const connectors = useQuery(api.connectors.list);
   const [creating, setCreating] = useState(false);
   const [command, setCommand] = useState<Command | null>(null);
-  const followed = command && connectors?.find(({ id }) => id === command.connectorId);
+  const started = command && connectors?.find(({ id }) => id === command.connectorId);
+  const isDone = started && !started.isWaiting && started.lastSeenAt !== null && started.offers.length > 0;
   return (
     <div className="grid gap-9">
       <Section
-        title="Connectors"
-        note="A small program on a computer in the office reaches the tools there."
+        title="Office computers"
+        note="A small program on a computer in your office brings the tools there to AI apps."
         aside={
           <Button look="primary" onClick={() => setCreating(true)}>
             <PlusIcon className="size-4" />
-            New connector
+            Connect a computer
           </Button>
         }
       >
         {!connectors ? (
           <RowsLoading count={1} />
         ) : connectors.length === 0 ? (
-          <Empty>None yet. A new one takes one command on a computer in the office.</Empty>
+          <Empty>None yet. It takes one command on a computer in your office.</Empty>
         ) : (
           <Rows>
             {connectors.map((connector) => (
@@ -55,7 +57,7 @@ export function AddOfficeTool() {
         .map((connector) => (
           <Offers key={connector.id} connector={connector} />
         ))}
-      {creating && !followed && (
+      {creating && !started && (
         <NewConnector
           onMade={(made) => {
             setCommand(made);
@@ -64,7 +66,7 @@ export function AddOfficeTool() {
           onClose={() => setCreating(false)}
         />
       )}
-      {followed && <FollowConnector connector={followed} command={command} onClose={() => setCommand(null)} />}
+      {started && !isDone && <RunIt connector={started} command={command} onClose={() => setCommand(null)} />}
     </div>
   );
 }
@@ -110,13 +112,13 @@ function ConnectorRow({ connector, onCommand }: ConnectorRowProps) {
       {removing && (
         <ConfirmDialog
           title={`Remove ${connector.name}?`}
-          confirm="Remove connector"
+          confirm="Remove computer"
           danger
           onConfirm={confirm}
           onClose={() => setRemoving(false)}
           {...state}
         >
-          <p>Its key stops working right away, and AI apps can no longer reach the tools behind it.</p>
+          <p>It is disconnected right away, and AI apps can no longer reach the tools behind it.</p>
         </ConfirmDialog>
       )}
     </Row>
@@ -130,7 +132,28 @@ function Offers({ connector }: { connector: Connector }) {
     <Section title={`Tools from ${connector.name}`}>
       <Rows>
         {connector.offers.map((candidate) => (
-          <OfferRow key={candidate.slug} offer={candidate} isOffline={!isOnline(connector, now)} onAdd={setOffer} />
+          <Row
+            key={candidate.slug}
+            mark={<ToolMark slug={candidate.slug} name={candidate.name} />}
+            title={candidate.name}
+            href={candidate.added ? `/tools/${candidate.slug}` : undefined}
+            meta={
+              <>
+                <OfferState offer={candidate} isOffline={!isOnline(connector, now)} />
+                <span aria-hidden="true"> · </span>
+                {plural(candidate.actions.length, 'action', 'actions')}
+              </>
+            }
+            aside={
+              candidate.added ? (
+                <Tag>Added</Tag>
+              ) : (
+                <Button look="primary" onClick={() => setOffer(candidate)} aria-label={`Add ${candidate.name}`}>
+                  Add
+                </Button>
+              )
+            }
+          />
         ))}
       </Rows>
       {offer && <AddOffer connector={connector} offer={offer} onClose={() => setOffer(null)} />}

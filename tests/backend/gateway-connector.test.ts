@@ -140,6 +140,7 @@ describe('what a connector offers', () => {
     await t.mutation(api.connectors.announce, { key: next.key, offers: [dockOffer] });
     const add = { connectorId: next.connectorId, offer: 'dock', ownerId: await personId('noor') };
     expect((await as('jonas').mutation(api.connectors.addTool, add)).ownerHasAccess).toBe(true);
+    vi.useFakeTimers({ now: Date.now() + 25 * 60 * 60_000, toFake: ['Date'] });
     await as('noor').mutation(api.tools.update, { toolId: await toolId('dock'), status: 'active' });
     expect((await as('noor').query(api.tools.get, { slug: 'dock' }))?.owner.name).toBe('Noor Haddad');
     expect(await levelOf('noor', 'dock')).toBe('change');
