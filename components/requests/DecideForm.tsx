@@ -47,9 +47,9 @@ export function DecideForm({ request, heading, news, onRead, onDecided }: Decide
   const [note, setNote] = useState('');
   const [writing, setWriting] = useState<'decline' | 'question' | null>(null);
 
-  const { person, tool, can, attempt, question } = request;
+  const { person, tool, can, attempt, question, beyond } = request;
   const name = firstName(person.name);
-  const isOnce = lasting === 'once' && attempt?.canOnce === true;
+  const isOnce = beyond !== null || (lasting === 'once' && attempt?.canOnce === true);
   const owner = firstName(tool.owner ?? 'the owner');
   const canGiveMore = request.canManage || request.level === 'change';
   const isLess = level === 'look' && request.level === 'change';
@@ -152,12 +152,13 @@ export function DecideForm({ request, heading, news, onRead, onDecided }: Decide
   const until = request.canManage ? 'until you close it' : `until ${owner} closes it`;
   const always = `${who}, ${until}: ${doing}, ${doors}.`;
   const lookUp = `It can also look up the same thing in ${tool.name}${attempt?.missing.length ? ` to find the ${joinWords(attempt.missing)}` : ''}, until 15 minutes after.`;
-  const once = `${attempt?.agent ?? 'The AI app'} may do exactly what is written above, one time.${request.level === 'change' ? ` ${lookUp}` : ''} Nothing else opens, also not in the browser.${attempt?.needsOk ? ` ${name} still has to say yes first.` : ''}`;
+  const onceWords = `${attempt?.agent ?? 'The AI app'} may do exactly what is written above, one time.${!beyond && request.level === 'change' ? ` ${lookUp}` : ''} ${beyond ? 'The limit stays as it is.' : 'Nothing else opens, also not in the browser.'}${attempt?.needsOk ? ` ${name} still has to say yes first.` : ''}`;
 
   return (
     <div className="grid gap-4">
       {heading && <Hint>{heading}</Hint>}
-      {attempt?.canOnce && (
+      {beyond && <Hint>{beyond}</Hint>}
+      {!beyond && attempt?.canOnce && (
         <Segmented<'always' | 'once'>
           label="How long is this for?"
           value={lasting}
@@ -171,7 +172,7 @@ export function DecideForm({ request, heading, news, onRead, onDecided }: Decide
       {showChoices && !isOnce && choices}
       <div className="grid gap-1">
         <p className="max-w-prose">
-          {isOnce ? once : always}{' '}
+          {isOnce ? onceWords : always}{' '}
           {!showChoices && !isOnce && (
             <Button look="quiet" className="-my-2.5 px-1! text-accent" onClick={() => setShowChoices(true)}>
               Change

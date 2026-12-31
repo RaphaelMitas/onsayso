@@ -498,6 +498,20 @@ describe('when messages end', () => {
     expect(messages()).toMatchObject([{ to: 'Laptop', message: { title: 'Selin said no' } }]);
   });
 
+  test('a no is heard, also when another AI app asks for an OK right after it', async () => {
+    const phone = newDevice('iPhone');
+    const { messages, tellOn, tryRefund, settle, decide, ticketFrom } = await companyWith(phone);
+    await tellOn('mira', phone);
+    messages();
+    const { requestId } = await tryRefund('14.20');
+    if (!requestId) throw new Error('Mira could not ask');
+    await decide('selin', requestId, { type: 'decline' });
+    await vi.advanceTimersByTimeAsync(3000);
+    await ticketFrom('Broken dock', 'Cursor');
+    await settle(20_000);
+    expect(titles(messages(), 'iPhone')).toContainEqual(expect.objectContaining({ title: 'Selin said no' }));
+  });
+
   test('open, undo and open again rings once', async () => {
     const phone = newDevice('iPhone');
     const { as, messages, tellOn, tryRefund, settle, decide, personId } = await companyWith(phone);

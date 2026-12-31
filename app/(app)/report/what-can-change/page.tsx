@@ -59,11 +59,11 @@ export default function WhatCanChangePage() {
               </h2>
               <p className="mb-2 text-soft">Who may change things: {whoWords(tool)}</p>
               <dl className="divide-y divide-line border-y border-line">
-                {tool.actions.map(({ id, title: name, check, switchedOff }) => (
+                {tool.actions.map(({ id, title: name, check, limitWords, switchedOff }) => (
                   <div key={id} className="grid gap-x-6 py-2.5 sm:grid-cols-2 print:grid-cols-2 print:py-1.5">
                     <dt className="font-medium">{name}</dt>
                     <dd>
-                      {checkWords[check].title}
+                      {limitWords ? `Goes ahead ${limitWords}` : checkWords[check].title}
                       <div className="text-soft">
                         {checkWords[check].detail}
                         {check === 'ask' &&

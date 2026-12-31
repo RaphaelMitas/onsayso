@@ -67,7 +67,7 @@ export async function requestNews(ctx: QueryCtx, request: Doc<'requests'>, agent
   const tool = await ctx.db.get('tools', request.toolId);
   if (!tool) return told(false, 'This tool no longer exists.');
   const by = (await nameOf(ctx, request.decidedBy)) ?? 'Someone';
-  if (request.status === 'withdrawn') return told(false, 'The request was withdrawn.');
+  if (request.status === 'withdrawn') return told(false, request.note ?? 'The request was withdrawn.');
   if (request.status === 'declined') {
     const note = request.note ? ` ${by} wrote: "${request.note}"` : '';
     return told(false, `${by} declined the request for ${tool.name}.${note}`);

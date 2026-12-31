@@ -68,11 +68,11 @@ export async function startAction(
   const { input, why } = splitWhy(action, sent);
   const rule = await ruleOn(ctx, { personId, actionId: action._id, door: 'agent', agent, input });
   const entry = { personId, tool, action, agent, door: 'agent' as const, input, why };
-  if (!rule.allowed) {
+  const problem = inputProblem(action.inputSchema, input);
+  if (!rule.allowed && !(rule.beyond && problem)) {
     await recordCall(ctx, { ...entry, status: 'refused', problem: rule.problem });
     return no(rule.problem, rule.locked ? { slug: tool.slug, level: action.level } : null);
   }
-  const problem = inputProblem(action.inputSchema, input);
   if (problem) {
     return no(
       gapsIn(action.inputSchema, input).length > 0
@@ -80,6 +80,7 @@ export async function startAction(
         : `${problem} Expected: ${action.inputSchema}`,
     );
   }
+  if (!rule.allowed) return no(rule.problem);
   if (rule.mode === 'ask') {
     const foreseen = await foreseenProblem(ctx, { person, tool, action, input });
     if (!foreseen) return { type: 'ask', ...(await openCheck(ctx, entry)) };
@@ -87,7 +88,7 @@ export async function startAction(
     return no(`${foreseen} ${person.name} was not asked.`);
   }
   const callId = await recordCall(ctx, { ...entry, status: 'running' });
-  await startCall(ctx, callId, rule.passId ? { passId: rule.passId, input } : null);
+  await startCall(ctx, callId, { ...rule, input });
   return { type: 'run', run: runOf({ callId, personId, input }, tool, action) };
 }
 

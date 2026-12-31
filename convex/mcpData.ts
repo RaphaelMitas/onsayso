@@ -5,6 +5,7 @@ import { internalMutation, internalQuery } from './_generated/server';
 import type { Level } from './lib/access';
 import { covers } from './lib/access';
 import { agoWords, levelWords } from './lib/describe';
+import { wordsOfLimit } from './lib/limitRule';
 import { appLink } from './lib/links';
 import { pausedProblem } from './lib/pause';
 import { nameOf } from './lib/present';
@@ -113,7 +114,7 @@ export const actions = internalQuery({
     return (await usableActions(ctx, person, calling)).map(({ tool, action, name }) => ({
       name,
       title: `${tool.name}: ${action.title}`,
-      description: action.description,
+      description: [action.description, limitAdvice(action)].filter(Boolean).join(' '),
       inputSchema: JSON.stringify(schemaWithWhy(action)),
       isLook: action.level === 'look',
     }));
@@ -132,12 +133,18 @@ const lockedAdvice = {
   change: 'Missing values are fine: the yes also covers looking up the same thing in this tool',
 } satisfies Record<Level, string>;
 
+function limitAdvice(action: Doc<'actions'>) {
+  if (action.check !== 'limit') return null;
+  if (!action.limit) return 'The owner decides about each one, until there is a limit again.';
+  return `Goes ahead ${wordsOfLimit(action)}, with "${action.limit.field}" as a plain number like 14.20. Above that the answer says who has to say yes. Do not split it, smaller parts are added together.`;
+}
+
 function ruleWords({ tool, action, held, name, rule }: AgentAction, person: string, owner: string) {
   if (action.check === 'people' && rule === 'never') {
     return `for people only, AI apps can't do it. ${covers(held, action.level) ? `${person} can do it in the browser` : `${owner} decides who can do it in the browser`}`;
   }
   const words = {
-    run: 'runs directly',
+    run: limitAdvice(action) ?? 'runs directly',
     ask: `runs after an OK from ${person}`,
     never: `turned off for AI apps by ${person}, not by the owner. Only ${person} can turn it on again: ${appLink(`/tools/${tool.slug}`)}`,
     locked: `locked. ${owner} decides. Call request_access with level "${action.level}", action "${name}" and the input you know, so ${owner} can allow just this once. ${lockedAdvice[action.level]}`,

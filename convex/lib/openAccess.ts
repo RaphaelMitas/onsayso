@@ -12,7 +12,7 @@ import { forgetAttemptLater } from './requestFacts';
 import { tellSharedGain } from './tell';
 import { isOnlyAdmin, log } from './viewer';
 
-const MAX_REQUESTS = 200;
+export const MAX_REQUESTS = 200;
 const MIN_COMPANY = 3;
 
 export async function isCompany(ctx: QueryCtx, people: Iterable<Id<'people'>>) {
@@ -128,12 +128,18 @@ export async function waitingOn(ctx: QueryCtx, toolId: Id<'tools'>) {
 export async function waitingOf(ctx: QueryCtx, personId: Id<'people'>, toolId?: Id<'tools'>) {
   const requests = await ctx.db
     .query('requests')
-    .withIndex('by_person', (q) =>
-      toolId ? q.eq('personId', personId).eq('toolId', toolId) : q.eq('personId', personId),
-    )
+    .withIndex('by_decision', (q) => q.eq('personId', personId).eq('status', 'waiting'))
     .order('desc')
     .take(MAX_REQUESTS);
-  return requests.filter((request) => request.status === 'waiting');
+  return requests.filter((request) => toolId === undefined || request.toolId === toolId);
+}
+
+export async function closeUndecided(ctx: MutationCtx, request: Doc<'requests'>, detail: string, note?: string) {
+  const { _id, personId, toolId } = request;
+  const decidedAt = Date.now();
+  await ctx.db.patch('requests', _id, { status: 'withdrawn', decidedAt, note });
+  await log(ctx, { kind: 'request.withdrawn', actorId: personId, toolId, detail });
+  await forgetAttemptLater(ctx, _id, decidedAt);
 }
 
 export async function approve(
@@ -150,7 +156,8 @@ export async function approve(
 }
 
 export async function closeAnswered(ctx: MutationCtx, waiting: Doc<'requests'>[], actorId?: Id<'people'>) {
-  for (const { _id, personId, toolId, level } of waiting) {
+  for (const { _id, personId, toolId, level, beyondLimit } of waiting) {
+    if (beyondLimit) continue;
     const person = await ctx.db.get('people', personId);
     const tool = await ctx.db.get('tools', toolId);
     if (!person || tool?.status !== 'active') continue;

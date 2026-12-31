@@ -45,7 +45,7 @@ function maskFields(fields: object): ActionInput {
   );
 }
 
-const LINK_LIKE = /\S*(?::\/\/|[^\s.。．｡][.。．｡]\p{L}{2,}|(?:\d+\.){3}\d)\S*/gu;
+const LINK_LIKE = /\S*(?::\/\/|[^\s.。．｡][.。．｡]\p{L}{2,}|(?:\d{1,3}\.){3}\d)\S*/gu;
 
 export const withoutLinks = (text: string) => text.replace(LINK_LIKE, '(link)');
 

@@ -25,7 +25,7 @@ const doneWords = { open: 'Opened for', once: 'Allowed once for', decline: 'Decl
   string
 >;
 
-const kindOf = ({ tool, level }: InboxRequest) => `${tool.slug} ${level}`;
+const kindOf = ({ id, tool, level, isBeyond }: InboxRequest) => (isBeyond ? id : `${tool.slug} ${level}`);
 
 export function WaitingList({ requests, me }: { requests: InboxRequest[]; me: string }) {
   const decide = useMutation(api.requests.decideTogether);

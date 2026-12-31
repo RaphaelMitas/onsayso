@@ -100,10 +100,11 @@ async function titlesNow(
   const { request, person, tool } = found;
   if (moment === 'decided') {
     if (request.decidedAt === undefined || request.decidedAt !== decidedAt) return null;
+    const isYes = request.status === 'approved';
     const newChecks = (await waitingChecks(ctx, person._id)).filter((check) => check._creationTime >= decidedAt);
-    if (newChecks.length > 0 || (await passOf(ctx, request)) === 'used') return null;
+    if ((isYes && newChecks.length > 0) || (await passOf(ctx, request)) === 'used') return null;
     const { by, subject } = await answerOf(ctx, found);
-    return [`${by} said ${request.status === 'approved' ? 'yes' : 'no'}`, subject];
+    return [`${by} said ${isYes ? 'yes' : 'no'}`, subject];
   }
   if (request.status !== 'waiting' || awaitsAnswer(request) !== (moment === 'question')) return null;
   if (moment === 'question') {
@@ -180,7 +181,7 @@ export async function requestMade(ctx: MutationCtx, requestId: Id<'requests'>, o
       ...forAsker(waiting),
       ...(decider?.standsInFor ? [`You decide for ${decider.standsInFor.name} at the moment.`] : []),
       `${person.name} wants to ${wanted}.`,
-      `This would let ${firstName(person.name)} ${levelWords[request.level]}.`,
+      request.beyondLimit ?? `This would let ${firstName(person.name)} ${levelWords[request.level]}.`,
       ...wantedOnce(waiting),
     ],
     quote: reasonOf(request),

@@ -403,10 +403,10 @@ describe('what is kept', () => {
           ctx.db.query('tickets'),
           ctx.db.query('usageSeen'),
         ];
-        return (await Promise.all(rows.map((query) => query.take(50)))).map((found) => found.length);
+        return (await Promise.all(rows.map((query) => query.take(100)))).map((found) => found.length);
       });
     await t.mutation(internal.cleanup.daily, {});
-    expect(await left()).toEqual([5, 1, 1, 1]);
+    expect(await left()).toEqual([55, 1, 1, 1]);
     vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 91 * 24 * 60 * 60_000 });
     await t.mutation(internal.cleanup.daily, {});
     vi.useRealTimers();

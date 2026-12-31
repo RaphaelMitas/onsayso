@@ -43,9 +43,11 @@ export function protectionWords(checks: RequestDetails['checks'], level: Level, 
   const titles = (wanted: RequestDetails['checks'][number]['check']) =>
     checks.filter(({ check }) => check === wanted).map(({ title }) => title);
   const [always, ask, run, people] = [titles('always'), titles('ask'), titles('run'), titles('people')];
+  const limit = titles('limit');
   return [
     always.length > 0 && `${quoted(always)} always needs ${whose} OK first.`,
     ask.length > 0 && `${quoted(ask)} needs ${whose} OK first, unless turned off.`,
+    limit.length > 0 && `AI apps do ${quoted(limit)} alone up to the limit, above it the owner is asked each time.`,
     run.length > 0 && `AI apps do ${quoted(run)} without asking.`,
     people.length > 0 && `${quoted(people)} is for people only, not for AI apps.`,
   ]
@@ -67,8 +69,9 @@ export function DecideFacts({ request, facts, level, isGroup }: DecideFactsProps
           <ForAsker person={request.person.name} />
         </li>
       )}
+      {request.already && <li className="font-medium">{request.already}</li>}
       <li className="wrap-anywhere">{beforeWords(facts.before, name, me.name, now)}</li>
-      <li>{othersWords(facts)}</li>
+      {!request.beyond && <li>{othersWords(facts)}</li>}
       {protection && <li>{protection}</li>}
     </ul>
   );

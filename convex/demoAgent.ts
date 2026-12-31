@@ -36,7 +36,7 @@ async function latestScripted(ctx: QueryCtx, personId: Id<'people'>) {
 }
 
 async function askedFor(ctx: QueryCtx, person: Doc<'people'>, tool: Doc<'tools'>) {
-  const request = await latestRequest(ctx, person._id, tool._id);
+  const request = await latestRequest(ctx, person._id, tool._id, true);
   if (!request) return null;
   const decidedBy = await nameOf(ctx, request.decidedBy);
   return {

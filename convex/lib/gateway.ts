@@ -2,6 +2,7 @@ import type { Infer } from 'convex/values';
 import { internal } from '../_generated/api';
 import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
+import { waitingChecks } from '../checks';
 import type { agent, callStatus, door } from '../schema';
 import { accessOf, covers, levelIn, ruleFor } from './access';
 import { choiceFor } from './agentChoice';
@@ -9,12 +10,13 @@ import { countEnding, countPerson } from './counts';
 import { connectedSince } from './connectedApps';
 import { inputProblem, labelOf, readInput } from './input';
 import { appLink } from './links';
+import { closeUndecided, waitingOf } from './openAccess';
+import { beyondLimit, countedFor, sameKey } from './ownerLimit';
 import { keptText, maskedInput, maskedText } from './mask';
-import { hasGaps, openPass, passOnTheWay } from './passes';
+import { endPass, hasGaps, livePassesOf, openPass, passOnTheWay } from './passes';
 import { pausedProblem } from './pause';
 import { spendPublicDemo } from './publicDemo';
 import { nameOf } from './present';
-import type { Use } from './receipt';
 import { spendPass } from './receipt';
 import { countUse } from './usage';
 
@@ -59,9 +61,11 @@ export async function ruleOn(
     agent?: Agent;
     input?: string;
     callId?: Id<'calls'>;
+    askedAt?: number;
   },
 ): Promise<
-  { allowed: true; mode: 'run' | 'ask'; passId?: Id<'passes'> } | { allowed: false; locked: boolean; problem: string }
+  | { allowed: true; mode: 'run' | 'ask'; passId?: Id<'passes'>; byLimit?: boolean }
+  | { allowed: false; locked: boolean; beyond?: string; problem: string }
 > {
   const no = (problem: string, locked = false) => ({ allowed: false as const, locked, problem });
   const person = await ctx.db.get('people', args.personId);
@@ -115,7 +119,16 @@ export async function ruleOn(
   if (rule === 'locked') {
     return no(`"${action.title}" in ${tool.name} is locked for ${person.name}. ${owner} decides who can use it.`, true);
   }
-  return { allowed: true, mode: pass && !isOpen && hasGaps(action, pass) ? 'ask' : rule, passId: pass?._id };
+  const isExactlyAllowed = pass !== null && !hasGaps(action, pass);
+  const isStarting = args.door === 'agent' && args.callId === undefined;
+  const byLimit = action.check === 'limit' && isStarting && !isExactlyAllowed;
+  const beyond = byLimit ? await beyondLimit(ctx, { ...args, action, input: args.input ?? '{}' }) : null;
+  if (beyond && tool.ownerId === person._id) return { allowed: true, mode: 'ask' };
+  if (beyond) {
+    const problem = `${beyond} So nothing was done, and ${owner} decides about this one. Do not split it up, smaller parts are added together.`;
+    return { ...no(problem, true), beyond };
+  }
+  return { allowed: true, mode: pass && !isOpen && hasGaps(action, pass) ? 'ask' : rule, passId: pass?._id, byLimit };
 }
 
 function keptInput(tool: Doc<'tools'>, action: Doc<'actions'> | undefined, sent: string | undefined) {
@@ -174,11 +187,35 @@ export async function countSoon(ctx: MutationCtx, callId: Id<'calls'>) {
   await ctx.scheduler.runAfter(0, internal.calls.count, { callId });
 }
 
-export async function startCall(ctx: MutationCtx, callId: Id<'calls'>, use: Use | null) {
-  if (use) await spendPass(ctx, callId, use);
-  await ctx.db.patch('calls', callId, { status: 'running' });
+type Rule = { passId?: Id<'passes'>; byLimit?: boolean; input: string };
+
+export async function startCall(ctx: MutationCtx, callId: Id<'calls'>, rule: Rule) {
+  const { passId, byLimit, input } = rule;
+  if (passId) await spendPass(ctx, callId, { passId, input });
+  const call = await ctx.db.get('calls', callId);
+  const action = call?.actionId && (await ctx.db.get('actions', call.actionId));
+  if (!action) return;
+  await ctx.db.patch('calls', callId, { status: 'running', byLimit, counted: countedFor(action, input) });
+  await closeSame(ctx, call.personId, action, rule);
   await countSoon(ctx, callId);
   await ctx.scheduler.runAfter(GIVE_UP_MS, internal.calls.giveUp, { callId });
+}
+
+const WENT_AHEAD = 'The same one went ahead already, so this was closed. If that one failed, ask again.';
+
+async function closeSame(ctx: MutationCtx, personId: Id<'people'>, action: Doc<'actions'>, sent: Rule) {
+  const key = sameKey(action, sent.input);
+  const isSame = ({ actionId, input }: { actionId: Id<'actions'>; input?: string }) =>
+    actionId === action._id && Boolean(input) && sameKey(action, input ?? '') === key;
+  for (const request of await waitingOf(ctx, personId, action.toolId)) {
+    if (request.attempt && isSame(request.attempt)) await closeUndecided(ctx, request, WENT_AHEAD, WENT_AHEAD);
+  }
+  for (const pass of await livePassesOf(ctx, personId)) {
+    if (pass.usedAt === undefined && isSame(pass)) await endPass(ctx, pass, 'the same one went ahead already');
+  }
+  for (const check of await waitingChecks(ctx, personId)) {
+    if (isSame(check)) await endCall(ctx, check.callId, { status: 'stopped', problem: WENT_AHEAD });
+  }
 }
 
 export async function checkOf(ctx: QueryCtx, callId: Id<'calls'>) {
