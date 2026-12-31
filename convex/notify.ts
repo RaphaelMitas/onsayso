@@ -4,7 +4,7 @@ import type { MutationCtx, QueryCtx } from './_generated/server';
 import { internal } from './_generated/api';
 import { internalAction, internalMutation } from './_generated/server';
 import { grantsFor } from './lib/access';
-import { levelWords } from './lib/describe';
+import { levelWords, LOOK_INSIDE } from './lib/describe';
 import type { Mail } from './lib/email';
 import { mail, sendMails } from './lib/email';
 import { firstName, nameOf } from './lib/present';
@@ -24,7 +24,6 @@ const MAX_REMINDERS = 5;
 const MAX_AT_ONCE = 50;
 const MAX_LOOKED_AT = 1000;
 const AI_APP_TURN_MS = 8000;
-const LOOK_INSIDE = 'Open it to see what it is about.';
 
 const dayFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' });
 

@@ -1,6 +1,6 @@
 self.addEventListener('push', (event) => {
   const { title, text, path } = event.data.json();
-  const options = { body: text, tag: path, data: { path }, icon: '/icon.png', badge: '/badge.png' };
+  const options = { body: text, tag: path, renotify: true, data: { path }, icon: '/icon.png', badge: '/badge.png' };
   event.waitUntil(self.registration.showNotification(title, options));
 });
 

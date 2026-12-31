@@ -69,10 +69,9 @@ async function ringFor(
   const person = await ctx.db.get('people', check.personId);
   const cameWithOthers = others.some(({ _creationTime }) => check._creationTime - _creationTime < TOGETHER_MS);
   if (!person || cameWithOthers || !(await limits.limit(ctx, 'checkRings', { key: person._id })).ok) return;
-  const title = `${agent.name} needs your OK`;
   await ring(ctx, [person], {
-    quiet: { title, text: 'Nothing happens before you say yes.' },
-    full: { title, text: words },
+    quiet: { title: 'An AI app needs your OK', text: 'Nothing happens before you say yes.' },
+    full: { title: `${agent.name} needs your OK`, text: words },
     path: `/checks/${check._id}`,
     lastsMs: CHECK_MS,
   });

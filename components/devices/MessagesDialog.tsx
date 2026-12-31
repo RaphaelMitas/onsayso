@@ -3,9 +3,11 @@
 import { useMutation } from 'convex/react';
 import type { FunctionReturnType } from 'convex/server';
 import { api } from '@/convex/_generated/api';
+import { LOOK_INSIDE } from '@/convex/lib/describe';
 import { stopHere } from '@/lib/thisDevice';
+import { useNow } from '@/lib/useNow';
 import { useRun } from '@/lib/useRun';
-import { dayMonth } from '@/lib/words';
+import { whenWords } from '@/lib/words';
 import { Button } from '../ui/Button';
 import { SwitchRow } from '../ui/Choices';
 import { Dialog } from '../ui/Dialog';
@@ -13,66 +15,59 @@ import { Problem } from '../ui/Message';
 import { Row, Rows } from '../ui/Rows';
 import { LockScreen } from './LockScreen';
 
-type Messages = FunctionReturnType<typeof api.devices.mine>;
+type Device = FunctionReturnType<typeof api.devices.mine>[number];
 
-type MessagesDialogProps = { messages: Messages; here: string | null; onClose: () => void };
+const quiet = { title: 'Alex needs your decision', text: LOOK_INSIDE };
+const full = { title: 'Alex wants to issue refunds in Billing', text: 'Refund €20.00 to Robin Meyer' };
 
-export function MessagesDialog({ messages, here, onClose }: MessagesDialogProps) {
-  const { devices, saysMore } = messages;
-  const sayMore = useMutation(api.devices.sayMore);
-  const { run, pending, problem } = useRun();
-  if (devices.length === 0) {
-    return (
-      <Dialog title="No messages any more" onClose={onClose}>
-        <p>You see what needs you when you open this page.</p>
-      </Dialog>
-    );
-  }
+type MessagesDialogProps = { devices: Device[]; here: string | null; onClose: () => void };
+
+export function MessagesDialog({ devices, here, onClose }: MessagesDialogProps) {
+  const saysMore = devices.some((device) => device.saysMore);
   return (
     <Dialog title="Messages when something needs you" onClose={onClose}>
-      <LockScreen saysMore={saysMore} />
-      <ul>
-        <SwitchRow
-          label="Say what it is about"
-          detail="Anyone who sees your lock screen can read it."
-          checked={saysMore}
-          pending={pending}
-          onChange={(next) => void run(async () => void (await sayMore({ saysMore: next })))}
-        />
-      </ul>
+      <LockScreen caption="A message looks like this:" {...(saysMore ? full : quiet)} />
       <Rows label="Your devices">
         {devices.map((device) => (
-          <Device key={device.endpoint} device={device} isHere={device.endpoint === here} />
+          <DeviceRow key={device.endpoint} device={device} isHere={device.endpoint === here} />
         ))}
       </Rows>
-      {window.location.protocol === 'https:' && (
-        <p>To add your phone, open {window.location.host} there, sign in and press the same button.</p>
-      )}
       <p className="text-soft">
-        You only decide here, after signing in, never in the message. Signing out ends messages on that device.
+        Nothing arrives? Your computer or phone must allow this browser to show notifications. Signing out ends the
+        messages on that device.
       </p>
-      <Problem>{problem}</Problem>
     </Dialog>
   );
 }
 
-function Device({ device, isHere }: { device: Messages['devices'][number]; isHere: boolean }) {
+function DeviceRow({ device: { endpoint, name, saysMore, since }, isHere }: { device: Device; isHere: boolean }) {
   const remove = useMutation(api.devices.remove);
+  const sayMore = useMutation(api.devices.sayMore);
   const { run, pending, problem } = useRun();
+  const now = useNow();
   const stop = async () => {
-    await remove({ endpoint: device.endpoint });
+    await remove({ endpoint });
     if (isHere) await stopHere();
   };
   return (
     <Row
-      title={device.name}
-      meta={isHere ? 'This device' : `Since ${dayMonth(device.since)}`}
+      title={name}
+      meta={`${isHere ? 'This device, turned' : 'Turned'} on ${whenWords(since, now)}`}
       aside={
-        <Button pending={pending} aria-label={`Stop messages on ${device.name}`} onClick={() => void run(stop)}>
+        <Button pending={pending} aria-label={`Stop messages on ${name}`} onClick={() => void run(stop)}>
           Stop
         </Button>
       }
     >
+      <ul>
+        <SwitchRow
+          label="Say what it is about"
+          detail="Anyone who sees this screen can then read it."
+          checked={saysMore}
+          pending={pending}
+          onChange={(next) => void run(async () => void (await sayMore({ endpoint, saysMore: next })))}
+        />
+      </ul>
       <Problem>{problem}</Problem>
     </Row>
   );

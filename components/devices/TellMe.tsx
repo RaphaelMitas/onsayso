@@ -1,76 +1,91 @@
 'use client';
 
 import { useAction, useMutation, useQuery } from 'convex/react';
+import type { ReactNode } from 'react';
 import { useState } from 'react';
 import { api } from '@/convex/_generated/api';
 import { plural } from '@/convex/lib/describe';
-import { nameHere, startHere, useAbilityHere, useEndpointHere } from '@/lib/thisDevice';
-import { useRun } from '@/lib/useRun';
+import { productName } from '@/lib/product';
+import { nameHere, startHere, useAbilityHere, useHere } from '@/lib/thisDevice';
+import { useViewer } from '../shell/viewer';
 import { Button } from '../ui/Button';
 import { PhoneIcon } from '../ui/icons';
 import { Problem } from '../ui/Message';
-import { HomeScreenDialog } from './HomeScreenDialog';
 import { MessagesDialog } from './MessagesDialog';
-
-function useTellMeHere() {
-  const loadKey = useAction(api.devices.publicKey);
-  const add = useMutation(api.devices.add);
-  return async () => {
-    await add({ ...(await startHere(() => loadKey({}))), name: nameHere() });
-  };
-}
 
 function whereWords(names: string[], isOnHere: boolean) {
   if (!isOnHere) return names.length === 1 ? names[0] : plural(names.length, 'device', 'devices');
   return names.length === 1 ? 'this device' : `this device and ${names.length - 1} more`;
 }
 
-export function TellMe({ children }: { children: string }) {
-  const messages = useQuery(api.devices.mine);
-  const endpoint = useEndpointHere();
+function Line({ action, children }: { action?: ReactNode; children: ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-center gap-3 rounded-xl border border-line px-4 py-3">
+      <PhoneIcon className="size-5 text-soft" />
+      <p role="status" className="min-w-0 flex-1 basis-40">
+        {children}
+      </p>
+      {action}
+    </div>
+  );
+}
+
+export function TellMe({ children, isOffer = false }: { children: string; isOffer?: boolean }) {
+  const { me, company } = useViewer();
+  const devices = useQuery(api.devices.mine);
+  const loadKey = useAction(api.devices.publicKey);
+  const add = useMutation(api.devices.add);
+  const { endpoint, step, problem } = useHere();
   const ability = useAbilityHere();
-  const tellMeHere = useTellMeHere();
-  const { run, pending, problem } = useRun();
-  const [open, setOpen] = useState<'messages' | 'homeScreen' | null>(null);
-  if (!messages || endpoint === undefined || !ability) return null;
+  const [open, setOpen] = useState(false);
+  if (company.isPublicDemo) {
+    return isOffer ? null : (
+      <Line>{children} Not in this demo, because many people share it. In your own company it works.</Line>
+    );
+  }
+  if (!devices || endpoint === undefined || !ability) return null;
 
-  const { devices } = messages;
+  const isOn = devices.length > 0;
   const isOnHere = devices.some((device) => device.endpoint === endpoint);
-  if (devices.length === 0 && ability === 'none') return null;
+  if (isOn ? isOffer : ability === 'none') return null;
 
-  const turnOn = async () => {
-    if (ability === 'needsHomeScreen') return setOpen('homeScreen');
-    if (await run(tellMeHere)) setOpen('messages');
-  };
+  const turnOn = () =>
+    startHere({
+      loadKey: () => loadKey({}),
+      add: (address) => add({ ...address, personId: me.id, name: nameHere() }),
+    });
+  const names = devices.map(({ name }) => name);
   return (
     <div className="grid gap-2">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-3 rounded-xl border border-line px-4 py-3">
-        <PhoneIcon className="size-5 text-soft" />
-        <p role="status" className="min-w-0 flex-1 basis-40">
-          {devices.length > 0
-            ? `You get a message on ${whereWords(
-                devices.map(({ name }) => name),
-                isOnHere,
-              )} when something needs you.`
-            : children}
-        </p>
-        <div className={`flex flex-wrap gap-2 ${isOnHere ? '' : 'max-sm:w-full max-sm:*:flex-1'}`}>
-          {devices.length > 0 && <Button onClick={() => setOpen('messages')}>Change</Button>}
-          {!isOnHere && ability !== 'none' && (
-            <Button pending={pending} onClick={() => void turnOn()}>
-              {devices.length > 0 ? 'Here too' : 'Tell me on this device'}
-            </Button>
-          )}
+      <Line
+        action={
+          <div className="flex flex-wrap gap-2">
+            {isOn && <Button onClick={() => setOpen(true)}>Change</Button>}
+            {!isOnHere && ability === 'ready' && (
+              <Button pending={step !== null} onClick={() => void turnOn()}>
+                {problem ? 'Try again' : isOn ? 'Here too' : 'Tell me on this device'}
+              </Button>
+            )}
+          </div>
+        }
+      >
+        {isOn ? `You get a message on ${whereWords(names, isOnHere)} when something needs you.` : children}
+        {!isOnHere &&
+          ability === 'needsHomeScreen' &&
+          ` On an ${nameHere()}, tap Share, then “Add to Home Screen”, and open ${productName} from there.`}
+      </Line>
+      {step === 'allowing' && <p role="status">Your browser asks if messages are allowed. Say yes there.</p>}
+      {step === 'gettingReady' && (
+        <div role="status">
+          <p>Allowed. Your browser is now signing up for messages.</p>
+          <p className="animate-late text-soft">
+            The first time takes about half a minute, on a busy computer longer. You can go on working here. “It works”
+            arrives as a message when it is ready.
+          </p>
         </div>
-      </div>
-      {pending && (
-        <p role="status" className="animate-late text-soft">
-          Your browser is setting this up. The first time can take a while.
-        </p>
       )}
       <Problem>{problem}</Problem>
-      {open === 'messages' && <MessagesDialog messages={messages} here={endpoint} onClose={() => setOpen(null)} />}
-      {open === 'homeScreen' && <HomeScreenDialog onClose={() => setOpen(null)} />}
+      {open && isOn && <MessagesDialog devices={devices} here={endpoint} onClose={() => setOpen(false)} />}
     </div>
   );
 }

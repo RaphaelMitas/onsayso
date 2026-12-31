@@ -32,3 +32,5 @@ export function agoWords(time: number) {
 }
 
 export const peopleWords = (count: number) => plural(count, 'person', 'people');
+
+export const LOOK_INSIDE = 'Open it to see what it is about.';

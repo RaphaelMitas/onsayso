@@ -34,7 +34,6 @@ const QUIET_MS = 20 * 60_000;
 const OLD_MS = 6 * 60 * 60_000;
 const tables = Object.keys(schema.tables) as (keyof typeof schema.tables)[];
 const KEPT: typeof tables = ['connectors', 'devices', 'pushKeys'];
-const DEVICE_MS = 60 * 60_000;
 
 function requireDemo() {
   if (!env.DEMO_JWKS) refuse('Demo mode is off.');
@@ -303,11 +302,6 @@ export const tidyUp = internalMutation({
   args: {},
   handler: async (ctx) => {
     if (!isPublicDemo()) return;
-    const oldDevices = await ctx.db
-      .query('devices')
-      .withIndex('by_creation_time', (q) => q.lt('_creationTime', Date.now() - DEVICE_MS))
-      .take(CLEAR_LIMIT);
-    for (const { _id } of oldDevices) await ctx.db.delete('devices', _id);
     const filledAt = (await ctx.db.query('settings').first())?._creationTime ?? 0;
     const touchedAt = await lastTouched(ctx);
     const isUntouched = touchedAt - filledAt < SAME_MOMENT_MS;
