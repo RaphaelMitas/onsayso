@@ -65,7 +65,7 @@ export function TellMe({ children }: { children: string }) {
       </div>
       {pending && (
         <p role="status" className="animate-late text-soft">
-          Your browser is setting this up. The first time can take half a minute.
+          Your browser is setting this up. The first time can take a while.
         </p>
       )}
       <Problem>{problem}</Problem>

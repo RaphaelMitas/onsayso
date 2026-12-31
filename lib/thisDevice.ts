@@ -7,6 +7,9 @@ const WORKER = '/sw.js';
 const BLOCKED = 'This browser blocks messages from this address. Allow them in its settings, then try again.';
 const NO_SERVICE = 'This browser can’t get messages. Try Chrome, Edge, Firefox or Safari.';
 
+const TOO_SLOW = 'Your browser is not ready for messages yet. Try again in a minute.';
+const PATIENCE_MS = 45_000;
+
 const never = () => () => {};
 const listeners = new Set<() => void>();
 let endpointHere: string | null | undefined;
@@ -68,15 +71,21 @@ export function nameHere() {
   return [browser ?? 'A browser', computer].filter(Boolean).join(' on ');
 }
 
-export async function startHere(loadKey: () => Promise<string>): Promise<Address> {
-  if ((await Notification.requestPermission()) !== 'granted') throw new ConvexError(BLOCKED);
-  const applicationServerKey = await loadKey();
+async function subscribe(applicationServerKey: string) {
   await navigator.serviceWorker.register(WORKER);
   const { pushManager } = await navigator.serviceWorker.ready;
   await (await pushManager.getSubscription())?.unsubscribe();
-  const subscription = await pushManager
+  return await pushManager
     .subscribe({ userVisibleOnly: true, applicationServerKey })
     .catch(() => Promise.reject(new ConvexError(NO_SERVICE)));
+}
+
+const tooSlow = () =>
+  new Promise<never>((_, reject) => setTimeout(() => reject(new ConvexError(TOO_SLOW)), PATIENCE_MS));
+
+export async function startHere(loadKey: () => Promise<string>): Promise<Address> {
+  if ((await Notification.requestPermission()) !== 'granted') throw new ConvexError(BLOCKED);
+  const subscription = await Promise.race([subscribe(await loadKey()), tooSlow()]);
   const { p256dh = '', auth = '' } = subscription.toJSON().keys ?? {};
   keep(subscription.endpoint);
   return { endpoint: subscription.endpoint, p256dh, auth };
