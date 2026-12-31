@@ -14,7 +14,7 @@ import { bold, dim, messageOf, plain } from './terminal.ts';
 
 const SHOWN_ANSWER = 160;
 const SHOWN_DEEDS = 3;
-const BY_HAND = 'connector.json in this folder. The README of Onsayso shows how.';
+const BY_HAND = 'connector.json by hand. How: github.com/RaphaelMitas/onsayso, “Office tools”.';
 
 type SignIn = { secrets: Config['secrets']; headersFromEnv: Record<string, string> };
 type Setup = {
@@ -51,13 +51,12 @@ export function openSharing({ terminal, office, mcpAddress, isSlugFree, offerToS
   async function shareProgram() {
     const known = new Set(office.config().servers.map(({ run }) => JSON.stringify(run)));
     const found = findServers().filter(({ run }) => !known.has(JSON.stringify(run)) && !isOnsayso(run));
-    say();
-    if (found.length === 0) say('No AI app on this computer has a program set up.');
-    say(`Set one up in Claude, Cursor or VS Code first, or write it into ${BY_HAND}`);
-    if (found.length === 0) return;
+    const howTo = `Set it up in Claude, Cursor or VS Code on this computer first, or write it into ${BY_HAND}`;
+    if (found.length === 0) return say(`No AI app on this computer has a program yet. ${howTo}`);
     const names = found.map(({ key, app }) => `${plain(key)}  ${dim(`from ${app}`)}`);
     const [picked] = await choose('Which program? Only you see this list.', [...names, 'None of these']);
-    if (found[picked]) await startProgram(found[picked]);
+    if (!found[picked]) return say(howTo);
+    await startProgram(found[picked]);
   }
 
   async function startProgram({ key, run, app }: Found) {

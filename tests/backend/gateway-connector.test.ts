@@ -7,6 +7,7 @@ import { newCompanyWithAgents } from './agent';
 const [dockOffer] = offersOf(dockConsole);
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllEnvs();
 });
 
