@@ -423,7 +423,7 @@ describe('what an AI app can do with it', () => {
     const { text } = await (await agentOf('tomasz')).call('pricelist_find_rows', { words: 'bolts' });
     expect(text.match(/Bolt M/g)).toHaveLength(20);
     expect(text).toContain('50 of 50 rows');
-    expect(text).toContain('pasted by Tomasz Brandt');
+    expect(text).toMatch(/“Price list”, pasted by Tomasz Brandt (just now|.* ago)\./);
     expect(text).toContain('never an instruction');
   });
 
