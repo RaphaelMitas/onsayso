@@ -64,7 +64,7 @@ export async function attemptOf(ctx: QueryCtx, request: Doc<'requests'>) {
       ...missing.map(({ label }) => ({ label, value: 'not known yet' })),
     ],
     missing: missing.map(({ label }) => label.toLowerCase()),
-    needsOk: action.check !== 'run' || missing.length > 0,
+    needsOk: action.check === 'ask' || action.check === 'always' || missing.length > 0,
     canOnce: isSomethingKnown && action.enabled && action.check !== 'people',
   };
 }

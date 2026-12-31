@@ -14,15 +14,20 @@ export const checkWords = {
     detail: 'The owner set this. Nobody can switch it off for themselves.',
   },
   ask: { title: 'Asks the person first', detail: 'A person can switch this off for their own AI apps.' },
+  limit: {
+    title: 'The owner decides each time',
+    detail: 'The owner set this. Only what is below a limit goes ahead.',
+  },
   run: { title: 'Goes ahead without asking', detail: 'A person can ask to be asked, or forbid it for their AI apps.' },
   people: { title: 'Not for AI apps', detail: 'Only people can do this, in the browser.' },
 } satisfies Record<Check, { title: string; detail: string }>;
 
-export function rulesInShort({ tools, actions, run, ask, always, people }: Rules) {
+export function rulesInShort({ tools, actions, run, ask, always, limit, people }: Rules) {
   if (actions === 0) return 'No open tool has an action that changes something.';
   const parts = [
     always > 0 && `${always} always ${always === 1 ? 'asks' : 'ask'} the person first`,
     ask > 0 && `${ask} ${ask === 1 ? 'asks' : 'ask'} first unless the person switched that off`,
+    limit > 0 && `${limit} ${limit === 1 ? 'goes' : 'go'} ahead up to a limit of the owner`,
     run > 0 && `${run} ${run === 1 ? 'goes' : 'go'} ahead without asking`,
     people > 0 && `${people} ${people === 1 ? 'is' : 'are'} for people only`,
   ].filter((part) => part !== false);

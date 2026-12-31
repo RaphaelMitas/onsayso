@@ -96,7 +96,7 @@ export async function requestMade(ctx: MutationCtx, requestId: Id<'requests'>, o
       ...forAsker(waiting),
       ...(decider?.standsInFor ? [`You decide for ${decider.standsInFor.name} at the moment.`] : []),
       `${person.name} wants to ${wanted}.`,
-      `This would let ${firstName(person.name)} ${levelWords[request.level]}.`,
+      request.beyondLimit ?? `This would let ${firstName(person.name)} ${levelWords[request.level]}.`,
       ...wantedOnce(waiting),
     ],
     quote: reasonOf(request),
