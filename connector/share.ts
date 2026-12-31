@@ -7,7 +7,7 @@ import type { Config, Run } from './config.ts';
 import type { Found } from './found.ts';
 import { findServers } from './found.ts';
 import type { Office } from './office.ts';
-import { tryAction } from './office.ts';
+import { requestFor, send } from './send.ts';
 import { levelOf, MAX_NAME, openServer, plainName, titleOf } from './servers.ts';
 import type { Terminal } from './terminal.ts';
 import { bold, dim, messageOf, plain } from './terminal.ts';
@@ -109,8 +109,11 @@ export function openSharing({ terminal, office, mcpAddress, isSlugFree, offerToS
     for (;;) {
       say(dim(`Looking at ${shownWith(address)}`));
       const about = { name: 'look', title: 'Look', headersFromEnv: signIn.headersFromEnv };
-      const tried = await tryAction(lookUpAt(address, [], about), { ...office.config().secrets, ...signIn.secrets });
-      const { outcome, answer } = tried ?? {};
+      const env = { ...process.env, ...office.config().secrets, ...signIn.secrets };
+      const request = requestFor(lookUpAt(address, [], about), { input: {}, person: 'connector-check', env });
+      const answers: Response[] = [];
+      const outcome = await send(request, 'look', (response) => answers.push(response));
+      const answer = answers.at(0);
       if (answer && [401, 403].includes(answer.status)) {
         const hasTried = Object.keys(signIn.headersFromEnv).length > 0;
         say(hasTried ? 'It did not accept that password or key.' : 'It wants a password or key.');
@@ -120,23 +123,23 @@ export function openSharing({ terminal, office, mcpAddress, isSlugFree, offerToS
       }
       const isPage = answer?.headers.get('content-type')?.includes('html') === true;
       const movedTo = answer?.headers.get('location');
-      if (outcome?.ok) say(`It answered: ${dim(plain(outcome.text).slice(0, SHOWN_ANSWER))}`);
+      if (outcome.ok) say(`It answered: ${dim(plain(outcome.text).slice(0, SHOWN_ANSWER))}`);
       else if (movedTo) say(`It sends you on to ${plain(movedTo)}. Often that is the page to sign in.`);
-      else say(plain([outcome?.problem, outcome?.detail].join(' ')).slice(0, SHOWN_ANSWER));
-      if (outcome?.ok && isPage) say('This is a web page made for people. AI apps get its code, not what you see.');
-      const isGood = outcome?.ok === true && !isPage;
+      else say(plain([outcome.problem, outcome.detail].join(' ')).slice(0, SHOWN_ANSWER));
+      if (outcome.ok && isPage) say('This is a web page made for people. AI apps get its code, not what you see.');
+      const isGood = outcome.ok && !isPage;
       const [next] = await choose(
         isGood
           ? 'Is that the answer you expected?'
-          : outcome?.ok
+          : outcome.ok
             ? 'Share it anyway?'
             : 'Not shared like this. What now?',
-        [outcome?.ok ? 'Yes, go on' : 'Try again', 'It needs a password or key', 'No, stop here'],
-        { usual: isGood || !outcome?.ok ? '1' : '3' },
+        [outcome.ok ? 'Yes, go on' : 'Try again', 'It needs a password or key', 'No, stop here'],
+        { usual: isGood || !outcome.ok ? '1' : '3' },
       );
       if (next === 2) return null;
       if (next === 1) signIn = await askSignIn(address);
-      else if (outcome?.ok) return signIn;
+      else if (outcome.ok) return signIn;
     }
   }
 

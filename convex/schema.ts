@@ -370,7 +370,6 @@ export default defineSchema({
         name: v.string(),
         description: v.string(),
         webUrl: v.optional(v.string()),
-        isAnswering: v.optional(v.boolean()),
         actions: v.array(
           v.object({
             name: v.string(),

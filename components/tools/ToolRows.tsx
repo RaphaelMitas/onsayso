@@ -11,7 +11,6 @@ import { useNow } from '@/lib/useNow';
 import { useRun } from '@/lib/useRun';
 import { deciderName, decidesWords, HAS_QUESTION, laterWords } from '../requests/waitWords';
 import { Button, ButtonLink } from '../ui/Button';
-import { ConfirmDialog } from '../ui/Dialog';
 import { ToolMark } from '../ui/marks';
 import { Problem } from '../ui/Message';
 import { notify } from '../ui/Notice';
@@ -179,7 +178,6 @@ export function TurnOnButton({ tool }: { tool: SleepingTool }) {
   const { me } = useViewer();
   const update = useMutation(api.tools.update);
   const { run, pending, problem } = useRun();
-  const [looking, setLooking] = useState(false);
   const { newComputer } = tool;
   if (newComputer && (newComputer.whyNot || !newComputer.isShared)) return null;
   if ((tool.status === 'draft' || tool.pausedByAdmin) && !me.isAdmin) return null;
@@ -190,30 +188,10 @@ export function TurnOnButton({ tool }: { tool: SleepingTool }) {
     });
   return (
     <>
-      <Button
-        pending={pending}
-        onClick={() => (newComputer ? setLooking(true) : void turnOn())}
-        aria-label={`Turn on ${tool.name}`}
-      >
+      <Button pending={pending} onClick={() => void turnOn()} aria-label={`Turn on ${tool.name}`}>
         Turn on
       </Button>
-      {newComputer && looking ? (
-        <ConfirmDialog
-          title={`Turn on ${tool.name}?`}
-          confirm="Yes, turn it on"
-          pending={pending}
-          problem={problem}
-          onConfirm={turnOn}
-          onClose={() => setLooking(false)}
-        >
-          <p>{newComputerWords(newComputer)}</p>
-          <p className="text-soft">
-            If not, leave it off. A wrong computer could read what is sent and give false answers.
-          </p>
-        </ConfirmDialog>
-      ) : (
-        <Problem>{problem}</Problem>
-      )}
+      <Problem>{problem}</Problem>
     </>
   );
 }

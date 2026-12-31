@@ -1,8 +1,8 @@
 import type { FunctionArgs, FunctionReturnType } from 'convex/server';
 import type { api } from '../convex/_generated/api.js';
 import type { Outcome } from '../convex/lib/outcome.ts';
-import type { ActionConfig, Config, ServerConfig, ToolConfig } from './config.ts';
-import { fieldsIn, offerOf } from './config.ts';
+import type { Config, ServerConfig, ToolConfig } from './config.ts';
+import { offerOf } from './config.ts';
 import { requestFor, send } from './send.ts';
 import type { Server } from './servers.ts';
 import { actionsFrom, namesFor, openServer } from './servers.ts';
@@ -18,7 +18,6 @@ type Way = {
   say: (text: string) => void;
 };
 
-const TRYING = 'connector-check';
 const MAX_OFFERED = 900_000;
 
 const withAdded = <T extends { slug: string }>(list: T[], next: T) => [
@@ -28,42 +27,15 @@ const withAdded = <T extends { slug: string }>(list: T[], next: T) => [
 
 const offerOfServer = ({ slug, name, description, actions }: ServerConfig) => ({ slug, name, description, actions });
 
-export async function tryAction(action: ActionConfig, secrets: Config['secrets']) {
-  const input = action.example ?? (fieldsIn(action).length === 0 ? {} : null);
-  if (action.level !== 'look' || !input) return null;
-  const answers: Response[] = [];
-  const look = async (): Promise<Outcome> => {
-    const request = requestFor(action, { input, person: TRYING, env: { ...process.env, ...secrets } });
-    return await send(request, 'look', (response) => answers.push(response));
-  };
-  const outcome = await look().catch((error: unknown): Outcome => ({ ok: false, problem: messageOf(error) }));
-  return { outcome, answer: answers.at(0) };
-}
-
-async function isToolAnswering({ actions }: ToolConfig, secrets: Config['secrets']) {
-  const results = [];
-  for (const action of actions) {
-    const tried = await tryAction(action, secrets);
-    if (tried) results.push(tried.outcome.ok);
-  }
-  return results.length > 0 ? results.every(Boolean) : undefined;
-}
-
 export function openOffice({ config: first, announce, save, say }: Way) {
   let config = first;
   let last: Promise<unknown> = Promise.resolve();
   const servers = new Map<string, Server>();
-  const answering = new Map<string, boolean | undefined>();
-
-  const entryOf = (slug: string) => [...config.tools, ...config.servers].find((entry) => entry.slug === slug);
 
   function change(update = (known: Config) => known) {
     const next = last.then(async () => {
       const wanted = update(config);
-      const offers = [...wanted.tools.map(offerOf), ...wanted.servers.map(offerOfServer)].map((offer) => ({
-        ...offer,
-        isAnswering: answering.get(offer.slug),
-      }));
+      const offers = [...wanted.tools.map(offerOf), ...wanted.servers.map(offerOfServer)];
       if (Buffer.byteLength(JSON.stringify(offers)) > MAX_OFFERED) {
         throw new Error('That is more than one computer can share. Share less, or use a second computer.');
       }
@@ -74,14 +46,6 @@ export function openOffice({ config: first, announce, save, say }: Way) {
     });
     last = next.catch(() => {});
     return next;
-  }
-
-  async function hear(slug: string, isAnswering: boolean | undefined, problem = 'It does not answer.') {
-    const entry = entryOf(slug);
-    if (!entry || answering.get(slug) === isAnswering) return;
-    answering.set(slug, isAnswering);
-    await change();
-    if (isAnswering === false) say(`${entry.name}: ${problem}`);
   }
 
   async function askServer({ names: known }: ServerConfig, server: Server) {
@@ -104,26 +68,16 @@ export function openOffice({ config: first, announce, save, say }: Way) {
     if (!entry || !server) return;
     try {
       const now = await askServer(entry, server);
-      if (servers.get(slug) !== server) return;
-      if (JSON.stringify(now) === JSON.stringify({ names: entry.names, actions: entry.actions })) {
-        return await hear(slug, true);
-      }
-      answering.set(slug, true);
+      const isSame = JSON.stringify(now) === JSON.stringify({ names: entry.names, actions: entry.actions });
+      if (isSame || servers.get(slug) !== server) return;
       await change((known) => ({
         ...known,
         servers: known.servers.map((each) => (each.slug === slug ? { ...each, ...now } : each)),
       }));
       say(`${entry.name} changed what it can do. New and changed actions are off until someone looks.`);
     } catch (error) {
-      if (servers.get(slug) === server) await hear(slug, false, messageOf(error));
+      if (servers.get(slug) === server) say(`${entry.name}: ${messageOf(error)}`);
     }
-  }
-
-  async function tryAgain(slugs: string[]) {
-    for (const tool of config.tools.filter(({ slug }) => slugs.includes(slug))) {
-      await hear(tool.slug, await isToolAnswering(tool, config.secrets));
-    }
-    await Promise.all(config.servers.filter(({ slug }) => slugs.includes(slug)).map(({ slug }) => refresh(slug)));
   }
 
   return {
@@ -134,19 +88,15 @@ export function openOffice({ config: first, announce, save, say }: Way) {
       return await change();
     },
 
-    tryAll: async () => await tryAgain([...config.tools, ...config.servers].map(({ slug }) => slug)),
-
-    tryBroken: async () => await tryAgain([...answering.keys()].filter((slug) => answering.get(slug) === false)),
+    refreshAll: async () => void (await Promise.all(config.servers.map(({ slug }) => refresh(slug)))),
 
     shareServer: async (entry: ServerConfig, server: Server) => {
       const next = { ...entry, ...(await askServer(entry, server)) };
-      answering.set(entry.slug, true);
       await change((known) => ({ ...known, servers: withAdded(known.servers, next) }));
       keepServer(entry.slug, server);
     },
 
     shareTool: async (tool: ToolConfig, secrets: Config['secrets']) => {
-      answering.set(tool.slug, true);
       const { added } = await change((known) => ({
         ...known,
         secrets: { ...known.secrets, ...secrets },
@@ -159,7 +109,6 @@ export function openOffice({ config: first, announce, save, say }: Way) {
       const others = (entry: { slug: string }) => entry.slug !== slug;
       const server = servers.get(slug);
       servers.delete(slug);
-      answering.delete(slug);
       await change((known) => ({
         ...known,
         tools: known.tools.filter(others),

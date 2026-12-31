@@ -90,13 +90,12 @@ Everything else, such as changes or a body, is for a hand-written `connector.jso
 
 It offers to keep running when the window closes. In its folder:
 
-| Command                   | What it does                                                     |
-| ------------------------- | ---------------------------------------------------------------- |
-| `node onsayso.mjs`        | Starts it in this window, to share more or to stop sharing       |
-| `node onsayso.mjs status` | Says if it runs in the background, and where to read what it did |
-| `node onsayso.mjs stop`   | Ends it and removes it from the background                       |
+| Command                 | What it does                                               |
+| ----------------------- | ---------------------------------------------------------- |
+| `node onsayso.mjs`      | Starts it in this window, to share more or to stop sharing |
+| `node onsayso.mjs stop` | Ends it and removes it from the background                 |
 
-On a Mac this is a launchd agent, on Linux a systemd user unit, both without admin rights. On Windows the terminal says how to set it up by hand. Only the Mac way has been run for real so far. After sleep or a lost network it connects again by itself.
+On a Mac this is a launchd agent, without admin rights. On Linux and Windows the window has to stay open. After sleep or a lost network it connects again by itself.
 
 It only connects outward. What it may call is saved on that computer in `connector.json`, together with the keys, in a file only that user can read, and only that computer can change it. The app gets the names of the actions, one example for a look-up, and the answers. New and changed actions are off until someone picks them. A new command for a computer turns all its tools off until their owner, or an admin who did not make the command, turns them on again. Whoever became owner or admin less than a day ago cannot do that. The owners and admins are told, also those who stopped being one that day. An owner or admin can remove an office tool: everyone loses it, the record stays.
 

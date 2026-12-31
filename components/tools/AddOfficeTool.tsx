@@ -16,7 +16,7 @@ import { RowsLoading, Section } from '../ui/Page';
 import { Empty, Row, Rows, Tag } from '../ui/Rows';
 import { Status } from '../ui/Status';
 import type { Offer } from './AddOffer';
-import { AddOffer, OfferState } from './AddOffer';
+import { AddOffer } from './AddOffer';
 import type { Connector } from './isOnline';
 import { isOnline } from './isOnline';
 import type { Command } from './StartConnector';
@@ -126,7 +126,6 @@ function ConnectorRow({ connector, onCommand }: ConnectorRowProps) {
 }
 
 function Offers({ connector }: { connector: Connector }) {
-  const now = useNow();
   const [offer, setOffer] = useState<Offer | null>(null);
   return (
     <Section title={`Tools from ${connector.name}`}>
@@ -137,13 +136,7 @@ function Offers({ connector }: { connector: Connector }) {
             mark={<ToolMark slug={candidate.slug} name={candidate.name} />}
             title={candidate.name}
             href={candidate.added ? `/tools/${candidate.slug}` : undefined}
-            meta={
-              <>
-                <OfferState offer={candidate} isOffline={!isOnline(connector, now)} />
-                <span aria-hidden="true"> · </span>
-                {plural(candidate.actions.length, 'action', 'actions')}
-              </>
-            }
+            meta={plural(candidate.actions.length, 'action', 'actions')}
             aside={
               candidate.added ? (
                 <Tag>Added</Tag>

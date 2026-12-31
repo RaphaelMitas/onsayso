@@ -11,7 +11,6 @@ import { openBackground } from './background.ts';
 import { onlyHere, readConfig } from './config.ts';
 import type { Config } from './config.ts';
 import { openFile } from './file.ts';
-import { finishEarlier, joinAs } from './join.ts';
 import { openOffice } from './office.ts';
 import { openSharing } from './share.ts';
 import { bold, clean, dim, messageOf, openTerminal, plain } from './terminal.ts';
@@ -81,8 +80,6 @@ async function readFile() {
 }
 
 async function join(client: ConvexClient, url: string, code: string) {
-  const files = { file, waiting: openFile(`${file.path}.new`) };
-  await finishEarlier(files, async (key) => await client.mutation(api.connectors.heartbeat, { key })).catch(stop);
   const before = await readFile();
   if (before?.url && before.url !== url && sharedIn(before)) {
     const question = `This folder already shares ${sharedIn(before)} with ${before.url}. Share it with ${url} instead?`;
@@ -91,8 +88,8 @@ async function join(client: ConvexClient, url: string, code: string) {
   const key = newSecret('klc');
   const next = { ...(before ?? readConfig({})), url, key };
   try {
-    const keyHash = await hashOf(key);
-    await joinAs(next, files, async () => await client.mutation(api.connectors.join, { key: code, keyHash }));
+    await client.mutation(api.connectors.join, { key: code, keyHash: await hashOf(key) });
+    file.write(next);
     return next;
   } catch (error) {
     if (!(before?.key && before.url === url && error instanceof ConvexError)) return await stop(error);
@@ -105,14 +102,9 @@ const [command, address, code] = positionals;
 const isJoining = command === 'join';
 if (isJoining && !(address && code)) await stop('This command is not complete. Copy it from the app again.');
 
-if (command === 'status' || command === 'stop') {
-  if (command === 'stop') await background?.remove();
-  const isRunning = (await background?.isRunning()) ?? false;
-  say(`It ${isRunning ? 'runs' : 'does not run'} in the background.`);
-  if (isRunning) {
-    say(`What it did: ${background?.log}`);
-    say(`To end that: node onsayso.mjs stop`);
-  }
+if (command === 'stop') {
+  await background?.remove();
+  say('It does not run in the background.');
   process.exit(0);
 }
 
@@ -182,10 +174,7 @@ async function take(jobId: JobId) {
 async function moveToBackground() {
   if (!terminal || isTakenOver) return false;
   if (!background) {
-    say(
-      'It stops when you close this window. To start it with this computer, press Windows and R, type shell:startup,',
-    );
-    say(`and save a file named onsayso.cmd there with this line: cd /d "${folder}" && node onsayso.mjs`);
+    say('On Linux and Windows this window has to stay open. It stops when you close it.');
     return false;
   }
   const missing = onlyHere(office.config());
@@ -202,7 +191,6 @@ async function moveToBackground() {
     return false;
   }
   say(`It runs in the background now. To share more or end it: cd "${folder}" && node onsayso.mjs`);
-  if (background.note) say(background.note);
   return true;
 }
 
@@ -216,8 +204,8 @@ async function offerToStay(last?: string) {
   await leave(0);
 }
 
-void office.tryAll().catch(reportProblem);
-void beatUntilRefused({ beat, then: async () => await office.tryBroken().catch(reportProblem), say }).then(endFor);
+void office.refreshAll().catch(reportProblem);
+void beatUntilRefused(beat, say).then(endFor);
 client.onUpdate(
   api.jobs.waiting,
   { key },

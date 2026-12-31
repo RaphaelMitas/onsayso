@@ -60,7 +60,7 @@ base('one copied command brings an office tool in, and it can be tried right the
     await expect.poll(connector.said, { timeout: 30_000 }).toContain('Offering Shelf');
     await expect(jonas.getByRole('dialog')).toHaveCount(0);
     await expect(jonas.getByRole('heading', { name: 'Tools from Berlin office' })).toBeVisible();
-    await expect(jonas.getByRole('listitem').filter({ hasText: 'Shelf' })).toContainText('It answers');
+    await expect(jonas.getByRole('listitem').filter({ hasText: 'Shelf' })).toContainText('1 action');
     await jonas.getByRole('button', { name: 'Add Shelf' }).click();
     await jonas.getByRole('combobox', { name: 'Find a person' }).fill('Jonas');
     await jonas.getByRole('option').filter({ hasText: 'Jonas Weil' }).click();

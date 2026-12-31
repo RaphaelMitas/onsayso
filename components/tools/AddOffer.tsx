@@ -9,7 +9,6 @@ import { ConfirmDialog, Dialog } from '../ui/Dialog';
 import { ToolMark } from '../ui/marks';
 import type { PickedPerson } from '../ui/PersonPicker';
 import { PersonPicker } from '../ui/PersonPicker';
-import { Status } from '../ui/Status';
 import type { AppAction, Chosen } from './ActionPicker';
 import { ActionPicker, choicesOf, startRules } from './ActionPicker';
 import type { Connector } from './isOnline';
@@ -21,12 +20,6 @@ function asAppAction({ name, title, description, level }: Offer['actions'][numbe
   const isEveryday = level === 'look' && !risk;
   const summary = summaryOf(description);
   return { remoteName: name, title, summary: summary === `${title}.` ? '' : summary, level, risk, isEveryday };
-}
-
-export function OfferState({ offer, isOffline }: { offer: Offer; isOffline: boolean }) {
-  if (isOffline) return <Status tone="no">Offline</Status>;
-  if (offer.isAnswering === undefined) return <Status tone="off">Not tried yet</Status>;
-  return offer.isAnswering ? <Status tone="ok">It answers</Status> : <Status tone="no">It does not answer</Status>;
 }
 
 export function AddOffer({ connector, offer, onClose }: { connector: Connector; offer: Offer; onClose: () => void }) {

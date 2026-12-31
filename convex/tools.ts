@@ -6,7 +6,7 @@ import { accessOf, grantsOn, levelIn, levelsWith, newRoster } from './lib/access
 import { actionChanges, isStricter, toolChanges } from './lib/changeWords';
 import { cloudAccountOf } from './lib/cloudAccount';
 import { closeAnswered, passSelfGain, setGrant, waitingOn } from './lib/openAccess';
-import { onceOn } from './lib/passes';
+import { endPass, onceOn, unusedPasses } from './lib/passes';
 import { nameOf, reason, subjectCard } from './lib/present';
 import { askAgainAsChange, forgetGoAheads } from './lib/becomeChange';
 import { fieldsOf } from './lib/input';
@@ -272,6 +272,9 @@ export const remove = mutation({
     for (const { _id } of await waitingOn(ctx, toolId)) {
       await ctx.db.patch('requests', _id, { status: 'declined', ...answer });
       await requestDecided(ctx, _id);
+    }
+    for (const pass of (await unusedPasses(ctx)).filter((each) => each.toolId === toolId)) {
+      await endPass(ctx, pass, 'the tool was removed');
     }
     await ctx.db.patch('tools', toolId, { status: 'removed', keyHash: undefined });
     await log(ctx, { kind: 'tool.changed', actorId: person._id, toolId, detail: 'Removed, and closed for everyone' });

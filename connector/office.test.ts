@@ -55,7 +55,7 @@ describe('what a computer shares', () => {
     const call = serverWith(async () => ({ about: undefined, tools, left: 0 }));
     const { office, announce } = officeWith({ servers: [entry] });
     await office.open();
-    await office.tryAll();
+    await office.refreshAll();
     expect(await office.perform(jobFor('parts', 'find_part'))).toEqual({ ok: true, text: 'Found' });
     expect(call).toHaveBeenCalledWith('findPart', { part: 'bell' }, 'look');
     for (const action of ['findPart', 'wipe', 'constructor']) {
@@ -73,8 +73,8 @@ describe('what a computer shares', () => {
     const actions = [{ name: 'find_part', title: 'Find', description: '', level: 'look', inputSchema: '{}' }];
     const { office, lastTold } = officeWith({ servers: [{ ...entry, names: { find_part: 'findPart' }, actions }] });
     await office.open();
-    await office.tryAll();
-    expect(lastTold()).toMatchObject([{ slug: 'parts', isAnswering: false, actions: [{ name: 'find_part' }] }]);
+    await office.refreshAll();
+    expect(lastTold()).toMatchObject([{ slug: 'parts', actions: [{ name: 'find_part' }] }]);
   });
 
   test('stopping wins over a start that is still going on', async () => {
@@ -88,25 +88,12 @@ describe('what a computer shares', () => {
     });
     const { office, lastTold, save } = officeWith({ servers: [entry] });
     await office.open();
-    const trying = office.tryAll();
+    const trying = office.refreshAll();
     await office.stopSharing('parts');
     answer();
     await trying;
     expect(lastTold()).toEqual([]);
     expect(save.mock.lastCall?.[0].servers).toEqual([]);
-  });
-
-  test('a web address is tried once with its key from the file, and the page hears if it answers', async () => {
-    const fetched = vi.fn(async () => new Response('Wrong key', { status: 401 }));
-    vi.stubGlobal('fetch', fetched);
-    const { office, announce, lastTold } = officeWith({ tools: [docks], secrets: { DOCKS_X_KEY: PASTED_KEY } });
-    await office.open();
-    await office.tryAll();
-    expect(lastTold()).toMatchObject([{ slug: 'docks', isAnswering: false }]);
-    fetched.mockImplementation(async () => new Response('Fine'));
-    await office.tryBroken();
-    expect(lastTold()).toMatchObject([{ slug: 'docks', isAnswering: true }]);
-    expect(JSON.stringify(announce.mock.calls)).not.toMatch(/pasted-key|docks\.local|X-Key/);
   });
 
   test('a server that grows too big keeps what it had, and the other tools stay', async () => {
@@ -115,11 +102,11 @@ describe('what a computer shares', () => {
     const { office, lastTold, save, announce } = officeWith({ servers: [entry], tools: [docks] });
     vi.stubGlobal('fetch', async () => new Response('Fine'));
     await office.open();
-    await office.tryAll();
+    await office.refreshAll();
     const before = save.mock.lastCall?.[0];
     announce.mockRejectedValueOnce(new Error('Value is too large'));
     list.mockResolvedValue({ about: undefined, tools: [...tools, { name: 'grown', inputSchema }], left: 0 });
-    await office.tryAll();
+    await office.refreshAll();
     expect(save.mock.lastCall?.[0]).toBe(before);
     expect(office.config().servers[0].actions.map(({ name }) => name)).toEqual(['find_part', 'order_part']);
     expect(lastTold().map(({ slug }) => slug)).toEqual(['docks', 'parts']);
@@ -132,24 +119,5 @@ describe('what a computer shares', () => {
     await expect(office.shareTool({ ...office.config().tools[0], description }, {})).rejects.toThrow('more than one');
     expect(announce).toHaveBeenCalledOnce();
     expect(save).not.toHaveBeenCalled();
-  });
-
-  test('an action shared while the tool is still being tried does not get lost', async () => {
-    let answer = () => {};
-    const slow = new Promise<void>((resolve) => {
-      answer = resolve;
-    });
-    vi.stubGlobal('fetch', async () => {
-      await slow;
-      return new Response('Fine');
-    });
-    const { office, lastTold } = officeWith({ tools: [docks] });
-    await office.open();
-    const trying = office.tryAll();
-    const [tool] = office.config().tools;
-    await office.shareTool({ ...tool, actions: [...tool.actions, { ...tool.actions[0], name: 'two' }] }, {});
-    answer();
-    await trying;
-    expect(lastTold()).toMatchObject([{ actions: [{ name: 'see_dock' }, { name: 'two' }] }]);
   });
 });

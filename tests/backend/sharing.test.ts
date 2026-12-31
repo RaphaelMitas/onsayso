@@ -18,7 +18,6 @@ const parts = {
   slug: 'parts-list',
   name: 'Parts list',
   description: 'Parts.',
-  isAnswering: true,
   actions: [find, order],
 };
 
