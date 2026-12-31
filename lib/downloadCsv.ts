@@ -1,4 +1,6 @@
-const defused = (value: string) => (/^'*[=+\-@\t\r]/.test(value) ? `'${value}` : value);
+const PLAIN_MINUS = /^-[\d\s.,%€$£]*$/;
+const canRun = (value: string) => /^'*[=+\-@\t\r]/.test(value) && !PLAIN_MINUS.test(value);
+const defused = (value: string) => (canRun(value) ? `'${value}` : value);
 const quotedIf = (value: string, isUnclear: RegExp) =>
   isUnclear.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
 

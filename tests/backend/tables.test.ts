@@ -204,6 +204,12 @@ describe('reading what was pasted', () => {
     expect(differences({ ...table, naming: 0 }, next)).toEqual([]);
   });
 
+  test('what could run as a formula is copied as text, a dash and a negative number stay as they are', () => {
+    expect(cellsOf([['=1+1', '-2+cmd', '@home', '+49 151', '-', '-5 %']])).toBe(
+      "'=1+1\t'-2+cmd\t'@home\t'+49 151\t-\t-5 %",
+    );
+  });
+
   test('a cell that is too long is named by its row', () => {
     const rows = [['Bremse', 'x'.repeat(501)]];
     expect(tableProblem({ columns: ['Teil', 'Notiz'], rows })).toContain('Notiz of Bremse');
