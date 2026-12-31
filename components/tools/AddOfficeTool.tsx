@@ -12,7 +12,7 @@ import { ConfirmDialog } from '../ui/Dialog';
 import { PlusIcon } from '../ui/icons';
 import { notify } from '../ui/Notice';
 import { RowsLoading, Section } from '../ui/Page';
-import { Row, Rows } from '../ui/Rows';
+import { Empty, Row, Rows } from '../ui/Rows';
 import { Status } from '../ui/Status';
 import type { Offer } from './AddOffer';
 import { AddOffer } from './AddOffer';
@@ -40,6 +40,8 @@ export function AddOfficeTool() {
       >
         {!connectors ? (
           <RowsLoading count={1} />
+        ) : connectors.length === 0 ? (
+          <Empty>None yet. A new one takes one command on a computer in the office.</Empty>
         ) : (
           <Rows>
             {connectors.map((connector) => (
