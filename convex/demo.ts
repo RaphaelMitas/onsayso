@@ -33,7 +33,7 @@ const SAME_MOMENT_MS = 1000;
 const QUIET_MS = 20 * 60_000;
 const OLD_MS = 6 * 60 * 60_000;
 const tables = Object.keys(schema.tables) as (keyof typeof schema.tables)[];
-const KEPT: typeof tables = ['connectors', 'devices', 'pushKeys'];
+const KEPT: typeof tables = ['connectors', 'pushKeys'];
 
 function requireDemo() {
   if (!env.DEMO_JWKS) refuse('Demo mode is off.');
@@ -253,30 +253,10 @@ export const wireOffice = internalMutation({
   },
 });
 
-async function devicesNow(ctx: MutationCtx) {
-  const devices = await ctx.db.query('devices').take(CLEAR_LIMIT);
-  return await Promise.all(
-    devices.map(async ({ _id, personId }) => ({ _id, key: (await ctx.db.get('people', personId))?.subject })),
-  );
-}
-
-async function giveBackDevices(ctx: MutationCtx, devices: Awaited<ReturnType<typeof devicesNow>>) {
-  for (const { _id, key } of devices) {
-    const person = await ctx.db
-      .query('people')
-      .withIndex('by_subject', (q) => q.eq('subject', key))
-      .first();
-    if (key && person) await ctx.db.patch('devices', _id, { personId: person._id });
-    else await ctx.db.delete('devices', _id);
-  }
-}
-
 async function refill(ctx: MutationCtx) {
-  const devices = await devicesNow(ctx);
   const wiring = await currentWiring(ctx);
   await clear(ctx);
   await fill(ctx, wiring);
-  await giveBackDevices(ctx, devices);
 }
 
 export const startOver = mutation({

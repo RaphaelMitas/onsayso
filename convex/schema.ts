@@ -360,9 +360,10 @@ export default defineSchema({
     auth: v.string(),
     name: v.string(),
     saysMore: v.boolean(),
+    isStopped: v.boolean(),
   })
-    .index('by_person', ['personId'])
-    .index('by_endpoint', ['endpoint']),
+    .index('by_person', ['personId', 'isStopped'])
+    .index('by_endpoint', ['endpoint', 'isStopped']),
 
   connectors: defineTable({
     name: v.string(),

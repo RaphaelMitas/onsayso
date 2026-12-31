@@ -62,21 +62,6 @@ export async function messageFor(
     : `${label} needs your OK: ${appLink(`/checks/${_id}`)}`;
 }
 
-async function ringFor(
-  ctx: MutationCtx,
-  { check, words, agent, others }: { check: Doc<'checks'>; words: string; agent: Agent; others: Doc<'checks'>[] },
-) {
-  const person = await ctx.db.get('people', check.personId);
-  const cameWithOthers = others.some(({ _creationTime }) => check._creationTime - _creationTime < TOGETHER_MS);
-  if (!person || cameWithOthers || !(await limits.limit(ctx, 'checkRings', { key: person._id })).ok) return;
-  await ring(ctx, [person], {
-    quiet: { title: 'An AI app needs your OK', text: 'Nothing happens before you say yes.' },
-    full: { title: `${agent.name} needs your OK`, text: words },
-    path: `/checks/${check._id}`,
-    lastsMs: CHECK_MS,
-  });
-}
-
 export async function openCheck(
   ctx: MutationCtx,
   args: {
@@ -89,7 +74,7 @@ export async function openCheck(
     why?: string;
   },
 ) {
-  const { personId, tool, action, input } = args;
+  const { personId, action, input } = args;
   const exact = exactInput(input);
   const confirmLabel = labelOf(action, readInput(input));
   const waiting = await waitingChecks(ctx, personId);
@@ -107,9 +92,11 @@ export async function openCheck(
     expiresAt,
   });
   await ctx.scheduler.runAt(expiresAt, internal.checks.expire, { checkId });
-  const check = await ctx.db.get('checks', checkId);
-  const words = tool.logInputs ? confirmLabel : `${action.title} in ${tool.name}`;
-  if (check) await ringFor(ctx, { check, words, agent: args.agent, others: waiting });
+  const person = await ctx.db.get('people', personId);
+  const cameWithOthers = waiting.some(({ _creationTime }) => Date.now() - _creationTime < TOGETHER_MS);
+  if (person && !cameWithOthers && (await limits.limit(ctx, 'checkRings', { key: personId })).ok) {
+    await ring(ctx, [person], { type: 'check', checkId }, { lastsMs: CHECK_MS });
+  }
   return { checkId, confirmLabel, message: await messageFor(ctx, { _id: checkId, personId }, confirmLabel) };
 }
 

@@ -9,8 +9,7 @@ import { peopleWords } from '@/convex/lib/describe';
 import { ownSignIn } from '@/lib/doors';
 import { useNow } from '@/lib/useNow';
 import { useRun } from '@/lib/useRun';
-import { doingWords, durationWords, firstName, momentWords } from '@/lib/words';
-import { TellMe } from '../devices/TellMe';
+import { doingWords, firstName, momentWords } from '@/lib/words';
 import { useViewer } from '../shell/viewer';
 import { ReviewChanges } from '../access/ReviewChanges';
 import { BackToWatching } from '../watch/BackToWatching';
@@ -36,9 +35,6 @@ const onceStates = {
   ready: { tone: 'ok', word: 'Allowed once', text: 'It has not been used yet. Nothing else was opened.' },
   gone: { tone: 'off', word: 'Allowed once', text: 'It ended before it was used. Nothing else was opened.' },
 } as const;
-
-const MINUTE = 60_000;
-const LONG_WAIT_MS = 5 * MINUTE;
 
 const endings: Record<string, string> = {
   failed: ' It did not work.',
@@ -122,7 +118,6 @@ export function RequestResult({ request, mark, back, focus }: ResultProps) {
   const { tool, isMine } = request;
   const result = resultOf(request, me.name);
   const ended = endOf(request, request.decidedAt ?? 0, me.name);
-  const waited = (request.decidedAt ?? 0) - request.askedAt;
   const isLess = request.openedLevel === 'look' && request.level === 'change';
   return (
     <Page
@@ -176,11 +171,6 @@ export function RequestResult({ request, mark, back, focus }: ResultProps) {
         )}
         {isMine ? <AskerSteps request={request} /> : <DeciderSteps request={request} now={now} />}
       </div>
-      {focus && !isMine && waited > LONG_WAIT_MS && (
-        <TellMe isOffer>
-          {`${firstName(request.person.name)} waited ${durationWords(waited - (waited % MINUTE))} for you. Get a message next time.`}
-        </TellMe>
-      )}
       <RequestReason request={request} />
     </Page>
   );

@@ -33,4 +33,9 @@ export function agoWords(time: number) {
 
 export const peopleWords = (count: number) => plural(count, 'person', 'people');
 
-export const LOOK_INSIDE = 'Open it to see what it is about.';
+export const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim();
+
+export function short(text: string, max: number) {
+  const letters = [...oneLine(text)];
+  return letters.length > max ? `${letters.slice(0, max - 1).join('')}…` : letters.join('');
+}

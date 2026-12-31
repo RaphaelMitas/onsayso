@@ -1,15 +1,6 @@
 import { expect, test } from './demo';
 
-test('watching shows the message the owner gets, and it names nobody but the person who asks', async ({ demo }) => {
-  const mira = await demo.as('Mira Adler');
-  await mira.goto('/watch');
-  await mira.getByRole('button', { name: 'Send', exact: true }).click();
-  const message = mira.getByRole('figure', { name: /this arrives on their phone/ });
-  await expect(message).toContainText('Mira needs your decision');
-  await expect(message).not.toContainText('14.20');
-  await mira.getByRole('button', { name: 'Be Selin and decide' }).click();
-  await expect(mira.getByRole('heading', { name: /Mira wants to/ })).toBeVisible();
-});
+const NOWHERE = 'https://nobody-is-here.push.apple.com/e2e';
 
 test('turning messages on says why it did not work, can be tried again, and goes on while you look elsewhere', async ({
   demo,
@@ -34,4 +25,45 @@ test('turning messages on says why it did not work, can be tried again, and goes
   await selin.getByRole('link', { name: /^For your OK/ }).click();
   await expect(selin.getByRole('heading', { name: 'For your OK' })).toBeVisible();
   await expect(selin.getByText('Your browser is now signing up for messages')).toBeVisible();
+});
+
+test('signing out ends the messages, also when the browser has lost its connection', async ({ demo }) => {
+  const selin = await demo.as('Selin Kaya');
+  let isCut = false;
+  await selin.routeWebSocket(/\/sync$/, (browser) => {
+    const server = browser.connectToServer();
+    browser.onMessage((message) => (isCut ? undefined : server.send(message)));
+    server.onMessage((message) => (isCut ? undefined : browser.send(message)));
+  });
+  await selin.goto('/requests');
+  await selin.evaluate(async (endpoint) => {
+    const { publicKey } = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+    const text = (bytes: Uint8Array) =>
+      btoa(String.fromCharCode(...bytes))
+        .replaceAll('+', '-')
+        .replaceAll('/', '_')
+        .replaceAll('=', '');
+    const p256dh = text(new Uint8Array(await crypto.subtle.exportKey('raw', publicKey)));
+    const auth = text(crypto.getRandomValues(new Uint8Array(16)));
+    Notification.requestPermission = async () => 'granted';
+    PushManager.prototype.subscribe = async () =>
+      Object.assign(Object.create(PushSubscription.prototype), {
+        toJSON: () => ({ endpoint, keys: { p256dh, auth } }),
+      });
+    Object.defineProperty(PushSubscription.prototype, 'endpoint', { value: endpoint });
+  }, NOWHERE);
+  await selin.getByRole('button', { name: 'Tell me on this device' }).click();
+  await expect(selin.getByText('You get a message on this device when something needs you.')).toBeVisible();
+  await selin.getByRole('button', { name: 'Settings', exact: true }).click();
+  await expect(selin.getByRole('dialog').getByText(/^This device, turned on/)).toBeVisible();
+  await selin.keyboard.press('Escape');
+
+  isCut = true;
+  await selin.getByRole('button', { name: 'Be someone else' }).click();
+  await selin.getByRole('button', { name: 'Leave the demo' }).click();
+  await expect(selin.getByRole('button', { name: 'Selin Kaya' })).toBeVisible();
+
+  const again = await demo.as('Selin Kaya');
+  await again.goto('/requests');
+  await expect(again.getByText('Get a message when someone needs your decision.')).toBeVisible();
 });

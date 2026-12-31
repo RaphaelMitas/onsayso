@@ -6,8 +6,10 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { ComponentType, ReactNode } from 'react';
 import { useState } from 'react';
+import { leave } from '@/app/actions';
 import { api } from '@/convex/_generated/api';
 import { plural } from '@/convex/lib/describe';
+import { stopHere } from '@/lib/thisDevice';
 import { useIsWide } from '@/lib/useIsWide';
 import { PausedApps } from '../checks/PausedApps';
 import { useWaitingCount, WaitingProvider } from '../checks/Waiting';
@@ -35,7 +37,6 @@ import { Notices } from '../ui/Notice';
 import { DemoBar } from './DemoBar';
 import { FindButton, FindTab } from './Find';
 import { News } from './News';
-import { SignOutForm } from './SignOutForm';
 import { useViewer } from './viewer';
 
 type Item = {
@@ -150,11 +151,11 @@ function Account() {
         <div className="truncate font-medium">{me.name}</div>
         <div className="truncate text-xs text-soft">{me.team ?? me.email}</div>
       </div>
-      <SignOutForm>
+      <form action={leave} onSubmit={() => void stopHere()}>
         <IconButton label="Sign out" type="submit">
           <LeaveIcon />
         </IconButton>
-      </SignOutForm>
+      </form>
     </div>
   );
 }

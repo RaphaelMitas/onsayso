@@ -13,8 +13,7 @@ const WORKER = '/sw.js';
 const PATIENCE_MS = 5 * 60_000;
 const BLOCKED =
   'This browser blocks messages from this address. Allow notifications next to the address bar, then try again.';
-const NOT_ANSWERED =
-  'Messages are still off, because the question of your browser was closed. Try again and allow them.';
+const NOT_ANSWERED = 'Messages are still off. Your browser asked, but nobody pressed Allow. Try again.';
 const NO_SERVICE =
   'The message service of your browser said no. Some browsers, for example Brave, have it switched off in their settings.';
 const NO_ANSWER =
@@ -67,21 +66,10 @@ export const useAbilityHere = () => useSyncExternalStore(never, abilityHere, () 
 
 export function nameHere() {
   const { userAgent } = navigator;
-  const named = (names: [RegExp, string][]) => names.find(([pattern]) => pattern.test(userAgent))?.[1];
   if (isAppleTouch()) return userAgent.includes('iPhone') ? 'iPhone' : 'iPad';
-  const browser = named([
-    [/Edg/, 'Edge'],
-    [/Firefox/, 'Firefox'],
-    [/Chrome/, 'Chrome'],
-    [/Safari/, 'Safari'],
-  ]);
-  const computer = named([
-    [/Android/, 'Android'],
-    [/Macintosh/, 'Mac'],
-    [/Windows/, 'Windows'],
-    [/Linux/, 'Linux'],
-  ]);
-  return [browser ?? 'A browser', computer].filter(Boolean).join(' on ');
+  const named = (names: string[]) => names.find((name) => userAgent.includes(name));
+  const browser = named(['Edg', 'Firefox', 'Chrome', 'Safari'])?.replace('Edg', 'Edge');
+  return `${browser ?? 'A browser'} on ${named(['Android', 'Mac', 'Windows', 'Linux']) ?? 'a computer'}`;
 }
 
 async function askToAllow() {
@@ -127,8 +115,7 @@ export async function startHere({ loadKey, add }: Server) {
 }
 
 export async function stopHere() {
-  const subscription = await subscriptionHere();
-  await subscription?.unsubscribe();
+  const subscription = await subscriptionHere().catch(() => null);
+  await subscription?.unsubscribe().catch(() => false);
   update({ endpoint: null, problem: null });
-  return subscription?.endpoint ?? null;
 }

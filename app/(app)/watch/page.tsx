@@ -6,7 +6,6 @@ import { useState } from 'react';
 import type { Call } from '@/components/activity/Timeline';
 import { callStates } from '@/components/activity/Timeline';
 import { pictures } from '@/components/checks/answers';
-import { LockScreen } from '@/components/devices/LockScreen';
 import { RestartDialog } from '@/components/shell/RestartDialog';
 import { useViewer } from '@/components/shell/viewer';
 import { Button, ButtonLink } from '@/components/ui/Button';
@@ -20,7 +19,6 @@ import { Coming, Said, ToolCall } from '@/components/watch/Said';
 import type { Scene } from '@/components/watch/WatchOffer';
 import { OtherSide, useOtherSide } from '@/components/watch/WatchOffer';
 import { api } from '@/convex/_generated/api';
-import { LOOK_INSIDE } from '@/convex/lib/describe';
 import { SCRIPTED_AGENT } from '@/convex/lib/scriptedAgent';
 import { useRun } from '@/lib/useRun';
 import { whoSeesMe } from '@/lib/whoSees';
@@ -196,7 +194,6 @@ function Say({ label, look = 'primary' }: { label: string; look?: 'primary' | 's
 }
 
 function Locked({ scene }: { scene: Scene }) {
-  const { me } = useViewer();
   const { owner, tool, request, isAllowed } = scene;
   const isStuck =
     !request || request.status === 'withdrawn' || (request.status === 'approved' && !isAllowed && !scene.check);
@@ -213,16 +210,9 @@ function Locked({ scene }: { scene: Scene }) {
           <p>{askedWords(request, scene)}</p>
         )}
         {request?.status === 'waiting' && (
-          <>
-            <LockScreen
-              caption={`${firstName(owner.name)} can turn on messages. Then this arrives on their phone:`}
-              title={`${firstName(me.name)} needs your decision`}
-              text={LOOK_INSIDE}
-            />
-            <EnterAs person={owner.key} next={`/requests/${request.id}?from=watch`}>
-              Be {firstName(owner.name)} and decide
-            </EnterAs>
-          </>
+          <EnterAs person={owner.key} next={`/requests/${request.id}?from=watch`}>
+            Be {firstName(owner.name)} and decide
+          </EnterAs>
         )}
       </Said>
       {request?.status === 'declined' && (
