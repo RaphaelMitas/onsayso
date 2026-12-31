@@ -17,9 +17,15 @@ const checkOptions: { value: Rules['check']; label: string }[] = [
   { value: 'people', label: 'People only, not AI apps' },
 ];
 
-type ActionRulesProps = { title: string; rules: Rules; pending?: boolean; onChange: (change: Partial<Rules>) => void };
+type ActionRulesProps = {
+  title: string;
+  rules: Rules;
+  pending?: boolean;
+  onChange: (change: Partial<Rules>) => void;
+  limitLabel?: string;
+};
 
-export function ActionRules({ title, rules, pending, onChange }: ActionRulesProps) {
+export function ActionRules({ title, rules, pending, onChange, limitLabel }: ActionRulesProps) {
   return (
     <div className="mt-2 flex flex-wrap gap-2">
       <Select
@@ -32,7 +38,7 @@ export function ActionRules({ title, rules, pending, onChange }: ActionRulesProp
       <Select
         label={`When AI apps use “${title}”`}
         value={rules.check}
-        options={checkOptions}
+        options={limitLabel ? [{ value: 'limit', label: limitLabel }, ...checkOptions] : checkOptions}
         pending={pending}
         onChange={(check) => onChange({ check })}
       />
