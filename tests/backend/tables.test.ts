@@ -122,7 +122,10 @@ describe('what an AI app can do with it', () => {
       { label: 'Old value', value: '14.90' },
       { label: 'New value', value: '16.90' },
     ]);
-    await as('tomasz').mutation(api.checks.decide, { checkId: check.id, go: true, remember: false });
+    const decide = (remember: boolean) =>
+      as('tomasz').mutation(api.checks.decide, { checkId: check.id, go: true, remember });
+    await expect(decide(true)).rejects.toThrow('a check every time');
+    await decide(false);
     await runScheduled();
     expect((await table())?.rows[0]).toMatchObject({
       cells: ['Brake lever', '16.90', '36'],

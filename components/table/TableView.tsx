@@ -124,7 +124,7 @@ function CellNote({ row: { cells, pasted, isNew }, index, naming }: { row: Row; 
   if (!pasted || pasted[index] === cells[index]) return null;
   return (
     <span data-changed="" className="block text-xs font-normal text-soft">
-      was {pasted[index] || 'empty'}
+      was&nbsp;{pasted[index] || 'empty'}
     </span>
   );
 }

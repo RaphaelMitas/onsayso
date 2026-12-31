@@ -70,11 +70,11 @@ export function AddTable() {
         value={may}
         onChange={setMay}
         options={[
-          { value: 'look', label: 'Only look things up', detail: 'You can allow changes later.' },
+          { value: 'look', label: 'Only look things up', detail: 'You can allow changes later, under Actions.' },
           {
             value: 'change',
             label: 'Also change cells and add rows',
-            detail: 'The person sees the old and the new value and has to say yes first.',
+            detail: 'Each time, the person sees the old and the new value and has to say yes first.',
           },
         ]}
       />

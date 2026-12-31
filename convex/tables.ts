@@ -81,7 +81,7 @@ export const add = mutation({
         ...action,
         toolId,
         remoteName: action.name,
-        check: isChange ? 'ask' : 'run',
+        check: isChange ? 'always' : 'run',
         enabled: canChange || !isChange,
       });
     }
