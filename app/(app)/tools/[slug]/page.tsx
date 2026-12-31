@@ -31,7 +31,7 @@ import { api } from '@/convex/_generated/api';
 import type { Level } from '@/convex/lib/access';
 import { youGetWords } from '@/lib/doors';
 import { useInAddress } from '@/lib/useInAddress';
-import { asSentence, doingWords, firstName } from '@/lib/words';
+import { aboutTool, doingWords, firstName } from '@/lib/words';
 
 type Tab = { key: string; label: string; view: ComponentType<{ tool: ToolDetails }> };
 
@@ -68,7 +68,7 @@ export default function ToolPage() {
       title={tool.name}
       intro={
         <>
-          {asSentence(tool.description)}{' '}
+          {aboutTool(tool, tool.owner.name)}{' '}
           {tool.owner.id === me.id ? 'You decide who gets it.' : decidesWords(tool.deciders, ' who gets it')}
         </>
       }
@@ -111,6 +111,7 @@ export default function ToolPage() {
 function ForYou({ tool }: { tool: ToolDetails }) {
   const { me } = useViewer();
   if (!tool.level) return <Locked tool={tool} />;
+  if (tool.kind === 'table' && tool.owner.id === me.id) return <TableView tool={tool} />;
   const canAskForMore = tool.level === 'look' && tool.actions.some((action) => action.level === 'change');
   return (
     <>

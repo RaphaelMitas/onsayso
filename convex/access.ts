@@ -19,6 +19,7 @@ import { onceOn } from './lib/passes';
 import { nameOf, personCard, reason, subjectCard } from './lib/present';
 import { refuse } from './lib/refuse';
 import { handOver, handover, successorFinder } from './lib/successors';
+import { isOthersTable } from './lib/tableWords';
 import { requireAdmin, requirePerson, requireToolRunner, runsTool } from './lib/viewer';
 import { subject } from './schema';
 import { visibleTools } from './tools';
@@ -27,8 +28,10 @@ export const sheet = query({
   args: { subject },
   handler: async (ctx, { subject: who }) => {
     const viewer = await requirePerson(ctx);
-    const tools = (await visibleTools(ctx)).filter((tool) => runsTool(viewer, tool));
     const direct = new Map((await grantsFor(ctx, who)).map((grant) => [grant.toolId, grant.level]));
+    const tools = (await visibleTools(ctx)).filter(
+      (tool) => runsTool(viewer, tool) && (!isOthersTable(tool, viewer) || direct.has(tool._id)),
+    );
     const person = who.type === 'person' ? await ctx.db.get('people', who.id) : null;
     const everyone = new Map((await grantsFor(ctx, { type: 'everyone' })).map((grant) => [grant.toolId, grant.level]));
     const access = person ? await accessOf(ctx, person) : null;

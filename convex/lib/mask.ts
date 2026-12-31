@@ -4,7 +4,7 @@ const MAX_KEPT = 2000;
 const MAX_VALUE = 500;
 const HIDDEN = 'hidden';
 
-const SECRET_KEY =
+export const SECRET_KEY =
   /pass(word|code|phrase|wort)|secret|token|api.?key|private.?key|access.?key|authori[sz]ation|credential|card.?(number|no)|kartennummer|iban|^(pwd|pin|cvv|cvc|card)$/i;
 
 const SECRET_VALUES = [

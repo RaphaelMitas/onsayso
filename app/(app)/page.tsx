@@ -43,9 +43,7 @@ export default function ToolsPage() {
 
   const isSearching = wanted !== '' && found !== undefined;
   const hasMatch = isSearching && found.length > 0;
-  const tools = hasMatch
-    ? all.filter(({ id }) => found.includes(id)).sort((a, b) => found.indexOf(a.id) - found.indexOf(b.id))
-    : all;
+  const tools = hasMatch ? found : all;
   const active = tools.filter((tool) => tool.status === 'active');
   const sleeping = tools.filter((tool) => tool.status !== 'active');
   const asked = active.filter((tool) => tool.request?.status === 'waiting');
@@ -123,7 +121,7 @@ export default function ToolsPage() {
       )}
 
       <p className="-mt-3 text-soft">
-        Something missing?{' '}
+        Something missing? Tables that colleagues pasted are in the search.{' '}
         <Link href="/tools/new" className="font-medium text-ink underline decoration-edge underline-offset-3">
           I need a tool we don’t have
         </Link>

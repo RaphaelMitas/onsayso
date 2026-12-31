@@ -6,9 +6,10 @@ import { accessOf, covers, levelIn } from './lib/access';
 import { hasAll, scoreOf, termsOf } from './lib/ownWords';
 import { nameOf } from './lib/present';
 import { canDecide, log, requirePerson, requireToolRunner, runsTool } from './lib/viewer';
-import { visibleTools } from './tools';
+import { homeCards, visibleTools } from './tools';
 
 const MAX_EACH = 6;
+const MAX_SHOWN = 50;
 const MAX_ACTIONS_FOUND = 40;
 const MAX_GROUPS = 1000;
 const MAX_REQUESTS = 200;
@@ -22,7 +23,9 @@ const REPORTS = /^(create|open|report|raise|file|add|submit)\b/i;
 async function actionsLike(ctx: QueryCtx, terms: string[]) {
   return await ctx.db
     .query('actions')
-    .withSearchIndex('search_title', (q) => q.search('title', terms.join(' ')).eq('enabled', true))
+    .withSearchIndex('search_title', (q) =>
+      q.search('title', terms.join(' ')).eq('enabled', true).eq('ofTable', undefined),
+    )
     .take(MAX_ACTIONS_FOUND);
 }
 
@@ -95,7 +98,7 @@ export const tools = query({
     const person = await requirePerson(ctx);
     const terms = termsOf(text);
     if (terms.length === 0) return [];
-    return (await toolsLike(ctx, person, terms)).ranked.map((tool) => tool._id);
+    return await homeCards(ctx, person, (await toolsLike(ctx, person, terms)).ranked.slice(0, MAX_SHOWN));
   },
 });
 

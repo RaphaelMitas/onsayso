@@ -5,6 +5,7 @@ import type { FunctionArgs } from 'convex/server';
 import type { FormEvent } from 'react';
 import { useState } from 'react';
 import { api } from '@/convex/_generated/api';
+import { MAX_NAME, MAX_PURPOSE } from '@/convex/lib/table';
 import { ownSignIn, doorWords } from '@/lib/doors';
 import { useRun } from '@/lib/useRun';
 import { useViewer } from '../shell/viewer';
@@ -156,6 +157,7 @@ function DetailsForm({ tool }: { tool: ToolDetails }) {
   const { run, pending, problem } = useRun();
   const [name, setName] = useState(tool.name);
   const [description, setDescription] = useState(tool.description);
+  const isTable = tool.kind === 'table';
   const save = (event: FormEvent) => {
     event.preventDefault();
     void run(async () => {
@@ -166,11 +168,22 @@ function DetailsForm({ tool }: { tool: ToolDetails }) {
   return (
     <Section title="Name and description">
       <form onSubmit={save} className="grid max-w-lg gap-4">
-        <TextField label="Name" value={name} onValueChange={setName} required />
+        <TextField
+          label="Name"
+          value={name}
+          onValueChange={setName}
+          maxLength={isTable ? MAX_NAME : undefined}
+          required
+        />
         <TextArea
-          label="Description"
-          hint="AI apps read this too, to find the right tool."
+          label={isTable ? 'What it is for' : 'Description'}
+          hint={
+            isTable
+              ? 'Colleagues and their AI apps see this and the name before they have the table.'
+              : 'AI apps read this too, to find the right tool.'
+          }
           rows={2}
+          maxLength={isTable ? MAX_PURPOSE : undefined}
           value={description}
           onValueChange={setDescription}
         />

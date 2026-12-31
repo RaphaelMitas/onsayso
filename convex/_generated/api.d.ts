@@ -78,6 +78,7 @@ import type * as lib_secrets from "../lib/secrets.js";
 import type * as lib_settings from "../lib/settings.js";
 import type * as lib_successors from "../lib/successors.js";
 import type * as lib_table from "../lib/table.js";
+import type * as lib_tableWords from "../lib/tableWords.js";
 import type * as lib_tableWork from "../lib/tableWork.js";
 import type * as lib_tell from "../lib/tell.js";
 import type * as lib_toolNames from "../lib/toolNames.js";
@@ -189,6 +190,7 @@ declare const fullApi: ApiFromModules<{
   "lib/settings": typeof lib_settings;
   "lib/successors": typeof lib_successors;
   "lib/table": typeof lib_table;
+  "lib/tableWords": typeof lib_tableWords;
   "lib/tableWork": typeof lib_tableWork;
   "lib/tell": typeof lib_tell;
   "lib/toolNames": typeof lib_toolNames;

@@ -1,13 +1,12 @@
 import type { Doc } from '../_generated/dataModel';
 import type { QueryCtx } from '../_generated/server';
-import { actionsOf, visibleTools } from '../tools';
+import { actionsOf, toolCalled, visibleTools } from '../tools';
 import type { Level } from './access';
 import { accessOf, levelIn, ruleFor } from './access';
 import { choiceFor } from './agentChoice';
 import { connectedSince } from './connectedApps';
 import type { Agent } from './gateway';
 
-const MAX_PAUSED = 500;
 const MAX_CHOICES = 1000;
 export const BUILT_IN = ['find_tools', 'request_access', 'wait_for', 'run_action'];
 
@@ -50,7 +49,9 @@ export async function toolsForAgent(
 }
 
 export async function usableActions(ctx: QueryCtx, person: Doc<'people'>, agent: Agent) {
-  const tools = await toolsForAgent(ctx, { person, agent, tools: await visibleTools(ctx) });
+  const access = await accessOf(ctx, person);
+  const held = (await visibleTools(ctx)).filter(({ _id }) => access.has(_id));
+  const tools = await toolsForAgent(ctx, { person, agent, tools: held });
   const seen = new Set<string>();
   return tools
     .flatMap(({ actions }) => actions)
@@ -62,11 +63,9 @@ export async function findAction(
   { person, agent }: { person: Doc<'people'>; agent: Agent },
   name: string,
 ) {
-  const paused = await ctx.db
-    .query('tools')
-    .withIndex('by_status', (q) => q.eq('status', 'paused'))
-    .take(MAX_PAUSED);
-  const tools = [...(await visibleTools(ctx)), ...paused].filter((tool) => name.startsWith(`${tool.slug}_`));
+  const slugs = name.split('_').map((_, index, parts) => parts.slice(0, index).join('_'));
+  const named = await Promise.all(slugs.map((slug) => toolCalled(ctx, slug)));
+  const tools = named.filter((tool) => tool !== null).filter(({ status }) => status !== 'draft');
   const called = (await toolsForAgent(ctx, { person, agent, tools }))
     .flatMap(({ actions }) => actions)
     .filter((each) => each.name === name);

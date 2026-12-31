@@ -1,11 +1,9 @@
 'use client';
 
-import { useMutation } from 'convex/react';
-import type { FunctionReturnType } from 'convex/server';
+import { useMutation, useQuery } from 'convex/react';
 import { api } from '@/convex/_generated/api';
 import type { Id } from '@/convex/_generated/dataModel';
 import { plural } from '@/convex/lib/describe';
-import type { Differences } from '@/convex/lib/table';
 import { differences, differenceWords, tableProblem } from '@/convex/lib/table';
 import { useRun } from '@/lib/useRun';
 import { joinWords, upperFirst } from '@/lib/words';
@@ -17,29 +15,19 @@ import { Section } from '../ui/Page';
 import { Tag } from '../ui/Rows';
 import { DraftPreview } from './DraftPreview';
 import { useDraft } from './draft';
+import type { TableContent } from './lost';
+import { countLost, undoes } from './lost';
 import { PasteBox } from './PasteBox';
 
-export type TableContent = NonNullable<FunctionReturnType<typeof api.tables.get>>;
-
 const SHOWN = 8;
-
-type Change = Differences['changed'][number];
-
-const undoes = ({ columns, naming, rows }: TableContent, { name, column, to }: Change) =>
-  rows.some(({ cells, pasted }) => cells[naming] === name && pasted?.[columns.indexOf(column)] === to);
-
-function countLost({ changed, gone }: Differences, content: TableContent) {
-  const cells = changed.filter((change) => undoes(content, change));
-  const added = content.rows.filter(({ isNew, cells }) => isNew && gone.includes(cells[content.naming]));
-  return cells.length + added.length;
-}
 
 type ReplaceTableProps = { toolId: Id<'tools'>; name: string; content: TableContent; onClose: () => void };
 
 export function ReplaceTable({ toolId, name, content, onClose }: ReplaceTableProps) {
   const replace = useMutation(api.tables.replace);
   const { run, pending, problem } = useRun();
-  const { start, current } = useDraft();
+  const { start, current } = useDraft(content.columns);
+  const others = (useQuery(api.tools.whoCanUse, { toolId })?.total ?? 1) - 1;
   const cancel = <Button onClick={onClose}>Cancel</Button>;
 
   if (!current) {
@@ -78,6 +66,14 @@ export function ReplaceTable({ toolId, name, content, onClose }: ReplaceTablePro
               {lost === 1 ? 'it' : 'them'}.
             </Hint>
           )}
+          {found.newColumns.length > 0 && (
+            <Hint>
+              <span className="font-medium">New: {joinWords(found.newColumns)}.</span>
+              {others > 0 &&
+                ` ${plural(others, 'other person has', 'other people have')} this table and will see it too.`}
+            </Hint>
+          )}
+          {found.goneColumns.length > 0 && <p>No longer there: {joinWords(found.goneColumns)}</p>}
           {found.changed.length > 0 && (
             <Paged label="Pages of changes" items={found.changed} size={SHOWN}>
               {(shown) => (
@@ -93,8 +89,8 @@ export function ReplaceTable({ toolId, name, content, onClose }: ReplaceTablePro
               )}
             </Paged>
           )}
-          {found.added.length > 0 && <p className="line-clamp-3">New: {joinWords(found.added)}</p>}
-          {found.gone.length > 0 && <p className="line-clamp-3">Gone: {joinWords(found.gone)}</p>}
+          {found.added.length > 0 && <p className="line-clamp-3">New rows: {joinWords(found.added)}</p>}
+          {found.gone.length > 0 && <p className="line-clamp-3">Rows gone: {joinWords(found.gone)}</p>}
         </div>
       </Section>
       <Problem>{wrong ?? problem}</Problem>

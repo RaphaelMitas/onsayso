@@ -79,7 +79,7 @@ Good to know before real use:
 
 ## Tables
 
-Anyone can paste cells from Excel or Google Sheets, or a CSV file, under "Add a tool". The table is open to nobody else until its owner opens it. AI apps look things up in it and, if the owner allows it, change a cell or add a row. The person sees the old and the new value and says yes first. The most is 2,000 rows.
+Anyone can add a table under "Add a tool": paste cells from Excel or Google Sheets, or pick an .xlsx or .csv file. Until its owner opens it, others only find its name and one line about what it is for, never headings or cells. AI apps look things up in it. Before they change a cell or add a row, the person sees the old and the new value and says yes. The owner can also change it by hand. Columns that look personal or secret start left out, but this is only a guess from headings and patterns. The most is 2,000 rows.
 
 ## Office tools
 

@@ -22,7 +22,7 @@ export type CheckStatus = Infer<typeof schema.tables.checks.validator>['status']
 type CheckCard = {
   id: Id<'checks'>;
   status: CheckStatus;
-  tool: { id: Id<'tools'>; slug: string; name: string };
+  tool: { id: Id<'tools'>; slug: string; name: string; isTable: boolean };
   title: string;
   confirmLabel: string;
   yesLabel: string;
@@ -113,7 +113,7 @@ async function checkCard(ctx: QueryCtx, check: Doc<'checks'>): Promise<CheckCard
   return {
     id: check._id,
     status: check.status,
-    tool: { id: tool._id, slug: tool.slug, name: tool.name },
+    tool: { id: tool._id, slug: tool.slug, name: tool.name, isTable: tool.kind === 'table' },
     title: action.title,
     confirmLabel: label,
     yesLabel: action.confirmLabel ? label : action.title,

@@ -209,7 +209,7 @@ export default defineSchema({
   })
     .index('by_slug', ['slug'])
     .index('by_owner', ['ownerId'])
-    .index('by_status', ['status'])
+    .index('by_status', ['status', 'kind'])
     .index('by_key', ['keyHash'])
     .index('by_connector', ['connectorId']),
 
@@ -224,9 +224,10 @@ export default defineSchema({
     inputSchema: v.string(),
     remoteName: v.string(),
     confirmLabel: v.optional(v.string()),
+    ofTable: v.optional(v.literal(true)),
   })
     .index('by_tool', ['toolId', 'name'])
-    .searchIndex('search_title', { searchField: 'title', filterFields: ['enabled'] }),
+    .searchIndex('search_title', { searchField: 'title', filterFields: ['enabled', 'ofTable'] }),
 
   grants: defineTable({
     toolId: v.id('tools'),

@@ -1,5 +1,4 @@
 import { plural } from './describe';
-import { maskedText } from './mask';
 import { fold } from './matching';
 
 export type Table = { columns: string[]; rows: string[][] };
@@ -7,15 +6,15 @@ export type TableLimits = { rows: number; letters: number };
 
 export const TABLE_LIMITS: TableLimits = { rows: 2000, letters: 1_000_000 };
 export const MAX_CELL = 500;
+export const MAX_NAME = 60;
+export const MAX_PURPOSE = 120;
+export const FIRST_LINES = 8;
 const MAX_COLUMNS = 30;
 const MAX_HEADING = 60;
-const MAX_KEY = 40;
 
 const NUMBER = /^[\d\s.,:%€$£+-]*\d[\d\s.,:%€$£+-]*$/;
-const EMAIL = /^\S+@\S+\.\S+$/;
-const PHONE = /^(\+|0)[\d\s()/.-]{6,}$/;
-const ABOUT_PEOPLE =
-  /mail|phone|mobile|telefon|handy|birth|geburt|home address|anschrift|salary|gehalt|wage|lohn|sick|krank|religion|gender|geschlecht/i;
+export const EMAIL = /\S+@\S+\.\S+/;
+export const PHONE = /^(\+|0)[\d\s()/.-]{6,}$/;
 
 export const isNumber = (text: string) => NUMBER.test(text) && !PHONE.test(text);
 const count = (total: number) => total.toLocaleString('en');
@@ -46,12 +45,16 @@ function linesOf(text: string, separator: string) {
   return lines.filter((line) => line.some(Boolean));
 }
 
+function isTable(lines: string[][]) {
+  const start = lines.findIndex((line) => line.length > 1);
+  const body = lines.slice(start);
+  return start !== -1 && (start === 0 || body.length > 1) && body.every((line) => line.length > 1);
+}
+
 function cellsIn(text: string) {
-  const plain = text.replace(/\r\n?/g, '\n');
+  const plain = text.replace(/\r\n?/g, '\n').replace(/^sep=.\n/, '');
   if (plain.includes('\t')) return linesOf(plain, '\t');
-  const readings = [';', ','].map((separator) => linesOf(plain, separator));
-  const even = readings.filter(([first, ...rest]) => first?.length > 1 && rest.every((line) => line.length > 1));
-  return even[0] ?? linesOf(plain, '\n');
+  return [';', ','].map((separator) => linesOf(plain, separator)).find(isTable) ?? linesOf(plain, '\n');
 }
 
 function headingsFrom(cells: string[]) {
@@ -65,19 +68,26 @@ function headingsFrom(cells: string[]) {
   });
 }
 
-const looksLikeHeadings = (first: string[]) =>
-  first.filter(Boolean).length > first.length / 2 && !first.some(isNumber) && !first.some((cell) => EMAIL.test(cell));
+const filled = (line: string[]) => line.filter(Boolean).length;
 
-export function readTable(text: string, withHeadings?: boolean): Table & { hasHeadings: boolean } {
+function headingRowIn(lines: string[][]) {
+  const width = Math.max(0, ...lines.map(filled));
+  const row = lines.slice(0, FIRST_LINES).findIndex((line) => filled(line) * 2 > width);
+  return row === -1 || lines[row].some((cell) => isNumber(cell) || EMAIL.test(cell)) ? null : row;
+}
+
+export function readTable(text: string, wanted?: number | null) {
   const lines = cellsIn(text);
-  const width = Math.max(0, ...lines.map((line) => line.length));
-  const used = Array.from({ length: width }, (_, index) => index).filter((index) => lines.some((line) => line[index]));
-  const [first = [], ...rest] = lines.map((line) => used.map((index) => line[index] ?? ''));
-  const hasHeadings = withHeadings ?? looksLikeHeadings(first);
+  const headingRow = wanted === undefined ? headingRowIn(lines) : wanted;
+  const body = lines.slice(headingRow ?? 0);
+  const width = Math.max(0, ...body.map((line) => line.length));
+  const used = Array.from({ length: width }, (_, index) => index).filter((index) => body.some((line) => line[index]));
+  const all = body.map((line) => used.map((index) => line[index] ?? ''));
   return {
-    hasHeadings,
-    columns: headingsFrom(hasHeadings ? first : first.map(() => '')),
-    rows: hasHeadings ? rest : [first, ...rest].filter((row) => row.length > 0),
+    lines: lines.slice(0, FIRST_LINES).map((line) => line.filter(Boolean).join(', ')),
+    headingRow,
+    columns: headingsFrom(headingRow === null ? used.map(() => '') : (all[0] ?? [])),
+    rows: headingRow === null ? all : all.slice(1),
   };
 }
 
@@ -108,29 +118,6 @@ export function namingIn({ columns, rows }: Table) {
     return cells.every(Boolean) && !cells.every(isNumber) && new Set(cells).size === cells.length;
   });
   return Math.max(0, names);
-}
-
-export function keysFor(columns: string[]) {
-  const used = new Set<string>();
-  return columns.map((heading, index) => {
-    const plain = fold(heading.replaceAll('ß', 'ss')).replace(/[^a-z0-9]+/g, '_');
-    const base = plain.replace(/^_+|_+$/g, '').slice(0, MAX_KEY) || `column_${index + 1}`;
-    let key = base;
-    for (let next = 2; used.has(key); next += 1) key = `${base}_${next}`;
-    used.add(key);
-    return key;
-  });
-}
-
-export function careFor({ columns, rows }: Table) {
-  return columns.map((heading, index) => {
-    const cells = rows.map((row) => row[index]).filter(Boolean);
-    if (maskedText(`${heading}: x`) !== `${heading}: x` || cells.some((cell) => maskedText(cell) !== cell)) {
-      return 'secret' as const;
-    }
-    const personal = cells.filter((cell) => EMAIL.test(cell) || PHONE.test(cell)).length;
-    return ABOUT_PEOPLE.test(heading) || personal * 2 > cells.length ? ('people' as const) : null;
-  });
 }
 
 export const sizeWords = ({ columns, rows }: Table) =>
@@ -177,8 +164,8 @@ export function differenceWords({ changed, added, gone, newColumns, goneColumns 
     changed.length > 0 && `${plural(changed.length, 'cell', 'cells')} changed`,
     added.length > 0 && `${plural(added.length, 'row', 'rows')} new`,
     gone.length > 0 && `${plural(gone.length, 'row', 'rows')} gone`,
-    newColumns.length > 0 && `new: ${newColumns.join(', ')}`,
-    goneColumns.length > 0 && `no longer there: ${goneColumns.join(', ')}`,
+    newColumns.length > 0 && `${plural(newColumns.length, 'column', 'columns')} new`,
+    goneColumns.length > 0 && `${plural(goneColumns.length, 'column', 'columns')} gone`,
   ]
     .filter(Boolean)
     .join(', ');

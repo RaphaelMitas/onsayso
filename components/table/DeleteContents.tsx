@@ -17,24 +17,24 @@ export function DeleteContents({ tool }: { tool: ToolDetails }) {
   const confirm = () =>
     run(async () => {
       await clear({ toolId: tool.id });
-      notify(`The rows of ${tool.name} are deleted`);
+      notify(`${tool.name} is empty now`);
     });
   return (
     <Row
-      title="Delete all rows"
+      title="Delete what is in it"
       meta="For example when something was pasted that should not be here."
       aside={<Button onClick={() => setAsking(true)}>Delete</Button>}
     >
       {asking && (
         <ConfirmDialog
-          title={`Delete all rows of ${tool.name}?`}
-          confirm="Delete all rows"
+          title={`Delete everything in ${tool.name}?`}
+          confirm="Delete everything"
           danger
           onConfirm={confirm}
           onClose={() => setAsking(false)}
           {...state}
         >
-          <p>They are gone for good, also for you. You can paste a new version afterwards.</p>
+          <p>The headings and all rows are gone for good, also for you. You can paste a new version afterwards.</p>
           <p className="text-soft">
             What AI apps already sent stays in each person’s record until it is deleted there.
           </p>

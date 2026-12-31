@@ -1,3 +1,4 @@
+import type { Doc } from '@/convex/_generated/dataModel';
 import type { Level } from '@/convex/lib/access';
 import { levelWords, plural } from '@/convex/lib/describe';
 
@@ -19,6 +20,13 @@ const list = new Intl.ListFormat('en-GB');
 export const upperFirst = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 export const asSentence = (text: string) => (/[^.!?…]$/.test(text) ? `${text}.` : text);
+
+type About = { kind: Doc<'tools'>['kind']; description: string };
+
+export function aboutTool({ kind, description }: About, owner: string | null) {
+  if (kind !== 'table') return asSentence(description);
+  return description ? `${firstName(owner ?? 'The owner')} says it is for: “${asSentence(description)}”` : 'A table.';
+}
 
 export const joinWords = (words: string[]) => list.format(words);
 

@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 import { askWords } from '@/convex/lib/actionAdvice';
 import { useViewer } from '../shell/viewer';
 import { CopyButton } from '../ui/Copy';
@@ -9,9 +10,9 @@ import type { ToolDetails } from './WhyChain';
 
 const MAX_EXAMPLES = 3;
 
-type TryItProps = { tool: ToolDetails; examples?: string[] };
+type TryItProps = { tool: ToolDetails; examples?: string[]; aside?: ReactNode };
 
-export function TryIt({ tool, examples: given = tool.examples }: TryItProps) {
+export function TryIt({ tool, examples: given = tool.examples, aside }: TryItProps) {
   const { me } = useViewer();
   const fromActions = tool.actions
     .filter((action) => action.enabled && (action.level === 'look' || tool.level === 'change'))
@@ -21,6 +22,7 @@ export function TryIt({ tool, examples: given = tool.examples }: TryItProps) {
   return (
     <Section
       title="Try it with your AI app"
+      aside={aside}
       note={
         me.hasAgent ? (
           'Copy one of these into a chat.'

@@ -3,13 +3,14 @@ import type { Doc, Id } from './_generated/dataModel';
 import type { QueryCtx } from './_generated/server';
 import { internalMutation, internalQuery } from './_generated/server';
 import type { Level } from './lib/access';
-import { covers } from './lib/access';
+import { accessOf, covers } from './lib/access';
 import { agoWords, levelWords } from './lib/describe';
 import { appLink } from './lib/links';
 import { pausedProblem } from './lib/pause';
 import { nameOf } from './lib/present';
 import { refuse } from './lib/refuse';
 import { loadSettings } from './lib/settings';
+import { isOthersTable, saidBy } from './lib/tableWords';
 import { gapWords, gapsIn, labelOf, readInput, readSchema, wrongIn } from './lib/input';
 import { ruleOn } from './lib/gateway';
 import { scoreOf, termsOf } from './lib/ownWords';
@@ -166,7 +167,11 @@ export const find = internalQuery({
     const person = await ctx.db.get('people', personId);
     if (!person) return [];
     const wanted = termsOf(words);
-    const tools = await toolsForAgent(ctx, { person, agent: calling, tools: await visibleTools(ctx) });
+    const access = await accessOf(ctx, person);
+    const near = (await visibleTools(ctx)).filter(
+      (tool) => !isOthersTable(tool, person) || access.has(tool._id) || scoreOf(wanted, fieldsToFind(tool, [])) > 0,
+    );
+    const tools = await toolsForAgent(ctx, { person, agent: calling, tools: near });
     const rows = tools.map(({ tool, held, actions }) => {
       const enabled = actions.filter(({ action }) => action.enabled).map(({ action }) => action);
       return { tool, held, actions, score: scoreOf(wanted, fieldsToFind(tool, enabled)) };
@@ -179,7 +184,7 @@ export const find = internalQuery({
         return {
           tool: tool.slug,
           name: tool.name,
-          description: tool.description,
+          description: tool.kind === 'table' ? saidBy(owner, tool) : tool.description,
           access: held ? `open: ${levelWords[held]}` : 'locked',
           decides: owner,
           actions: actions.map((each) => actionCard(each, person.name, owner)),
