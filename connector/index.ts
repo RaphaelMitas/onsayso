@@ -151,8 +151,8 @@ async function endFor(error: unknown) {
 }
 
 const beat = async () => await client.mutation(api.connectors.heartbeat, { key });
-await beat().catch(async (error: unknown) => await (error instanceof ConvexError ? endFor(error) : stop(error)));
 sayGoodbye = async () => await client.mutation(api.connectors.goodbye, { key });
+await beat().catch(async (error: unknown) => await (error instanceof ConvexError ? endFor(error) : stop(error)));
 
 const office = openOffice({
   config,

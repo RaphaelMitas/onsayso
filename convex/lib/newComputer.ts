@@ -42,7 +42,7 @@ export async function tellOfNewComputer(
     {
       subject: `${office} may run on another computer now, and its tools are off`,
       lines: [
-        `${name} made a new command for the office connector ${office}, and a computer used it.`,
+        `${name} made a new command for the office computer ${office}, and a computer used it.`,
         'If you did not expect this, leave the tools off and ask. A wrong computer could read what is sent and give false answers.',
       ],
       quote: {

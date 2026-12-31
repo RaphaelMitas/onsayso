@@ -56,7 +56,7 @@ describe('sharing an address', () => {
     const lines = ['1', PHONES, '1', '1', 'name', 'Phones', 'Look up a number', ''];
     const { said, asked, saved } = await talk(lines, () => new Response('Reception: 100'));
     expect(asked.map(({ method, url }) => [method, url])).toEqual([['GET', PHONES]]);
-    expect(said).toContain('http://phones.local/find?name=reception');
+    expect(said).toContain('reception  http://phones.local/find?name=[reception]');
     expect(said).toContain('Nothing changes');
     expect(said.at(-1)).toBe('(stay?) Now press Add in your browser.');
     expect(saved.tools).toMatchObject([

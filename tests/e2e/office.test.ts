@@ -85,7 +85,7 @@ base('one copied command brings an office tool in, and it can be tried right the
     await jonas.goto('/tools/shelf?tab=settings');
     await jonas.getByRole('button', { name: 'Remove', exact: true }).click();
     await jonas.getByRole('button', { name: 'Remove it' }).click();
-    await expect(jonas.getByText('Shelf is removed')).toBeVisible();
+    await expect(jonas.getByRole('region', { name: 'Notifications' })).toContainText('Shelf is removed');
     await expect(jonas.getByRole('link', { name: 'Shelf', exact: true })).toHaveCount(0);
   } finally {
     again.stop();

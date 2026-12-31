@@ -53,34 +53,30 @@ export function ActionPicker({ actions, chosen, onChange }: ActionPickerProps) {
 
   return (
     <div className="grid gap-3">
-      {!isShort && (
-        <>
-          <SearchField label={`Search all ${actions.length} actions`} value={text} onValueChange={setText} />
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            {words ? (
-              <p aria-live="polite" className="text-soft">
-                {found.length} of {actions.length} match
-              </p>
-            ) : (
-              <Segmented<View>
-                label="Which actions to show"
-                value={view}
-                onChange={setView}
-                options={[
-                  ...(everyday.length > 0
-                    ? [{ value: 'everyday' as const, label: `Suggested ${everyday.length}` }]
-                    : []),
-                  { value: 'all', label: `All ${actions.length}` },
-                  { value: 'picked', label: `Picked ${picked.length}` },
-                ]}
-              />
-            )}
-            {!words && view === 'everyday' && unpicked.length > 0 && (
-              <Button onClick={pickEveryday}>Pick all suggested</Button>
-            )}
-          </div>
-        </>
-      )}
+      <div hidden={isShort}>
+        <SearchField label={`Search all ${actions.length} actions`} value={text} onValueChange={setText} />
+      </div>
+      <div hidden={isShort} className="flex flex-wrap items-center justify-between gap-2">
+        {words ? (
+          <p aria-live="polite" className="text-soft">
+            {found.length} of {actions.length} match
+          </p>
+        ) : (
+          <Segmented<View>
+            label="Which actions to show"
+            value={view}
+            onChange={setView}
+            options={[
+              ...(everyday.length > 0 ? [{ value: 'everyday' as const, label: `Suggested ${everyday.length}` }] : []),
+              { value: 'all', label: `All ${actions.length}` },
+              { value: 'picked', label: `Picked ${picked.length}` },
+            ]}
+          />
+        )}
+        {!words && view === 'everyday' && unpicked.length > 0 && (
+          <Button onClick={pickEveryday}>Pick all suggested</Button>
+        )}
+      </div>
       {found.length === 0 ? (
         <Empty>{words ? 'No action matches. Try another word.' : 'Nothing picked yet.'}</Empty>
       ) : (

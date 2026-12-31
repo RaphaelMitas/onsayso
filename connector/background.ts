@@ -135,20 +135,15 @@ export function openBackground(config: string) {
   const { platform } = process;
   if (platform !== 'darwin' && platform !== 'linux') return null;
   const way = platform === 'darwin' ? onMac(label, program) : onLinux(label, program);
-  const { path, text, log, note, isRunning, begin, pause, remove } = way;
   return {
-    log,
-    note,
-    isRunning,
-    pause,
-    remove,
-    isOn: () => existsSync(path),
+    ...way,
+    isOn: () => existsSync(way.path),
     start: async () => {
-      mkdirSync(dirname(path), { recursive: true });
-      writeFileSync(path, text, { mode: 0o600 });
-      await begin();
+      mkdirSync(dirname(way.path), { recursive: true });
+      writeFileSync(way.path, way.text, { mode: 0o600 });
+      await way.begin();
       await wait(SETTLE_MS);
-      return await isRunning();
+      return await way.isRunning();
     },
   };
 }

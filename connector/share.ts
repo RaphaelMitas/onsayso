@@ -146,7 +146,7 @@ export function openSharing({ terminal, office, mcpAddress, isSlugFree, offerToS
     if (parts.length === 0) return [];
     const picked = await choose(
       'Which part changes? The AI app fills it in each time.',
-      [...parts.map((part) => shownWith(address, part)), 'Nothing changes'],
+      [...parts.map((part) => `${bold(plain(part.value))}  ${shownWith(address, part)}`), 'Nothing changes'],
       { isMany: true },
     );
     const changing: Changing[] = [];

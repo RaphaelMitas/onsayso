@@ -114,7 +114,7 @@ export const save = internalMutation({
     const known = (await ctx.db.query('connectors').take(MAX_CONNECTORS)).filter(({ revoked }) => !revoked);
     if (known.some((connector) => slugOf(connector.name) === slugOf(called))) {
       refuse(
-        'There is already a connector with this name or a very similar one. Use its button, or choose another name.',
+        'There is already a computer with this name or a very similar one. Use its button, or choose another name.',
       );
     }
     const connectorId = await ctx.db.insert('connectors', { name: called, keyHash, revoked: false, offers: [] });
@@ -150,7 +150,7 @@ export const goodbye = mutation({
 });
 
 async function connectorToChange(ctx: QueryCtx, connectorId: Id<'connectors'>) {
-  const connector = (await ctx.db.get('connectors', connectorId)) ?? refuse('This connector no longer exists.');
+  const connector = (await ctx.db.get('connectors', connectorId)) ?? refuse('This computer is no longer connected.');
   if (env.DEMO_JWKS && connector.name === DEMO_OFFICE) refuse('The demo needs this connector.');
   return connector;
 }
@@ -160,7 +160,7 @@ export const replaceKey = internalMutation({
   handler: async (ctx, { connectorId, keyHash }): Promise<Id<'connectors'>> => {
     const admin = await requireAdmin(ctx);
     const connector = await connectorToChange(ctx, connectorId);
-    if (connector.revoked) refuse('This connector no longer exists.');
+    if (connector.revoked) refuse('This computer is no longer connected.');
     await ctx.db.patch('connectors', connectorId, { keyHash, lastSeenAt: undefined });
     await waitForCommand(ctx, connectorId);
     await pauseForNewComputer(ctx, admin, await toolsThrough(ctx, connectorId));
@@ -286,7 +286,7 @@ async function turnOn(
   for (const { remoteName, level, check } of choices) {
     const row = rows.get(remoteName);
     const offered = offer.actions.find(({ name }) => name === remoteName);
-    if (!row || !offered) refuse('The connector no longer offers one of these actions.');
+    if (!row || !offered) refuse('The office computer no longer offers one of these actions.');
     await ctx.db.patch('actions', row._id, { level, check, enabled: true });
     if (level === 'look' && offered.level === 'change') loosened.push(row.title);
   }
@@ -306,9 +306,9 @@ export const addTool = mutation({
   ): Promise<{ slug: string; ownerHasAccess: boolean }> => {
     const admin = await requireAdmin(ctx);
     const connector = await ctx.db.get('connectors', connectorId);
-    if (!connector || connector.revoked) refuse('This connector no longer exists.');
+    if (!connector || connector.revoked) refuse('This computer is no longer connected.');
     const offer = connector.offers.find((candidate) => candidate.slug === slug);
-    if (!offer) refuse('The connector no longer offers this tool.');
+    if (!offer) refuse('The office computer no longer offers this tool.');
     const owner = await ctx.db.get('people', ownerId);
     if (owner?.status !== 'active') refuse('Choose someone who is active.');
 

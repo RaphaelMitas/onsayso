@@ -178,7 +178,7 @@ export function openOffice({ config: first, announce, save, say }: Way) {
         return await server.call(entry.names[job.action], input, offered.level);
       }
       const action = config.tools.find(isWanted)?.actions.find((candidate) => candidate.name === job.action);
-      if (!action) return { ok: false, problem: 'The connector does not offer this action.' };
+      if (!action) return { ok: false, problem: 'The office computer does not offer this action.' };
       try {
         const env = { ...process.env, ...config.secrets };
         return await send(requestFor(action, { input, person: job.person, env }), action.level);

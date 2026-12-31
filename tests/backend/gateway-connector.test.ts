@@ -82,7 +82,7 @@ describe('tools behind the office connector', () => {
     const jobId = await nextJob();
     await t.mutation(internal.jobs.expire, { jobId });
     expect(await t.mutation(api.jobs.claim, { key, jobId })).toBeNull();
-    expect((await answer).text).toContain('office connector is offline');
+    expect((await answer).text).toContain('office computer is offline');
   });
 
   test('a wrong, foreign or revoked key gets nothing', async () => {

@@ -74,7 +74,7 @@ describe('the command from the app', () => {
 test('a name that is taken is refused, and a command nobody used is gone after an hour', async () => {
   vi.useFakeTimers();
   const { t, as, card } = await newOffice();
-  await expect(as('jonas').action(api.connectors.create, { name: ' berlin ' })).rejects.toThrow('already a connector');
+  await expect(as('jonas').action(api.connectors.create, { name: ' berlin ' })).rejects.toThrow('already a computer');
   await t.finishAllScheduledFunctions(vi.runAllTimers);
   expect(await card()).toBeUndefined();
 });

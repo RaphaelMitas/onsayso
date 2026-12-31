@@ -53,7 +53,9 @@ export function readAddress(line: string): Address {
 
 export const shownWith = ({ origin, parts }: Address, marked?: Part) =>
   origin +
-  parts.map((part) => part.before + (part === marked ? bold(part.value) : part.isSecret ? '…' : part.text)).join('');
+  parts
+    .map((part) => part.before + (part === marked ? bold(`[${part.value}]`) : part.isSecret ? '…' : part.text))
+    .join('');
 
 type About = Pick<ActionConfig, 'name' | 'title' | 'headersFromEnv'>;
 

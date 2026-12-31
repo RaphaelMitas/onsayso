@@ -19,7 +19,7 @@ const NOT_TRUSTED = [
   'ERR_TLS_CERT_ALTNAME_INVALID',
 ];
 const TRUST_IT =
-  'If your company has its own certificate, set NODE_EXTRA_CA_CERTS to that file before you start the connector.';
+  'If your company has its own certificate, set NODE_EXTRA_CA_CERTS to that file before you start it again.';
 
 const asText = (value: unknown) =>
   value === undefined ? '' : typeof value === 'string' ? value : JSON.stringify(value);
@@ -56,7 +56,7 @@ export function fillBody(template: Json, input: Input): unknown {
 function secretHeaders(action: ActionConfig, env: Record<string, string | undefined>) {
   return Object.entries(action.headersFromEnv).map(([header, variable]): [string, string] => {
     const value = env[variable];
-    if (!value) throw new Error(`${variable} is missing on the connector.`);
+    if (!value) throw new Error(`${variable} is missing on the office computer.`);
     if (!/^[\t\x20-\x7e\x80-\xff]+$/.test(value)) throw new Error(`${variable} has signs that cannot be sent.`);
     return [header, value];
   });
@@ -87,10 +87,11 @@ function codeOf(error: unknown) {
 
 export function neverSent(error: unknown) {
   const code = codeOf(error);
-  if (NEVER_ARRIVED.includes(code)) return { problem: 'The connector cannot reach the tool, so nothing happened.' };
+  if (NEVER_ARRIVED.includes(code))
+    return { problem: 'The office computer cannot reach the tool, so nothing happened.' };
   if (!NOT_TRUSTED.includes(code)) return null;
   return {
-    problem: 'The connector does not trust the certificate of the tool, so nothing happened.',
+    problem: 'The office computer does not trust the certificate of the tool, so nothing happened.',
     detail: TRUST_IT,
   };
 }

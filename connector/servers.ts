@@ -143,7 +143,7 @@ export function openServer(run: Run) {
     },
     call: async (tool: string, input: Record<string, unknown>, level: 'look' | 'change'): Promise<Outcome> => {
       const client = await connected().catch(() => null);
-      if (!client) return { ok: false, problem: 'The connector cannot start this tool, so nothing happened.' };
+      if (!client) return { ok: false, problem: 'The office computer cannot start this tool, so nothing happened.' };
       try {
         return outcomeFrom(
           await client.callTool({ name: tool, arguments: input }, { timeout: TOOL_ANSWERS_WITHIN_MS }),
