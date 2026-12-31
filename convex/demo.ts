@@ -56,7 +56,8 @@ async function clear(ctx: MutationCtx) {
     if (connector.name !== DEMO_OFFICE) await ctx.db.delete('connectors', connector._id);
   }
   for (const table of tables.filter((name) => name !== 'connectors')) {
-    for (const row of await ctx.db.query(table).take(CLEAR_LIMIT)) await ctx.db.delete(table, row._id);
+    const rows = await ctx.db.query(table).take(CLEAR_LIMIT);
+    await Promise.all(rows.map((row) => ctx.db.delete(table, row._id)));
   }
 }
 
@@ -68,7 +69,7 @@ async function fillRefunds(ctx: MutationCtx, action: Doc<'actions'>, personId: I
   const refunds = demoRefunds.flatMap(({ daysAgo, refunds: ofDay }) =>
     ofDay.map(([amount, rider], index) => ({ amount, rider, ago: daysAgo * DAY - index * BETWEEN_REFUNDS_MS })),
   );
-  for (const [index, { amount, rider, ago }] of refunds.entries()) {
+  const inserts = refunds.map(async ({ amount, rider, ago }, index) => {
     const input = { ride: String(FIRST_REFUND_RIDE + index), rider, amount };
     await ctx.db.insert('calls', {
       personId,
@@ -85,7 +86,8 @@ async function fillRefunds(ctx: MutationCtx, action: Doc<'actions'>, personId: I
       confirmedAt: Date.now() - ago,
       status: 'done',
     });
-  }
+  });
+  await Promise.all(inserts);
 }
 
 async function fill(ctx: MutationCtx, wiring?: Map<string, Wiring>) {

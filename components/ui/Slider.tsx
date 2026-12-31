@@ -24,6 +24,7 @@ export function Slider<T>({ label, stops, value, read, tick, onChange, above }: 
       step={1}
       largeStep={2}
       value={index}
+      format={(position) => read(stops[position])}
       onValueChange={(next) => onChange(stops[next])}
       className="px-3"
     >
@@ -41,7 +42,6 @@ export function Slider<T>({ label, stops, value, read, tick, onChange, above }: 
           <SliderIndicator className="h-full rounded-full bg-accent" />
           <SliderThumb
             aria-label={label}
-            aria-valuetext={read(value)}
             className="size-6 rounded-full border-2 border-accent bg-raised shadow-sm has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent"
           />
         </SliderTrack>
