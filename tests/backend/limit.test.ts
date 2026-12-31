@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import { api } from '@/convex/_generated/api';
 import type { Limit, Use } from '@/convex/lib/limitRule';
-import { amountOf, judgePast, limitFieldsOf, overLimit, unitOf } from '@/convex/lib/limitRule';
+import { amountOf, judgePast, limitFieldsOf, overLimit } from '@/convex/lib/limitRule';
+import { loosens } from '@/convex/lib/changeWords';
 import { newCompanyWithAgents } from './agent';
 
 const HOUR = 60 * 60_000;
@@ -89,7 +90,6 @@ describe('what counts together', () => {
     at: now,
     person: 'greta',
     amount: 20,
-    currency: null,
     about: about('a'),
     state: 'ahead',
     ...change,
@@ -97,7 +97,7 @@ describe('what counts together', () => {
 
   test('the same rider adds up, also when a colleague asks, and a new day starts after 24 hours', () => {
     const before = use({ at: now - HOUR, person: 'selin', amount: 40 });
-    expect(overLimit(limit, use({}), [before])).toMatchObject({ type: 'together', sum: 60 });
+    expect(overLimit(limit, use({}), [before])).toEqual({ type: 'together', field: 'rider' });
     expect(overLimit(limit, use({ about: about('b') }), [before])).toBeNull();
     expect(overLimit(limit, use({}), [{ ...before, at: now - 24 * HOUR }])).toBeNull();
   });
@@ -106,7 +106,7 @@ describe('what counts together', () => {
     const five = Array.from({ length: 5 }, (_, index) =>
       use({ at: now - 23 * HOUR + index, amount: 1, about: about(`other ${index}`) }),
     );
-    expect(overLimit(limit, use({}), five)).toMatchObject({ type: 'count', number: 6 });
+    expect(overLimit(limit, use({}), five)).toEqual({ type: 'count' });
     expect(overLimit(limit, use({ person: 'selin' }), five)).toBeNull();
   });
 
@@ -135,7 +135,6 @@ describe('everyone together', () => {
     at: index,
     person: `person ${index}`,
     amount: 50,
-    currency: null,
     about: [{ field: 'rider', value: String(index) }],
     state: 'ahead',
     ...change,
@@ -155,67 +154,13 @@ describe('everyone together', () => {
   });
 });
 
-describe('currency', () => {
-  const schemaWith = (hint: string) =>
-    JSON.stringify({
-      type: 'object',
-      properties: {
-        amount: { type: 'integer', description: hint },
-        currency: { type: 'string' },
-        customer: { type: 'string' },
-      },
-      required: ['amount', 'currency', 'customer'],
-    });
-  const inEuros = { ...limit, currency: 'EUR' };
-  const use = (currency: string | null): Use => ({
-    at: 1,
-    person: 'greta',
-    amount: 20,
-    currency,
-    about: [{ field: 'customer', value: 'a' }],
-    state: 'ahead',
-  });
-
-  test('only the currency of the limit goes ahead', () => {
-    expect(overLimit(inEuros, use('EUR'), [])).toBeNull();
-    for (const other of ['USD', '']) expect(overLimit(inEuros, use(other), [])).toEqual({ type: 'currency' });
-    expect(overLimit(limit, use('EUR'), [])).toEqual({ type: 'currency' });
-    expect(overLimit(inEuros, use('EUR'), [use('USD')])).toMatchObject({ type: 'unclear' });
-  });
-
-  test('the unit says the currency, and when the smallest unit is meant', () => {
-    expect(unitOf(schemaWith('How much'), inEuros)).toBe('EUR');
-    expect(unitOf(schemaWith('Amount in cents'), inEuros)).toBe('EUR cents');
-    expect(unitOf(schemaWith('Amount in the smallest currency unit'), inEuros)).toBe('in the smallest unit of EUR');
-  });
-
-  test('the owner has to fix one, and an AI app can’t use another', async () => {
-    const { t, as, refund, pay, call } = await companyWithLimit();
-    await t.run(async (ctx) => await ctx.db.patch('actions', refund, { inputSchema: currencySchema }));
-    const save = async (currency?: string) =>
-      await as('selin').mutation(api.tools.updateAction, {
-        actionId: refund,
-        check: 'limit',
-        limit: { ...limit, currency },
-      });
-    await expect(save()).rejects.toThrow('Choose the currency');
-    await save('eur');
-    const small = { ...jule, amount: '14.20' };
-    expect((await pay(small)).text).toContain('Missing: currency');
-    expect((await call('billing_create_refund', { ...small, currency: 'KWD' })).text).toContain(
-      'Only EUR can go ahead',
-    );
-    expect((await call('billing_create_refund', { ...small, currency: 'EUR' })).failed).toBe(false);
-  });
-});
-
 test('a small refund goes ahead, a big one waits for the owner and then runs once', async () => {
   const { pay, ask, inbox, decide, personId, waitingCheck, lastCalls } = await companyWithLimit();
   expect(await pay({ ...jule, amount: '14.20' })).toMatchObject({ failed: false });
   const big = { ride: '90003', rider: 'Ben Auer', amount: '380.00' };
   const refused = await pay(big);
   expect(refused.failed).toBe(true);
-  expect(refused.text).toContain('380 euros is above the limit of 50 euros.');
+  expect(refused.text).toContain('This is above the limit of 50 euros.');
   expect(refused.text).toContain('call request_access');
   expect(await waitingCheck('greta')).toBeUndefined();
 
@@ -240,7 +185,7 @@ test('splitting one refund does not get around the limit', async () => {
   const second = await pay({ ride: '90002', rider: ' ada  KERN', amount: '30.00' });
   expect(second.failed).toBe(true);
   expect(second.text).toContain(
-    'For the same rider, 30 euros went out in the last 24 hours. Together that is 60 euros',
+    'Together with what went out in 24 hours or waits for the same rider, this is above the limit of 50 euros.',
   );
 });
 
@@ -254,7 +199,7 @@ test('the number a day holds for all AI apps of a person, also when they come at
   const other = await agentOf('greta', 'Cursor');
   const last = await Promise.all([pay(small(6)), other.call('billing_create_refund', small(7))]);
   expect(last.map(({ failed }) => failed).sort()).toEqual([false, true]);
-  expect(last.find(({ failed }) => failed)?.text).toContain('This is number 4 in 24 hours. The limit is 3');
+  expect(last.find(({ failed }) => failed)?.text).toContain('Only 3 in 24 hours can go ahead for each person.');
 });
 
 test('an amount that can’t be read asks, and the AI app learns how to write it', async () => {
@@ -371,7 +316,7 @@ describe('what still waits', () => {
     await ask(big);
     const small = await pay(rest);
     expect(small.failed).toBe(true);
-    expect(small.text).toContain('120 euros already went out or wait for a yes. Together that is 160 euros');
+    expect(small.text).toContain('waits for the same ride, this is above the limit');
     expect((await pay({ ...jule, amount: '14.20' })).failed).toBe(false);
     const [request] = await inbox();
     await decide('selin', request.id, { type: 'once' });
@@ -467,27 +412,7 @@ test('the total holds across people and apps', async () => {
   const { call } = await agentOf('mira');
   expect((await call('billing_create_refund', small(5))).failed).toBe(false);
   const third = await call('billing_create_refund', small(6));
-  expect(third.text).toContain('60 euros went ahead for everyone together. The limit for that is 70 euros');
-});
-
-test('a day with more uses than can be added up asks, also when many of them were in the browser', async () => {
-  const { t, refund, pay, toolId, personId } = await companyWithLimit();
-  const call = {
-    personId: await personId('greta'),
-    toolId: await toolId('billing'),
-    actionId: refund,
-    toolName: 'Billing admin',
-    actionTitle: 'Issue refunds',
-    agent: 'Browser',
-    agentVerified: true,
-    door: 'browser' as const,
-    account: 'none' as const,
-    status: 'done' as const,
-  };
-  await t.run(async (ctx) => {
-    for (let index = 0; index < 1000; index += 1) await ctx.db.insert('calls', call);
-  });
-  expect((await pay({ ...jule, amount: '14.20' })).text).toContain('too many');
+  expect(third.text).toContain('Only 70 euros in 24 hours can go ahead for everyone together.');
 });
 
 test('the owner reads what went ahead in the last 24 hours, and nobody else does', async () => {
@@ -538,4 +463,354 @@ test('a total below one single use is refused', async () => {
   const { as, refund } = await companyWithLimit();
   const change = { actionId: refund, check: 'limit' as const, limit: { ...limit, total: 40 } };
   await expect(as('selin').mutation(api.tools.updateAction, change)).rejects.toThrow('at least as much');
+});
+
+describe('the same one never goes out twice', () => {
+  const small = { ride: '90004', rider: 'Rider 4', amount: '12.00' };
+
+  async function waitingThenRaised() {
+    const company = await companyWithLimit({ amount: 5 });
+    const { as, refund, pay, ask, inbox } = company;
+    expect((await pay(small)).failed).toBe(true);
+    const { text } = await ask(small);
+    const [request] = await inbox();
+    await as('selin').mutation(api.tools.updateAction, { actionId: refund, check: 'limit', limit });
+    return { ...company, text, request };
+  }
+
+  test.each(['12.00', '12'])('a waiting request closes when the same one, sent as %s, goes ahead', async (amount) => {
+    const { pay, inbox, request, decide, call, as } = await waitingThenRaised();
+    expect((await pay({ ...small, amount })).failed).toBe(false);
+    expect(await inbox()).toEqual([]);
+    await expect(decide('selin', request.id, { type: 'once' })).rejects.toThrow('already decided');
+    expect((await call('wait_for', { id: request.id })).text).toContain('The same one went ahead already');
+    const closed = await as('selin').query(api.requests.get, { requestId: request.id });
+    expect(closed).toMatchObject({ status: 'withdrawn', undoUntil: null });
+  });
+
+  test('it also closes when the rule is no longer a limit and the person said yes', async () => {
+    const { as, refund, pay, inbox, waitingCheck, request, runScheduled } = await waitingThenRaised();
+    await as('selin').mutation(api.tools.updateAction, { actionId: refund, check: 'always' });
+    await pay(small);
+    expect((await inbox()).map(({ id }) => id)).toEqual([request.id]);
+    const { id: checkId } = await waitingCheck('greta');
+    await as('greta').mutation(api.checks.decide, { checkId, go: true, remember: false });
+    await runScheduled();
+    expect(await inbox()).toEqual([]);
+  });
+
+  test('a yes that was not used yet ends when the same one goes ahead by itself', async () => {
+    const { t, pay, request, decide } = await waitingThenRaised();
+    await decide('selin', request.id, { type: 'once' });
+    expect((await pay({ ...small, amount: '12' })).failed).toBe(false);
+    expect(await t.run(async (ctx) => await ctx.db.query('passes').collect())).toEqual([]);
+  });
+
+  test('a held OK ends when the same one goes ahead by itself', async () => {
+    const { as, refund, pay, waitingCheck } = await companyWithLimit();
+    await as('selin').mutation(api.tools.updateAction, { actionId: refund, check: 'always' });
+    await pay(small);
+    expect(await waitingCheck('greta')).toBeDefined();
+    await as('selin').mutation(api.tools.updateAction, { actionId: refund, check: 'limit', limit });
+    expect((await pay(small)).failed).toBe(false);
+    expect(await waitingCheck('greta')).toBeUndefined();
+  });
+
+  test('raising the limit lets the one through that waits', async () => {
+    const { as, refund, pay, ask, inbox } = await companyWithLimit();
+    const big = { ride: '88121', rider: 'Theo Marten', amount: '120.00' };
+    await ask(big);
+    const higher = { ...limit, amount: 200 };
+    await as('selin').mutation(api.tools.updateAction, { actionId: refund, check: 'limit', limit: higher });
+    expect((await pay(big)).failed).toBe(false);
+    expect(await inbox()).toEqual([]);
+  });
+
+  test('a colleague can’t close it, but the owner sees that the same ride was paid', async () => {
+    const { as, agentOf, inbox, request } = await waitingThenRaised();
+    const { call } = await agentOf('selin');
+    const facts = async () => await as('selin').query(api.requests.get, { requestId: request.id });
+    expect((await facts())?.already).toBeNull();
+    expect((await call('billing_create_refund', small)).failed).toBe(false);
+    expect(await inbox()).toHaveLength(1);
+    expect((await facts())?.already).toContain('For the same ride, 12 euros already went out');
+    expect((await as('greta').query(api.requests.get, { requestId: request.id }))?.already).toBeNull();
+  });
+});
+
+describe('who reads what', () => {
+  test('no refusal says what others paid out', async () => {
+    const { pay, agentOf, as, toolId, personId, inbox } = await companyWithLimit({ total: 60 });
+    const subject = { type: 'person' as const, id: await personId('mira') };
+    await as('selin').mutation(api.grants.set, { toolId: await toolId('billing'), subject, level: 'change' });
+    await pay({ ride: '90001', rider: 'Ada Kern', amount: '37.40' });
+    const { call } = await agentOf('mira');
+    for (const rider of ['Ada Kern', 'Rider 9']) {
+      const input = { ride: '1', rider, amount: '49.00' };
+      const refused = await call('billing_create_refund', input);
+      expect(refused.failed).toBe(true);
+      expect(refused.text).not.toMatch(/37|86/);
+      const reason = 'The ride failed.';
+      const asked = { tool: 'billing', level: 'change', action: 'billing_create_refund', reason, input };
+      expect((await call('request_access', asked)).text).not.toMatch(/37|86/);
+    }
+    for (const { id } of await inbox()) {
+      const seen = await as('mira').query(api.requests.get, { requestId: id });
+      expect(JSON.stringify(seen)).not.toMatch(/37\.40|86\.40/);
+    }
+  });
+
+  test('the owner reads no sum of a person, and a decided request says nothing new', async () => {
+    const { pay, ask, inbox, as, decide } = await companyWithLimit({ perDay: 2 });
+    for (const each of [4, 5]) await pay({ ride: `9000${each}`, rider: `Rider ${each}`, amount: '10.00' });
+    await ask({ ride: '90006', rider: 'Rider 6', amount: '10.00' });
+    const [{ id: requestId }] = await inbox();
+    const seen = async () => await as('selin').query(api.requests.get, { requestId });
+    const { beyond, already } = (await seen()) ?? {};
+    expect([beyond, already]).toEqual(['Only 2 in 24 hours can go ahead for each person.', null]);
+    await decide('selin', requestId, { type: 'decline' });
+    await as('selin').query(api.tools.get, { slug: 'billing' });
+    await ask({ ride: '90006', rider: 'Rider 6', amount: '11.00' });
+    expect((await seen())?.already).toBeNull();
+  });
+});
+
+describe('many at once', () => {
+  async function filled(
+    rows: { status: 'done' | 'unknown'; door: 'agent' | 'browser'; paid: string; count: number }[],
+  ) {
+    const company = await companyWithLimit();
+    const { t, refund, personId, toolId } = company;
+    const people = await Promise.all(['mira', 'jonas', 'tomasz'].map(personId));
+    const billing = await toolId('billing');
+    await t.run(async (ctx) => {
+      let ride = 0;
+      for (const { status, door, paid, count } of rows) {
+        for (let index = 0; index < count; index += 1) {
+          ride += 1;
+          await ctx.db.insert('calls', {
+            personId: people[index % people.length],
+            toolId: billing,
+            actionId: refund,
+            toolName: 'Billing admin',
+            actionTitle: 'Issue refunds',
+            agent: 'Claude',
+            agentVerified: true,
+            door,
+            account: 'none',
+            status,
+            byLimit: true,
+            inputs: JSON.stringify({ ride: `r${ride}`, rider: `Many ${ride}`, amount: paid }),
+          });
+        }
+      }
+    });
+    return company;
+  }
+
+  test('a day with more uses than can be added up asks, and the page says so', async () => {
+    const { pay, as, refund } = await filled([{ status: 'done', door: 'agent', paid: '0.01', count: 1000 }]);
+    expect((await pay({ ...jule, amount: '14.20' })).text).toContain('too many');
+    const { isTooMany } = await as('selin').query(api.pastUses.list, { actionId: refund, field: 'amount' });
+    expect(isTooMany).toBe(true);
+  });
+
+  test('uses in the browser don’t get in the way', async () => {
+    const { pay } = await filled([{ status: 'done', door: 'browser', paid: '0.01', count: 1000 }]);
+    expect((await pay({ ...jule, amount: '14.20' })).failed).toBe(false);
+  });
+
+  test('old ones don’t drop out of the total when many had no clear answer', async () => {
+    const { pay } = await filled([
+      { status: 'done', door: 'agent', paid: '50.00', count: 5 },
+      { status: 'done', door: 'agent', paid: '0.01', count: 500 },
+      { status: 'unknown', door: 'agent', paid: '0.01', count: 500 },
+    ]);
+    expect((await pay({ ...jule, amount: '14.20' })).text).toContain('Only 250 euros in 24 hours');
+  });
+
+  test('the page judges a busy day like the gate does', async () => {
+    const { as, refund, pay } = await filled([{ status: 'done', door: 'agent', paid: '2.00', count: 300 }]);
+    expect((await pay({ ...jule, amount: '14.20' })).text).toContain('Only 250 euros in 24 hours');
+    const { uses } = await as('selin').query(api.pastUses.list, { actionId: refund, field: 'amount' });
+    const judged = judgePast({ ...limit, perDay: 50 }, uses);
+    expect(judged).toHaveLength(50);
+    expect(new Set(judged.map(({ over }) => over?.type))).toEqual(new Set(['count']));
+    const byTotal = judgePast({ ...limit, perDay: 1000 }, uses);
+    expect(new Set(byTotal.map(({ over }) => over?.type))).toEqual(new Set(['total']));
+  });
+
+  test('unused yeses for other actions and long lists of requests hide nothing', async () => {
+    const { t, pay, ask, inbox, decide, actionId, personId, toolId, refund } = await companyWithLimit();
+    const other = await actionId('tickets', 'create_ticket');
+    const greta = await personId('greta');
+    const tickets = await toolId('tickets');
+    await ask({ ride: '88121', rider: 'Theo Marten', amount: '120.00' });
+    const [request] = await inbox();
+    await decide('selin', request.id, { type: 'once' });
+    const rest = { ride: '88121', rider: 'Theo Marten', amount: '40.00' };
+    await t.run(async (ctx) => {
+      const pass = await ctx.db.query('passes').first();
+      if (!pass) throw new Error('no yes was given');
+      const { _id, _creationTime, ...kept } = pass;
+      await ctx.db.delete('passes', _id);
+      expect(_creationTime).toBeGreaterThan(0);
+      const asked = { personId: greta, toolId: tickets, level: 'change' as const, reason: 'x', escalated: false };
+      const requestId = await ctx.db.insert('requests', { ...asked, status: 'withdrawn' });
+      const place = { personId: greta, toolId: tickets, actionId: other, requestId };
+      for (let index = 0; index < 500; index += 1) await ctx.db.insert('passes', { ...kept, ...place });
+      await ctx.db.insert('passes', kept);
+    });
+    expect((await pay(rest)).failed).toBe(true);
+    await t.run(async (ctx) => {
+      for (const { _id } of await ctx.db.query('passes').collect()) await ctx.db.delete('passes', _id);
+      const billing = (await ctx.db.get('actions', refund))?.toolId;
+      if (!billing) throw new Error('no billing');
+      const row = { personId: greta, toolId: billing, level: 'change' as const, reason: 'x', escalated: false };
+      for (let index = 0; index < 200; index += 1) await ctx.db.insert('requests', { ...row, status: 'waiting' });
+    });
+    expect((await pay(rest)).text).toContain('too many');
+  });
+});
+
+describe('what a schema says', () => {
+  const schemaOf = (properties: Record<string, { type: string; description?: string }>) =>
+    JSON.stringify({ type: 'object', properties, required: Object.keys(properties) });
+
+  test('an ID is never the amount, and what sounds like an amount comes first', () => {
+    const fields = limitFieldsOf(
+      schemaOf({ customer_id: { type: 'integer' }, days: { type: 'integer' }, amount_paid: { type: 'number' } }),
+    );
+    expect(fields.map(({ name }) => name)).toEqual(['amount_paid', 'days']);
+    expect(fields[0].whom).toEqual(['customer id']);
+  });
+
+  test('an action with a currency gets no limit', async () => {
+    const { t, as, refund, pay } = await companyWithLimit();
+    const text = { type: 'string' };
+    const inputSchema = schemaOf({ ride: text, rider: text, amount: text, currency: text });
+    await as('selin').mutation(api.tools.updateAction, { actionId: refund, check: 'always' });
+    await t.run(async (ctx) => await ctx.db.patch('actions', refund, { inputSchema }));
+    const action = (await as('selin').query(api.tools.get, { slug: 'billing' }))?.actions.find(
+      ({ id }) => id === refund,
+    );
+    expect(action).toMatchObject({ limitFields: [], hasCurrency: true });
+    const save = as('selin').mutation(api.tools.updateAction, { actionId: refund, check: 'limit', limit });
+    await expect(save).rejects.toThrow('Choose a limit.');
+    expect((await pay({ ...jule, amount: '14.20' })).text).toContain('Missing: currency');
+    expect(limitFieldsOf(schemaOf({ amount: { type: 'number', description: 'ISO 4217 currency code' } }))).toEqual([]);
+  });
+
+  test('two customers given as objects are two', async () => {
+    const { t, refund, call, ask } = await companyWithLimit();
+    const inputSchema = schemaOf({
+      customer: { type: 'object' },
+      ride: { type: 'string' },
+      amount: { type: 'string' },
+    });
+    await t.run(async (ctx) => await ctx.db.patch('actions', refund, { inputSchema }));
+    const pay = async (id: string, ride: string) =>
+      (await call('billing_create_refund', { customer: { id }, ride, amount: '30.00' })).text;
+    await ask({ customer: { id: 'one' }, ride: '1', amount: '120.00' });
+    expect(await pay('two', '2')).not.toContain('above the limit');
+    expect(await pay('one', '3')).toContain('the same customer');
+  });
+
+  test('one use with long texts does not make everything ask', async () => {
+    const { t, refund, call, pay, lastCalls } = await companyWithLimit();
+    const text = { type: 'string' };
+    const notes = Object.fromEntries(['a', 'b', 'c', 'd', 'e'].map((name) => [name, text]));
+    const properties = { ...notes, ride: text, rider: text, amount: text };
+    const inputSchema = JSON.stringify({ type: 'object', properties, required: ['ride', 'rider', 'amount'] });
+    await t.run(async (ctx) => await ctx.db.patch('actions', refund, { inputSchema }));
+    const long = Object.fromEntries(Object.keys(notes).map((name) => [name, 'word '.repeat(110)]));
+    const input = { ...long, ride: '90004', rider: 'Rider 4', amount: '10.00' };
+    expect((await call('billing_create_refund', input)).failed).toBe(false);
+    expect((await lastCalls())[0].inputs).toContain('more than fits');
+    expect((await pay({ ...jule, amount: '10.00' })).failed).toBe(false);
+  });
+});
+
+test('a changed field of a connector ends the limit until the owner sets a new one', async () => {
+  const { as, actionId, agentOf, toolId, personId } = await companyWithLimit();
+  const { key, connectorId } = await as('jonas').action(api.connectors.create, { name: 'Office two' });
+  const field = (description: string) => ({ type: 'string', description });
+  const offer = (properties: Record<string, unknown>) => [
+    {
+      slug: 'payroll',
+      name: 'Payroll',
+      description: 'Pays people.',
+      actions: [
+        {
+          name: 'pay',
+          title: 'Pay a bonus',
+          description: 'Pays a bonus.',
+          level: 'change' as const,
+          inputSchema: JSON.stringify({ type: 'object', properties, required: ['to', 'amount'] }),
+        },
+      ],
+    },
+  ];
+  const before = { to: field('Who'), amount: field('Amount in cents') };
+  await as('jonas').mutation(api.connectors.announce, { key, offers: offer(before) });
+  const ownerId = await personId('selin');
+  await as('jonas').mutation(api.connectors.addTool, { connectorId, offer: 'payroll', ownerId });
+  const pay = await actionId('payroll', 'pay');
+  const cents = { field: 'amount', amount: 5000, perDay: 5, total: 25_000 };
+  await as('selin').mutation(api.tools.updateAction, { actionId: pay, check: 'limit', limit: cents });
+  const subject = { type: 'person' as const, id: await personId('greta') };
+  await as('selin').mutation(api.grants.set, { toolId: await toolId('payroll'), subject, level: 'change' });
+
+  const after = { to: field('Who'), amount: field('Amount in euros'), bonus: field('More') };
+  await as('jonas').mutation(api.connectors.announce, { key, offers: offer(after) });
+  await as('selin').mutation(api.tools.updateAction, { actionId: pay, enabled: true });
+  const action = (await as('selin').query(api.tools.get, { slug: 'payroll' }))?.actions[0];
+  expect(action).toMatchObject({ check: 'limit', limit: null });
+  const { call } = await agentOf('greta');
+  const refused = await call('payroll_pay', { to: 'Ada', amount: '5' });
+  expect(refused.failed).toBe(true);
+  expect(refused.text).toContain('its limit ended until the owner sets a new one');
+  expect((await call('find_tools', { words: 'bonus' })).text).toContain('The owner decides about each one');
+});
+
+test('an opening can still be undone after the person asked for a big one', async () => {
+  const { as, agentOf, waitingRequest, decide, personId } = await companyWithLimit();
+  const { call } = await agentOf('mira');
+  await call('request_access', { tool: 'billing', level: 'change', reason: 'I do refunds now.' });
+  const first = await waitingRequest();
+  const subject = { type: 'person' as const, id: await personId('mira') };
+  await decide('selin', first, { type: 'open', subject, level: 'change' });
+  const input = { ride: '90003', rider: 'Ben Auer', amount: '380.00' };
+  const big = { tool: 'billing', level: 'change', reason: 'The ride failed.', action: 'billing_create_refund', input };
+  await call('request_access', big);
+  expect((await as('selin').mutation(api.requests.undo, { requestIds: [first] })).undone).toBe(1);
+});
+
+test('going from a limit to asking the person loosens the big ones', () => {
+  const change = 'change' as const;
+  const after = (check: 'run' | 'ask' | 'always' | 'people') =>
+    loosens({ level: change, check: 'limit' }, { level: change, check });
+  expect([after('run'), after('ask'), after('always'), after('people')]).toEqual([true, true, true, false]);
+});
+
+test('the worst case counts everyone who can run the action, also those who only look things up', async () => {
+  const { as, refund, toolId } = await companyWithLimit();
+  const billing = await toolId('billing');
+  await as('selin').mutation(api.grants.set, { toolId: billing, subject: { type: 'everyone' }, level: 'look' });
+  const people = async () => (await as('selin').query(api.pastUses.list, { actionId: refund, field: 'amount' })).people;
+  const before = await people();
+  await as('jonas').mutation(api.tools.updateAction, { actionId: refund, level: 'look' });
+  const { total } = await as('selin').query(api.tools.whoCanUse, { toolId: billing });
+  expect(await people()).toBe(total);
+  expect(total).toBeGreaterThan(before);
+});
+
+test('the owner reads that a sum can’t be read instead of a wrong one', async () => {
+  const { t, as, pay } = await companyWithLimit();
+  await pay({ ...jule, amount: '14.20' });
+  await t.run(async (ctx) => {
+    const call = await ctx.db.query('calls').order('desc').first();
+    if (call) await ctx.db.patch('calls', call._id, { counted: undefined, inputs: '{"amount":"380,00"}' });
+  });
+  expect(await as('selin').query(api.pastUses.wentAhead, {})).toMatchObject([{ count: 1, sum: null }]);
 });

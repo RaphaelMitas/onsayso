@@ -22,9 +22,7 @@ import { ActionRules } from './ActionRules';
 import type { Recording } from './RecordChoice';
 import { RecordChoice } from './RecordChoice';
 import { LimitEditor } from './LimitEditor';
-import { LimitTry } from './LimitTry';
 import { LoosenRule } from './LoosenRule';
-import { WentAhead } from './WentAhead';
 import type { ToolDetails } from './WhyChain';
 
 type Action = ToolDetails['actions'][number];
@@ -119,6 +117,10 @@ function AddActions({ tool, actions, onClose }: AddActionsProps) {
 
 function ActionRow({ tool, action }: { tool: ToolDetails; action: Action }) {
   const router = useRouter();
+  const editor = `/tools/${tool.slug}?tab=actions&limit=${action.name}`;
+  const canLimit = action.limitFields.length > 0;
+  const isLimited = action.check === 'limit';
+  const upTo = `Go ahead up to ${action.limitUpTo ?? 'a limit'}`;
   const update = useMutation(api.tools.updateAction);
   const { run, pending, problem } = useRun();
   const [looser, setLooser] = useState<Partial<Rules> | null>(null);
@@ -128,10 +130,10 @@ function ActionRow({ tool, action }: { tool: ToolDetails; action: Action }) {
       notify(`${action.title} updated`);
     });
   const changeRules = (change: Partial<Rules>) => {
+    if (change.check === 'limit') return router.push(editor);
     if (loosens(action, { ...action, ...change })) setLooser(change);
     else void save(change);
   };
-  const editor = `/tools/${tool.slug}?tab=actions&limit=${action.name}`;
   return (
     <li className="py-3">
       <div className="flex items-start gap-4">
@@ -153,19 +155,15 @@ function ActionRow({ tool, action }: { tool: ToolDetails; action: Action }) {
             rules={action}
             pending={pending}
             onChange={changeRules}
-            upTo={action.limitUpTo}
-            onLimit={action.limitFields.length > 0 ? () => router.push(editor) : undefined}
+            limitLabel={
+              isLimited && !action.limit ? 'Ask the owner each time' : isLimited || canLimit ? upTo : undefined
+            }
           />
-          {action.limitUpTo && <ButtonLink href={editor}>Change the limit</ButtonLink>}
+          {isLimited && canLimit && <ButtonLink href={editor}>Change the limit</ButtonLink>}
+          {action.hasCurrency && (action.check === 'ask' || action.check === 'always') && (
+            <p className="basis-full text-soft">This can be in different currencies, so it has no limit and asks.</p>
+          )}
         </div>
-      )}
-      {action.enabled && action.limitUpTo && (
-        <>
-          <p className="mt-2 text-soft empty:hidden">
-            <WentAhead actionId={action.id} />
-          </p>
-          <LimitTry tool={tool} action={action} />
-        </>
       )}
       {looser ? (
         <LoosenRule

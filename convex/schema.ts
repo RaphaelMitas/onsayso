@@ -9,16 +9,20 @@ export const subject = v.union(
   v.object({ type: v.literal('person'), id: v.id('people') }),
 );
 
-export const plainCheck = v.union(v.literal('run'), v.literal('ask'), v.literal('always'), v.literal('people'));
+export const actionCheck = v.union(
+  v.literal('run'),
+  v.literal('limit'),
+  v.literal('ask'),
+  v.literal('always'),
+  v.literal('people'),
+);
 
-export const actionCheck = v.union(plainCheck, v.literal('limit'));
+export const actionLimit = v.object({ field: v.string(), amount: v.number(), perDay: v.number(), total: v.number() });
 
-export const actionLimit = v.object({
+const counted = v.object({
   field: v.string(),
-  amount: v.number(),
-  perDay: v.number(),
-  total: v.number(),
-  currency: v.optional(v.string()),
+  amount: v.nullable(v.number()),
+  about: v.nullable(v.array(v.object({ field: v.string(), value: v.string() }))),
 });
 
 export const agentChoice = v.union(v.literal('run'), v.literal('ask'), v.literal('never'));
@@ -334,6 +338,7 @@ export default defineSchema({
     label: v.optional(v.string()),
     confirmedAt: v.optional(v.number()),
     byLimit: v.optional(v.boolean()),
+    counted: v.optional(counted),
     status: callStatus,
     problem: v.optional(v.string()),
     keyId: v.optional(v.id('agentKeys')),
@@ -342,7 +347,7 @@ export default defineSchema({
     .index('by_person', ['personId'])
     .index('by_app', ['agent', 'personId', 'agentVerified', 'keyId'])
     .index('by_tool', ['toolId'])
-    .index('by_action', ['actionId', 'status']),
+    .index('by_action', ['actionId', 'door', 'status']),
 
   checks: defineTable({
     callId: v.id('calls'),
@@ -484,6 +489,7 @@ export default defineSchema({
   })
     .index('by_person', ['personId', 'actionId'])
     .index('by_request', ['requestId'])
+    .index('by_action', ['actionId', 'usedAt'])
     .index('by_use', ['usedAt']),
 
   agentsSeen: defineTable({

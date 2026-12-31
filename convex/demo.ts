@@ -67,10 +67,11 @@ function pick<T>(map: Map<string, T>, key: string) {
 
 async function fillRefunds(ctx: MutationCtx, action: Doc<'actions'>, personId: Id<'people'>) {
   const refunds = demoRefunds.flatMap(({ daysAgo, refunds: ofDay }) =>
-    ofDay.map(([amount, rider], index) => ({ amount, rider, ago: daysAgo * DAY - index * BETWEEN_REFUNDS_MS })),
+    ofDay.split(', ').map((refund, index) => ({ refund, ago: daysAgo * DAY - index * BETWEEN_REFUNDS_MS })),
   );
-  const inserts = refunds.map(async ({ amount, rider, ago }, index) => {
-    const input = { ride: String(FIRST_REFUND_RIDE + index), rider, amount };
+  const insert = async ({ refund, ago }: (typeof refunds)[number], index: number) => {
+    const [amount, ...rider] = refund.split(' ');
+    const input = { ride: String(FIRST_REFUND_RIDE + index), rider: rider.join(' '), amount };
     await ctx.db.insert('calls', {
       personId,
       toolId: action.toolId,
@@ -86,8 +87,8 @@ async function fillRefunds(ctx: MutationCtx, action: Doc<'actions'>, personId: I
       confirmedAt: Date.now() - ago,
       status: 'done',
     });
-  });
-  await Promise.all(inserts);
+  };
+  await Promise.all(refunds.map(insert));
 }
 
 async function fill(ctx: MutationCtx, wiring?: Map<string, Wiring>) {

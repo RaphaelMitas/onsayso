@@ -1,13 +1,13 @@
 'use client';
 
 import { useQuery } from 'convex/react';
+import Link from 'next/link';
 import { useState } from 'react';
 import { DecidedRow, MyRequestRow, MyWishRow } from '@/components/requests/OutcomeRow';
 import { RequestRow } from '@/components/requests/RequestRow';
 import { StandIn } from '@/components/requests/StandIn';
 import { listWords } from '@/components/requests/waitWords';
 import { WaitingList } from '@/components/requests/WaitingList';
-import { WentAhead } from '@/components/tools/WentAhead';
 import { useViewer } from '@/components/shell/viewer';
 import { Page, PageLoading, Section } from '@/components/ui/Page';
 import { Pager } from '@/components/ui/Pager';
@@ -25,6 +25,7 @@ export default function RequestsPage() {
   const mine = useQuery(api.requests.mine);
   const standsIn = useQuery(api.standIns.mine);
   const wishes = useQuery(api.wishes.list);
+  const wentAhead = useQuery(api.pastUses.wentAhead) ?? [];
   const now = useNow();
   if (!inbox || !mine || !standsIn || !wishes) return <PageLoading title="Requests" />;
   const decides = me.isAdmin || me.ownsTools || standsIn.youDecideFor.length > 0;
@@ -42,7 +43,17 @@ export default function RequestsPage() {
       }
     >
       {decides && (
-        <Section title="For you" note={<WentAhead />}>
+        <Section
+          title="For you"
+          note={wentAhead.map(({ actionId, slug, title, count, sum }) => (
+            <span key={actionId} className="block">
+              <Link href={`/tools/${slug}?tab=actions`} className="underline underline-offset-3">
+                {title}
+              </Link>
+              {`: ${count} went ahead without a yes in the last 24 hours, ${sum ? `together ${sum}` : 'the sum can’t be read for sure'}.`}
+            </span>
+          ))}
+        >
           {yours.length > 0 ? <WaitingList requests={yours} me={me.name} /> : <Empty>Nobody is waiting for you.</Empty>}
         </Section>
       )}

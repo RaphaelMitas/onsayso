@@ -69,38 +69,10 @@ export function DecideFacts({ request, facts, level, isGroup }: DecideFactsProps
           <ForAsker person={request.person.name} />
         </li>
       )}
+      {request.already && <li className="font-medium">{request.already}</li>}
       <li className="wrap-anywhere">{beforeWords(facts.before, name, me.name, now)}</li>
-      <li>{othersWords(facts)}</li>
+      {!request.beyond && <li>{othersWords(facts)}</li>}
       {protection && <li>{protection}</li>}
-    </ul>
-  );
-}
-
-type BeyondFactsProps = {
-  request: RequestDetails;
-  facts: Facts;
-  lastDay: NonNullable<NonNullable<RequestDetails['beyond']>['lastDay']>;
-};
-
-export function BeyondFacts({ request, facts, lastDay }: BeyondFactsProps) {
-  const { me } = useViewer();
-  const now = useNow();
-  const name = firstName(request.person.name);
-  return (
-    <ul aria-label="Good to know" className="grid list-disc gap-1 pl-4.5 marker:text-soft">
-      {facts.isForAsker && (
-        <li>
-          <ForAsker person={request.person.name} />
-        </li>
-      )}
-      <li>
-        {lastDay.count === 0
-          ? `Nothing else went out through ${name}’s AI apps in the last 24 hours.`
-          : `${name}’s AI apps did this ${lastDay.count === 1 ? 'once' : `${lastDay.count} times`} in the last 24 hours, together ${lastDay.sum}.`}
-      </li>
-      <li className="wrap-anywhere">
-        {facts.before ? beforeWords(facts.before, name, me.name, now) : `${name} has not asked you for one before.`}
-      </li>
     </ul>
   );
 }

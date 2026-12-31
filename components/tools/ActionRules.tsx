@@ -3,15 +3,14 @@ import type { api } from '@/convex/_generated/api';
 import { Select } from '../ui/Fields';
 
 type SavedAction = NonNullable<FunctionReturnType<typeof api.tools.get>>['actions'][number];
-export type SavedRules = Pick<SavedAction, 'level' | 'check'>;
-export type Rules = SavedRules & { check: Exclude<SavedRules['check'], 'limit'> };
+export type Rules = Pick<SavedAction, 'level' | 'check'>;
 
 const levelOptions: { value: Rules['level']; label: string }[] = [
   { value: 'look', label: 'Looks things up' },
   { value: 'change', label: 'Changes things' },
 ];
 
-const checkOptions: { value: SavedRules['check']; label: string }[] = [
+const checkOptions: { value: Rules['check']; label: string }[] = [
   { value: 'run', label: 'AI apps go ahead' },
   { value: 'ask', label: 'Ask the person first' },
   { value: 'always', label: 'Always ask, no exceptions' },
@@ -20,15 +19,13 @@ const checkOptions: { value: SavedRules['check']; label: string }[] = [
 
 type ActionRulesProps = {
   title: string;
-  rules: SavedRules;
+  rules: Rules;
   pending?: boolean;
   onChange: (change: Partial<Rules>) => void;
-  upTo?: string | null;
-  onLimit?: () => void;
+  limitLabel?: string;
 };
 
-export function ActionRules({ title, rules, pending, onChange, upTo, onLimit }: ActionRulesProps) {
-  const limitOption = { value: 'limit' as const, label: `Go ahead up to ${upTo ?? 'a limit'}` };
+export function ActionRules({ title, rules, pending, onChange, limitLabel }: ActionRulesProps) {
   return (
     <div className="mt-2 flex flex-wrap gap-2">
       <Select
@@ -41,9 +38,9 @@ export function ActionRules({ title, rules, pending, onChange, upTo, onLimit }: 
       <Select
         label={`When AI apps use “${title}”`}
         value={rules.check}
-        options={onLimit || upTo ? [limitOption, ...checkOptions] : checkOptions}
+        options={limitLabel ? [{ value: 'limit', label: limitLabel }, ...checkOptions] : checkOptions}
         pending={pending}
-        onChange={(check) => (check === 'limit' ? onLimit?.() : onChange({ check }))}
+        onChange={(check) => onChange({ check })}
       />
     </div>
   );

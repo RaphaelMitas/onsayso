@@ -104,9 +104,9 @@ function resultOf(request: RequestDetails, me: string) {
     },
     withdrawn: {
       tone: 'off' as const,
-      word: 'Withdrawn',
-      title: `${isMine ? 'You' : name} withdrew the request`,
-      text: nothing,
+      word: request.note ? 'Closed' : 'Withdrawn',
+      title: request.note ? 'This went ahead already' : `${isMine ? 'You' : name} withdrew the request`,
+      text: request.note ? '' : nothing,
     },
     waiting: { tone: 'wait' as const, word: 'Waiting', title: tool.name, text: '' },
   }[request.status];

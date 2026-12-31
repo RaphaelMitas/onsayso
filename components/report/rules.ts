@@ -15,8 +15,8 @@ export const checkWords = {
   },
   ask: { title: 'Asks the person first', detail: 'A person can switch this off for their own AI apps.' },
   limit: {
-    title: 'Goes ahead up to a limit',
-    detail: 'The owner set it. Above it, the owner decides each time.',
+    title: 'The owner decides each time',
+    detail: 'The owner set this. Only what is below a limit goes ahead.',
   },
   run: { title: 'Goes ahead without asking', detail: 'A person can ask to be asked, or forbid it for their AI apps.' },
   people: { title: 'Not for AI apps', detail: 'Only people can do this, in the browser.' },

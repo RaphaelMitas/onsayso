@@ -114,7 +114,7 @@ export const actions = internalQuery({
     return (await usableActions(ctx, person, calling)).map(({ tool, action, name }) => ({
       name,
       title: `${tool.name}: ${action.title}`,
-      description: [action.description, limitAdvice({ tool, action }, personId)].filter(Boolean).join(' '),
+      description: [action.description, limitAdvice(action)].filter(Boolean).join(' '),
       inputSchema: JSON.stringify(schemaWithWhy(action)),
       isLook: action.level === 'look',
     }));
@@ -133,14 +133,10 @@ const lockedAdvice = {
   change: 'Missing values are fine: the yes also covers looking up the same thing in this tool',
 } satisfies Record<Level, string>;
 
-function limitAdvice({ tool, action }: Pick<AgentAction, 'tool' | 'action'>, personId: Id<'people'>) {
-  if (action.check !== 'limit' || !action.limit) return '';
-  const { field } = action.limit;
-  const above =
-    tool.ownerId === personId
-      ? 'Anything above that runs after an OK.'
-      : 'The owner decides about anything above that, so then call request_access with this action and the full input.';
-  return `Goes ahead ${wordsOfLimit(action)}, with "${field}" as a plain number like 14.20. ${above} Do not split it, smaller parts are added together.`;
+function limitAdvice(action: Doc<'actions'>) {
+  if (action.check !== 'limit') return null;
+  if (!action.limit) return 'The owner decides about each one, until there is a limit again.';
+  return `Goes ahead ${wordsOfLimit(action)}, with "${action.limit.field}" as a plain number like 14.20. Above that the answer says who has to say yes. Do not split it, smaller parts are added together.`;
 }
 
 function ruleWords({ tool, action, held, name, rule }: AgentAction, person: string, owner: string) {
@@ -148,7 +144,7 @@ function ruleWords({ tool, action, held, name, rule }: AgentAction, person: stri
     return `for people only, AI apps can't do it. ${covers(held, action.level) ? `${person} can do it in the browser` : `${owner} decides who can do it in the browser`}`;
   }
   const words = {
-    run: 'runs directly',
+    run: limitAdvice(action) ?? 'runs directly',
     ask: `runs after an OK from ${person}`,
     never: `turned off for AI apps by ${person}, not by the owner. Only ${person} can turn it on again: ${appLink(`/tools/${tool.slug}`)}`,
     locked: `locked. ${owner} decides. Call request_access with level "${action.level}", action "${name}" and the input you know, so ${owner} can allow just this once. ${lockedAdvice[action.level]}`,
@@ -158,15 +154,14 @@ function ruleWords({ tool, action, held, name, rule }: AgentAction, person: stri
   return words[rule];
 }
 
-function actionCard(each: AgentAction, person: Doc<'people'>, owner: string) {
+function actionCard(each: AgentAction, person: string, owner: string) {
   const { action, name, usable, rule } = each;
   return {
     action: name,
     title: action.title,
     level: action.level,
     usable,
-    now: ruleWords(each, person.name, owner),
-    ...(usable && action.check === 'limit' ? { limit: limitAdvice(each, person._id) } : {}),
+    now: ruleWords(each, person, owner),
     ...(usable ? { input: schemaWithWhy(action) } : {}),
     ...(rule === 'locked' ? { input: readSchema(action.inputSchema) } : {}),
   };
@@ -194,7 +189,7 @@ export const find = internalQuery({
           description: tool.description,
           access: held ? `open: ${levelWords[held]}` : 'locked',
           decides: owner,
-          actions: actions.map((each) => actionCard(each, person, owner)),
+          actions: actions.map((each) => actionCard(each, person.name, owner)),
         };
       }),
     );
@@ -260,7 +255,7 @@ export type Progress =
 
 async function nowOpen(ctx: QueryCtx, person: Doc<'people'>, tool: Doc<'tools'>) {
   const [{ actions }] = await toolsForAgent(ctx, { person, tools: [tool] });
-  return actions.filter(({ usable }) => usable).map((each) => actionCard(each, person, ''));
+  return actions.filter(({ usable }) => usable).map((each) => actionCard(each, person.name, ''));
 }
 
 async function openedText(ctx: QueryCtx, request: Doc<'requests'>, tool: Doc<'tools'>) {

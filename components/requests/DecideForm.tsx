@@ -2,7 +2,6 @@
 
 import { useMutation } from 'convex/react';
 import type { FunctionArgs } from 'convex/server';
-import Link from 'next/link';
 import { useState } from 'react';
 import { useViewer } from '@/components/shell/viewer';
 import { api } from '@/convex/_generated/api';
@@ -20,7 +19,7 @@ import { GroupMark, PersonMark } from '../ui/marks';
 import { Hint, Problem } from '../ui/Message';
 import { notify } from '../ui/Notice';
 import { Status } from '../ui/Status';
-import { BeyondFacts, DecideFacts } from './DecideFacts';
+import { DecideFacts } from './DecideFacts';
 import { DecisionBar, DecisionButtons } from './DecisionBar';
 import { GroupMembers } from './GroupMembers';
 import { NoteDialog } from './NoteDialog';
@@ -158,19 +157,7 @@ export function DecideForm({ request, heading, news, onRead, onDecided }: Decide
   return (
     <div className="grid gap-4">
       {heading && <Hint>{heading}</Hint>}
-      {beyond && (
-        <Hint>
-          <span className="font-medium">{beyond.why}</span>{' '}
-          {request.canManage && (
-            <Link
-              href={`/tools/${tool.slug}?tab=actions&limit=${beyond.action}`}
-              className="underline underline-offset-3"
-            >
-              Change the limit
-            </Link>
-          )}
-        </Hint>
-      )}
+      {beyond && <Hint>{beyond}</Hint>}
       {!beyond && attempt?.canOnce && (
         <Segmented<'always' | 'once'>
           label="How long is this for?"
@@ -199,10 +186,7 @@ export function DecideForm({ request, heading, news, onRead, onDecided }: Decide
           </p>
         )}
       </div>
-      {beyond?.lastDay && request.facts && (
-        <BeyondFacts request={request} facts={request.facts} lastDay={beyond.lastDay} />
-      )}
-      {!beyond && request.facts && (
+      {request.facts && (
         <DecideFacts request={request} facts={request.facts} level={isOnce ? null : level} isGroup={Boolean(group)} />
       )}
       <DecisionBar>

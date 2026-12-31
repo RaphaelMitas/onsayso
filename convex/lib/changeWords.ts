@@ -29,7 +29,7 @@ const strictness = { run: 0, limit: 1, ask: 2, always: 3, people: 4 } satisfies 
 export const isStricter = (next: Check, before: Check) => strictness[next] > strictness[before];
 
 export function loosens(before: Rules, after: Rules) {
-  if (before.check === 'limit' && after.check === 'ask') return true;
+  if (before.check === 'limit' && (after.check === 'ask' || after.check === 'always')) return true;
   return isStricter(before.check, after.check) || (before.level === 'change' && after.level === 'look');
 }
 

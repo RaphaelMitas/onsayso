@@ -25,7 +25,7 @@ const doneWords = { open: 'Opened for', once: 'Allowed once for', decline: 'Decl
   string
 >;
 
-const kindOf = ({ tool, level, isBeyond }: InboxRequest) => `${tool.slug} ${level} ${isBeyond}`;
+const kindOf = ({ id, tool, level, isBeyond }: InboxRequest) => (isBeyond ? id : `${tool.slug} ${level}`);
 
 export function WaitingList({ requests, me }: { requests: InboxRequest[]; me: string }) {
   const decide = useMutation(api.requests.decideTogether);
@@ -94,13 +94,11 @@ export function WaitingList({ requests, me }: { requests: InboxRequest[]; me: st
             {canOnce && (
               <p className="wrap-anywhere">Only this once: {chosen.map(({ wantedTo }) => wantedTo).join('. ')}.</p>
             )}
-            {!first.isBeyond && (
-              <p className={canOnce ? 'text-soft' : ''}>
-                {canOnce && 'Or from now on: '}
-                {joinWords(chosen.map(({ person }) => person))} can {doingWords(first.titles, first.level)} in{' '}
-                {first.tool.name} until {first.standsInFor ? `${firstName(first.standsInFor)} closes` : 'you close'} it.
-              </p>
-            )}
+            <p className={canOnce ? 'text-soft' : ''}>
+              {canOnce && 'Or from now on: '}
+              {joinWords(chosen.map(({ person }) => person))} can {doingWords(first.titles, first.level)} in{' '}
+              {first.tool.name} until {first.standsInFor ? `${firstName(first.standsInFor)} closes` : 'you close'} it.
+            </p>
           </div>
           <Problem>{problem}</Problem>
           <DecisionButtons>
@@ -109,15 +107,13 @@ export function WaitingList({ requests, me }: { requests: InboxRequest[]; me: st
                 Only this once
               </Button>
             )}
-            {!first.isBeyond && (
-              <Button
-                look={canOnce ? 'secondary' : 'primary'}
-                pending={pending}
-                onClick={() => void run(() => send({ type: 'open' }))}
-              >
-                Open for {peopleWords(chosen.length)}
-              </Button>
-            )}
+            <Button
+              look={canOnce ? 'secondary' : 'primary'}
+              pending={pending}
+              onClick={() => void run(() => send({ type: 'open' }))}
+            >
+              Open for {peopleWords(chosen.length)}
+            </Button>
             <Button onClick={() => setIsDeclining(true)}>Decline all</Button>
             <Button onClick={() => setRead([])}>Cancel</Button>
           </DecisionButtons>

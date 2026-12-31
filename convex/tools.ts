@@ -4,7 +4,15 @@ import type { QueryCtx } from './_generated/server';
 import type { Doc, Id } from './_generated/dataModel';
 import { accessOf, grantsOn, levelIn, levelsWith, newRoster } from './lib/access';
 import { actionChanges, isStricter, toolChanges } from './lib/changeWords';
-import { amountOf, amountWords, currencyCode, limitFieldsOf, unitOf, wordsOfLimit } from './lib/limitRule';
+import {
+  amountOf,
+  amountWords,
+  hasCurrency,
+  limitFieldsOf,
+  perDayChoices,
+  unitOf,
+  wordsOfLimit,
+} from './lib/limitRule';
 import { cloudAccountOf } from './lib/cloudAccount';
 import { closeAnswered, passSelfGain, waitingOn } from './lib/openAccess';
 import { onceOn } from './lib/passes';
@@ -25,7 +33,7 @@ import {
 } from './lib/viewer';
 import { actionCheck, actionLimit, level } from './schema';
 
-const MAX_TOOLS = 500;
+export const MAX_TOOLS = 500;
 const statusWords = { paused: 'Paused', active: 'Turned on' };
 export const MAX_ACTIONS = 200;
 
@@ -50,12 +58,13 @@ export async function toolCalled(ctx: QueryCtx, slug: string) {
     .unique();
 }
 
-export async function latestRequest(ctx: QueryCtx, personId: Id<'people'>, toolId: Id<'tools'>) {
-  return await ctx.db
+export async function latestRequest(ctx: QueryCtx, personId: Id<'people'>, toolId: Id<'tools'>, isAnyKind = false) {
+  const requests = ctx.db
     .query('requests')
     .withIndex('by_person', (q) => q.eq('personId', personId).eq('toolId', toolId))
-    .order('desc')
-    .first();
+    .order('desc');
+  for await (const request of requests) if (isAnyKind || !request.beyondLimit) return request;
+  return null;
 }
 
 async function requestCard(ctx: QueryCtx, tool: Doc<'tools'>, personId: Id<'people'>) {
@@ -157,7 +166,8 @@ export const get = query({
           limit: action.limit ?? null,
           limitWords: wordsOfLimit(action),
           limitUpTo: action.limit ? amountWords(action.limit.amount, unitOf(action.inputSchema, action.limit)) : null,
-          limitFields: action.level === 'change' || action.limit ? limitFieldsOf(action.inputSchema) : [],
+          limitFields: tool.logInputs && action.level === 'change' ? limitFieldsOf(action.inputSchema) : [],
+          hasCurrency: action.level === 'change' && hasCurrency(action.inputSchema),
           enabled: action.enabled,
         })),
     };
@@ -235,9 +245,8 @@ export const update = mutation({
     }
     if (ownerId) await requireAdmin(ctx);
     if (change.name !== undefined && !change.name.trim()) refuse('Enter a name.');
-    if (change.logInputs === false) {
-      const limited = (await actionsOf(ctx, toolId)).find(({ check }) => check === 'limit');
-      if (limited) refuse(`“${limited.title}” has a limit, and that needs the record. Take the limit away first.`);
+    if (change.logInputs === false && (await actionsOf(ctx, toolId)).some(({ check }) => check === 'limit')) {
+      refuse('An action here has a limit, and that needs the record. Take the limit away first.');
     }
     if (change.allowGroups === false) {
       const grants = await grantsOn(ctx, toolId);
@@ -256,27 +265,13 @@ export const update = mutation({
   },
 });
 
-const MAX_PER_DAY = 1000;
-
-function limitFor(
-  { logInputs }: Doc<'tools'>,
-  { inputSchema }: Doc<'actions'>,
-  { check, limit }: Partial<Pick<Doc<'actions'>, 'check' | 'limit'>>,
-) {
+function limitFor(tool: Doc<'tools'>, { inputSchema }: Doc<'actions'>, { check, limit }: Partial<Doc<'actions'>>) {
   if (check !== 'limit') return undefined;
-  const field = limitFieldsOf(inputSchema).find(({ name }) => name === limit?.field);
-  if (!limit || !field) refuse('Choose a limit.');
-  if (amountOf(limit.amount) === null) refuse('Choose an amount above zero.');
-  if (amountOf(limit.total) === null || limit.total < limit.amount) {
-    refuse('Everyone together needs at least as much as one of these.');
-  }
-  const currency = field.currencies ? currencyCode(limit.currency) : undefined;
-  if (currency === '') refuse('Choose the currency that counts.');
-  if (!Number.isInteger(limit.perDay) || limit.perDay < 1 || limit.perDay > MAX_PER_DAY) {
-    refuse('Choose how many a day are fine.');
-  }
-  if (!logInputs) refuse('A limit needs the record of what AI apps send. Turn that on in the settings first.');
-  return { ...limit, currency };
+  const isWhole = limit && amountOf(limit.amount) && amountOf(limit.total) && perDayChoices.includes(limit.perDay);
+  if (!isWhole || !limitFieldsOf(inputSchema).some(({ name }) => name === limit.field)) refuse('Choose a limit.');
+  if (limit.total < limit.amount) refuse('Everyone together needs at least as much as one of these.');
+  if (!tool.logInputs) refuse('A limit needs the record of what AI apps send. Turn that on in the settings first.');
+  return limit;
 }
 
 export const updateAction = mutation({

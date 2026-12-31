@@ -27,7 +27,7 @@ import { appLink } from './lib/links';
 import { openForOwner, passSelfGain } from './lib/openAccess';
 import { refuse } from './lib/refuse';
 import { currentPerson, log, requirePerson, requireToolRunner, runsTool } from './lib/viewer';
-import schema, { level, plainCheck } from './schema';
+import schema, { actionCheck, level } from './schema';
 import { actionsOf, MAX_ACTIONS, toolCalled } from './tools';
 
 const MAX_AGENT_NAME = 64;
@@ -45,7 +45,7 @@ type AppAction = {
 };
 
 const accountKind = v.union(v.literal('personal'), v.literal('shared'));
-const choices = v.array(v.object({ remoteName: v.string(), level, check: plainCheck }));
+const choices = v.array(v.object({ remoteName: v.string(), level, check: actionCheck }));
 const newActions = v.array(
   schema.tables.actions.validator.pick('remoteName', 'title', 'description', 'level', 'check', 'inputSchema'),
 );

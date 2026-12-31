@@ -1,158 +1,170 @@
 import type { Doc, Id } from '../_generated/dataModel';
 import type { QueryCtx } from '../_generated/server';
 import type { ActionInput } from './input';
-import { readInput, readSchema } from './input';
+import { fieldsOf, readInput } from './input';
 import type { Limit, Use } from './limitRule';
 import {
   amountOf,
   amountWords,
-  currencyCode,
-  currencyFieldOf,
+  forSame,
   judgePast,
   LIMIT_WINDOW_MS,
   limitFieldsOf,
   overLimit,
   overWords,
   startLimit,
-  sumOf,
+  sumWords,
   unitOf,
-  USES_READ,
+  USES_JUDGED,
   whomFieldsOf,
 } from './limitRule';
-import { keptText } from './mask';
+import { maskedInput } from './mask';
 import { fold } from './matching';
-import { waitingOn } from './openAccess';
-import { exactInput, unusedPasses } from './passes';
+import { MAX_REQUESTS, waitingOn } from './openAccess';
+import { exactInput } from './passes';
 
 const LONGEST_CHECK_MS = 15 * 60_000;
 const MAX_RECENT = 1000;
 const FEWEST_TO_OFFER = 5;
 const RAN = ['done', 'running', 'unknown'] as const;
 
-type Read = Pick<Use, 'amount' | 'currency' | 'about'>;
+type Action = Doc<'actions'>;
+type Sent = { personId: Id<'people'>; action: Action; input: string };
 
-const plainValue = (value: unknown) => fold(String(value)).replace(/[^\p{L}\p{N}]/gu, '');
+function plainValue(value: unknown) {
+  const text = typeof value === 'object' ? exactInput(JSON.stringify({ value })) : String(value);
+  return fold(text).replace(/[^\p{L}\p{N}]/gu, '');
+}
 
-function readerFor(inputSchema: string, field: string) {
-  const known = readSchema(inputSchema).properties ?? {};
+function countedIn(inputSchema: string, field: string, input: ActionInput): Pick<Use, 'amount' | 'about'> {
+  const known = new Set(fieldsOf(inputSchema).map(({ name }) => name));
   const whom = whomFieldsOf(inputSchema, field);
-  const currency = currencyFieldOf(inputSchema);
-  return (input: ActionInput): Read => ({
-    amount: Object.keys(input).every((name) => Object.hasOwn(known, name)) ? amountOf(input[field]) : null,
-    currency: currency && currencyCode(input[currency.name]),
+  return {
+    amount: Object.keys(input).every((name) => known.has(name)) ? amountOf(input[field]) : null,
     about: whom.every(({ name }) => Object.hasOwn(input, name))
       ? whom.map(({ name, label }) => ({ field: label.toLowerCase(), value: plainValue(input[name]) }))
       : null,
-  });
-}
-
-function sentReaderFor(inputSchema: string, field: string) {
-  const read = readerFor(inputSchema, field);
-  return (input: string): Read => {
-    const sent = readInput(input);
-    return { ...read(sent), about: read(readInput(keptText(sent))).about };
   };
 }
 
-type Reading = { action: Doc<'actions'>; field: string; since: number; count: number };
+const readSent = (inputSchema: string, field: string, input: string) =>
+  countedIn(inputSchema, field, maskedInput(readInput(input)));
 
-export async function latestUses(ctx: QueryCtx, { action, field, since, count }: Reading) {
-  const read = readerFor(action.inputSchema, field);
+export function countedFor({ limit, inputSchema }: Action, input: string) {
+  return limit && { field: limit.field, ...readSent(inputSchema, limit.field, input) };
+}
+
+export function sameKey({ limit, inputSchema }: Action, input: string) {
+  const counted = limit && countedIn(inputSchema, limit.field, readInput(input));
+  return counted?.amount && counted.about?.length ? JSON.stringify(counted) : exactInput(input);
+}
+
+async function latestUses(ctx: QueryCtx, action: Action, field: string, since: number, count: number) {
   const found = await Promise.all(
     RAN.map((status) =>
       ctx.db
         .query('calls')
-        .withIndex('by_action', (q) => q.eq('actionId', action._id).eq('status', status).gt('_creationTime', since))
+        .withIndex('by_action', (q) =>
+          q.eq('actionId', action._id).eq('door', 'agent').eq('status', status).gt('_creationTime', since),
+        )
         .order('desc')
         .take(count),
     ),
   );
   const uses = found
     .flat()
-    .filter(({ door }) => door === 'agent')
-    .map(({ _creationTime, confirmedAt, personId, inputs = '{}', byLimit }): Use<Id<'people'>> => ({
-      at: confirmedAt ?? _creationTime,
-      person: personId,
-      state: byLimit ? 'ahead' : 'yes',
-      ...read(readInput(inputs)),
-    }))
-    .sort((a, b) => a.at - b.at)
-    .slice(-count);
+    .map(({ _creationTime, confirmedAt: at = _creationTime, personId: person, inputs = '{}', byLimit, counted }) => {
+      const read = counted?.field === field ? counted : countedIn(action.inputSchema, field, readInput(inputs));
+      return { at, person, state: byLimit ? ('ahead' as const) : ('yes' as const), ...read };
+    })
+    .sort((a, b) => a.at - b.at);
   return { uses, isAll: found.every(({ length }) => length < count) };
 }
 
-async function waitingUses(
-  ctx: QueryCtx,
-  { action, field, askedAt }: { action: Doc<'actions'>; field: string; askedAt: number },
-  isItself: (check: Doc<'checks'>) => boolean,
-) {
-  const read = sentReaderFor(action.inputSchema, field);
+async function dayBefore(ctx: QueryCtx, action: Action, field: string, at: number) {
+  const since = at - LIMIT_WINDOW_MS - LONGEST_CHECK_MS;
+  const { uses, isAll } = await latestUses(ctx, action, field, since, MAX_RECENT);
+  return isAll ? uses : null;
+}
+
+export async function pastUses(ctx: QueryCtx, action: Action, field: string) {
+  const { uses } = await latestUses(ctx, action, field, 0, USES_JUDGED);
+  const first = uses.at(-USES_JUDGED) ?? uses[0];
+  return first ? await dayBefore(ctx, action, field, first.at) : [];
+}
+
+async function waitingUses(ctx: QueryCtx, { action, personId, input }: Sent, field: string, askedAt: number) {
   const checks = await ctx.db
     .query('checks')
     .withIndex('by_action', (q) => q.eq('actionId', action._id).eq('status', 'waiting').lt('_creationTime', askedAt))
-    .order('desc')
     .take(MAX_RECENT);
-  const asked = (await waitingOn(ctx, action.toolId)).flatMap(({ _creationTime, personId, attempt }) =>
-    attempt ? [{ _creationTime, personId, ...attempt }] : [],
+  const passes = await ctx.db
+    .query('passes')
+    .withIndex('by_action', (q) => q.eq('actionId', action._id).eq('usedAt', undefined))
+    .take(MAX_RECENT);
+  const requests = await waitingOn(ctx, action.toolId);
+  if (checks.length === MAX_RECENT || passes.length === MAX_RECENT || requests.length === MAX_REQUESTS) return null;
+  const asked = requests.flatMap(({ _creationTime, personId: by, attempt }) =>
+    attempt?.actionId === action._id ? [{ _creationTime, personId: by, input: attempt.input }] : [],
   );
-  return [...checks.filter((check) => !isItself(check)), ...asked, ...(await unusedPasses(ctx))]
-    .filter(({ actionId, _creationTime }) => actionId === action._id && _creationTime < askedAt)
-    .map(({ _creationTime, personId, input = '{}' }): Use<Id<'people'>> => ({
-      at: _creationTime,
-      person: personId,
-      state: 'waiting',
-      ...read(input),
-    }))
+  const key = sameKey(action, input);
+  return [...checks, ...passes, ...asked]
+    .filter((each) => each.personId !== personId || sameKey(action, each.input ?? '{}') !== key)
+    .map(({ _creationTime: at, personId: person, input: sent = '{}' }): Use<Id<'people'>> => {
+      return { at, person, state: 'waiting', ...readSent(action.inputSchema, field, sent) };
+    })
     .filter(({ about }) => about !== null);
 }
 
-function recentUses(ctx: QueryCtx, action: Doc<'actions'>, { field }: Limit) {
-  const since = Date.now() - LIMIT_WINDOW_MS - LONGEST_CHECK_MS;
-  return latestUses(ctx, { action, field, since, count: MAX_RECENT });
+async function besides(ctx: QueryCtx, sent: Sent, { field }: Limit, askedAt: number) {
+  const now = Date.now();
+  const uses = await dayBefore(ctx, sent.action, field, now);
+  const waiting = await waitingUses(ctx, sent, field, askedAt);
+  const read = readSent(sent.action.inputSchema, field, sent.input);
+  const use = { at: now, person: sent.personId, state: 'ahead' as const, ...read };
+  return { use, others: uses && waiting && [...uses, ...waiting] };
 }
 
-export async function lastDayOf(ctx: QueryCtx, action: Doc<'actions'>, isCounted: (use: Use<Id<'people'>>) => boolean) {
+export async function lastDayOf(ctx: QueryCtx, action: Action) {
   const { limit, inputSchema } = action;
   if (!limit) return null;
-  const since = Date.now() - LIMIT_WINDOW_MS;
-  const uses = (await recentUses(ctx, action, limit)).uses.filter((use) => use.at > since && isCounted(use));
-  return { count: uses.length, sum: amountWords(sumOf(limit, uses), unitOf(inputSchema, limit)) };
+  const now = Date.now();
+  const recent = await dayBefore(ctx, action, limit.field, now);
+  const uses = (recent ?? []).filter(({ at, state }) => at > now - LIMIT_WINDOW_MS && state === 'ahead');
+  return uses.length === 0 ? null : { count: uses.length, sum: sumWords(uses, unitOf(inputSchema, limit)) };
 }
 
-export async function beyondLimit(
-  ctx: QueryCtx,
-  args: { action: Doc<'actions'>; personId: Id<'people'>; input: string; askedAt?: number },
-) {
-  const { action, personId, input } = args;
-  const { limit, inputSchema } = action;
-  if (action.check !== 'limit') return null;
-  if (!limit) return 'The limit for this is missing.';
-  const now = Date.now();
-  const { uses, isAll } = await recentUses(ctx, action, limit);
-  if (!isAll) return 'There were too many of these in 24 hours to add them up.';
-  const exact = exactInput(input);
-  const waiting = await waitingUses(
-    ctx,
-    { action, field: limit.field, askedAt: args.askedAt ?? now },
-    (check) => check.personId === personId && exactInput(check.input ?? '{}') === exact,
-  );
-  const use = { at: now, person: personId, state: 'ahead' as const, ...sentReaderFor(inputSchema, limit.field)(input) };
-  const over = overLimit(limit, use, [...uses, ...waiting]);
+export async function beyondLimit(ctx: QueryCtx, { askedAt = Date.now(), ...sent }: Sent & { askedAt?: number }) {
+  const { check, limit, inputSchema } = sent.action;
+  if (check !== 'limit') return null;
+  if (!limit) return 'What this action takes has changed, so its limit ended until the owner sets a new one.';
+  const { use, others } = await besides(ctx, sent, limit, askedAt);
+  if (!others) return 'There were too many of these in 24 hours to add them up.';
+  const over = overLimit(limit, use, others);
   if (!over) return null;
   const words = overWords(over, limit, unitOf(inputSchema, limit));
   return over.type === 'unreadable' ? `${words} It has to be a plain number like 14.20.` : words;
 }
 
-export async function limitOffer(ctx: QueryCtx, action: Doc<'actions'>, input: string) {
+export async function alreadyForSame(ctx: QueryCtx, sent: Sent) {
+  const { limit, inputSchema } = sent.action;
+  if (!limit) return null;
+  const { use, others } = await besides(ctx, sent, limit, Date.now());
+  const { uses, field } = forSame(use, others ?? []);
+  const sum = field && sumWords(uses, unitOf(inputSchema, limit));
+  return sum && `For the same ${field}, ${sum} already went out in the last 24 hours or wait for a yes.`;
+}
+
+export async function limitOffer(ctx: QueryCtx, { action, input }: Sent) {
   const { check, level, inputSchema } = action;
   const [field] = limitFieldsOf(inputSchema);
-  if (!field || !input || level !== 'change' || (check !== 'ask' && check !== 'always')) return null;
-  const { uses } = await latestUses(ctx, { action, field: field.name, since: 0, count: USES_READ });
-  const limit = startLimit(field, uses);
+  if (!field || level !== 'change' || (check !== 'ask' && check !== 'always')) return null;
+  const uses = await pastUses(ctx, action, field.name);
+  if (!uses) return null;
+  const limit = startLimit(field.name);
   const past = judgePast(limit, uses);
   const ahead = past.filter(({ over }) => over === null).length;
-  const isLikeThis = sentReaderFor(inputSchema, field.name)(input);
-  const wouldGo = overLimit(limit, { at: 0, person: null, state: 'ahead', ...isLikeThis }, []) === null;
-  if (!wouldGo || past.length < FEWEST_TO_OFFER || ahead * 2 < past.length) return null;
+  const { amount } = readSent(inputSchema, field.name, input);
+  if (!amount || amount > limit.amount || past.length < FEWEST_TO_OFFER || ahead * 2 < past.length) return null;
   return { action: action.name, upTo: amountWords(limit.amount, unitOf(inputSchema, limit)), ahead, of: past.length };
 }
