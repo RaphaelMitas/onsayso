@@ -4,23 +4,29 @@ import type { MutationCtx, QueryCtx } from './_generated/server';
 import { internal } from './_generated/api';
 import { internalAction, internalMutation } from './_generated/server';
 import { grantsFor } from './lib/access';
-import { levelWords } from './lib/describe';
+import { levelWords, plural } from './lib/describe';
 import type { Mail } from './lib/email';
 import { mail, sendMails } from './lib/email';
+import { withoutLinks } from './lib/mask';
 import { firstName, nameOf } from './lib/present';
-import { awaitsAnswer, isForAsker, replacedLabel, writerOf } from './lib/requestFacts';
+import { awaitsAnswer, isForAsker, passOf, replacedLabel, writerOf } from './lib/requestFacts';
 import type { AskOutcome } from './lib/requestNews';
 import { goOnWords } from './lib/requestNews';
 import { SCRIPTED_AGENT } from './lib/scriptedAgent';
+import type { About, News } from './lib/ring';
+import { ring } from './lib/ring';
 import { otherAdmins, tell } from './lib/tell';
-import { deciderOf } from './lib/viewer';
+import { activeAdmins, canDecide, deciderOf } from './lib/viewer';
 import type { WhileAway } from './lib/whileAway';
+import { waitingChecks } from './checks';
 import { actionsOf } from './tools';
 
 const DAY = 24 * 60 * 60 * 1000;
 const MAX_REMINDERS = 5;
 const MAX_AT_ONCE = 50;
 const MAX_LOOKED_AT = 1000;
+const MAX_COUNTED = 500;
+const AI_APP_TURN_MS = 8000;
 
 const dayFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' });
 
@@ -85,12 +91,91 @@ const news = {
   answer: (name: string, tool: string) => `${name} answered your question about ${tool}`,
 } satisfies Record<Exclude<AskOutcome, 'same'>, (name: string, tool: string, wanted: string) => string>;
 
+async function titlesNow(
+  ctx: QueryCtx,
+  reader: Doc<'people'>,
+  found: Loaded,
+  { moment, decidedAt }: Extract<About, { type: 'request' }>,
+): Promise<[quiet: string, full: string] | null> {
+  const { request, person, tool } = found;
+  if (moment === 'decided') {
+    if (request.decidedAt === undefined || request.decidedAt !== decidedAt) return null;
+    const isYes = request.status === 'approved';
+    const newChecks = (await waitingChecks(ctx, person._id)).filter((check) => check._creationTime >= decidedAt);
+    if ((isYes && newChecks.length > 0) || (await passOf(ctx, request)) === 'used') return null;
+    const { by, subject } = await answerOf(ctx, found);
+    return [`${by} said ${isYes ? 'yes' : 'no'}`, subject];
+  }
+  if (request.status !== 'waiting' || awaitsAnswer(request) !== (moment === 'question')) return null;
+  if (moment === 'question') {
+    const by = firstName((await nameOf(ctx, request.question?.by)) ?? 'Someone');
+    return [`${by} has a question for you`, `${by} has a question about ${tool.name}`];
+  }
+  if (!(await canDecide(ctx, reader, found))) return null;
+  const name = firstName(person.name);
+  const quiet = moment === 'new' ? `${name} needs your decision` : `${name} answered you`;
+  return [quiet, news[moment](name, tool.name, await wish(ctx, found))];
+}
+
+async function checkNews(ctx: QueryCtx, checkId: Id<'checks'>): Promise<News | null> {
+  const check = await ctx.db.get('checks', checkId);
+  const call = check?.status === 'waiting' && (await ctx.db.get('calls', check.callId));
+  if (!call) return null;
+  const { agent, label = `${call.actionTitle} in ${call.toolName}` } = call;
+  return {
+    quiet: { title: 'An AI app needs your OK', text: 'Nothing happens before you say yes.' },
+    full: { title: `${withoutLinks(agent)} needs your OK`, text: withoutLinks(label) },
+    path: `/checks/${checkId}`,
+  };
+}
+
+async function overdueNews(ctx: QueryCtx, admin: Doc<'people'>, since: number): Promise<News | null> {
+  const reminded = await ctx.db
+    .query('requests')
+    .withIndex('by_reminder', (q) => q.eq('status', 'waiting').gte('remindedAt', since))
+    .take(MAX_COUNTED);
+  const theirs: string[] = [];
+  for (const request of reminded.filter((each) => each.reminders === 1 && !awaitsAnswer(each))) {
+    const found = await loadRequest(ctx, request._id);
+    const decider = found?.person.status === 'active' && (await deciderOf(ctx, found));
+    const told = decider && [found.person._id, found.tool.ownerId, decider.person._id];
+    if (told && !told.includes(admin._id)) theirs.push(request._id);
+  }
+  if (theirs.length === 0) return null;
+  const title = `${plural(theirs.length, 'request waits', 'requests wait')} for you`;
+  const words = { title, text: 'Nobody answered for more than a working day.' };
+  return { quiet: words, full: words, path: theirs.length === 1 ? `/requests/${theirs[0]}` : '/requests' };
+}
+
+export async function newsFor(
+  ctx: QueryCtx,
+  reader: Doc<'people'>,
+  about: Exclude<About, { type: 'device' }>,
+): Promise<News | null> {
+  if (about.type === 'overdue') return await overdueNews(ctx, reader, about.since);
+  if (about.type === 'check') return await checkNews(ctx, about.checkId);
+  const found = await loadRequest(ctx, about.requestId);
+  const titles = found && (await titlesNow(ctx, reader, found, about));
+  if (!titles) return null;
+  const { request, tool } = found;
+  const label = tool.logInputs ? request.attempt?.label : undefined;
+  return {
+    quiet: { title: titles[0], text: 'Open it to see what it is about.' },
+    full: { title: titles[1], text: label ? withoutLinks(label) : 'Open it to read more.' },
+    path: `/requests/${request._id}`,
+  };
+}
+
 export async function requestMade(ctx: MutationCtx, requestId: Id<'requests'>, outcome: keyof typeof news = 'new') {
   const waiting = await loadWaiting(ctx, requestId);
   if (!waiting) return;
   const { request, person, tool, decider, admins } = waiting;
   const wanted = await wish(ctx, waiting);
-  await tell(ctx, decider ? [decider.person] : admins, {
+  const deciders = decider ? [decider.person] : admins;
+  if (outcome === 'new' || outcome === 'answer') {
+    await ring(ctx, deciders, { type: 'request', requestId, moment: outcome });
+  }
+  await tell(ctx, deciders, {
     subject: news[outcome](firstName(person.name), tool.name, wanted),
     lines: [
       ...forAsker(waiting),
@@ -119,6 +204,7 @@ export async function questionAsked(ctx: MutationCtx, requestId: Id<'requests'>)
   const question = found?.request.question;
   if (!found || !question) return;
   const by = firstName((await nameOf(ctx, question.by)) ?? 'Someone');
+  await ring(ctx, [found.person], { type: 'request', requestId, moment: 'question' });
   await tellAsker(ctx, found, {
     subject: `${by} has a question about ${found.tool.name}`,
     lines: [`${by} wants to know more before deciding. Your request stays open.`],
@@ -138,6 +224,14 @@ export async function answerTakenBack(ctx: MutationCtx, requestId: Id<'requests'
   await tellAsker(ctx, found, { subject, lines: [`${subject}. The earlier answer no longer counts.`] });
 }
 
+async function answerOf(ctx: QueryCtx, { request, tool }: Loaded) {
+  const by = firstName((await nameOf(ctx, request.decidedBy)) ?? 'Someone');
+  const owner = await nameOf(ctx, request.decidedFor);
+  const decider = owner ? `${by} for ${firstName(owner)}` : by;
+  if (request.status === 'declined') return { by, subject: `${decider} did not open ${tool.name}` };
+  return { by, subject: request.openedOnce ? `${decider} said yes, once` : `${decider} opened ${tool.name}` };
+}
+
 export async function requestDecided(ctx: MutationCtx, requestId: Id<'requests'>) {
   const found = await loadRequest(ctx, requestId);
   if (found?.request.agent === SCRIPTED_AGENT) {
@@ -145,16 +239,14 @@ export async function requestDecided(ctx: MutationCtx, requestId: Id<'requests'>
   }
   if (!found || found.request.decidedBy === found.person._id) return;
   const { request, tool } = found;
-  const by = firstName((await nameOf(ctx, request.decidedBy)) ?? 'Someone');
-  const owner = await nameOf(ctx, request.decidedFor);
-  const decider = owner ? `${by} for ${firstName(owner)}` : by;
+  const { by, subject } = await answerOf(ctx, found);
+  const answer = { type: 'request' as const, requestId, moment: 'decided' as const, decidedAt: request.decidedAt };
+  await ring(ctx, [found.person], answer, { afterMs: AI_APP_TURN_MS });
   const wrote = request.note ? { label: `${by} wrote:`, text: request.note } : undefined;
   if (request.status === 'declined') {
-    const subject = `${decider} did not open ${tool.name}`;
     await tellAsker(ctx, found, { subject, lines: [`${subject}.`], quote: wrote });
     return;
   }
-  const subject = request.openedOnce ? `${decider} said yes, once` : `${decider} opened ${tool.name}`;
   const allowed = request.openedOnce
     ? `Exactly this is allowed, one time: ${(tool.logInputs && request.attempt?.label) || `what ${request.agent ?? 'your AI app'} tried in ${tool.name}`}. Nothing else was opened.`
     : `You can now ${levelWords[request.openedLevel ?? request.level]}.`;
@@ -265,9 +357,9 @@ function isWithAsker(request: Doc<'requests'>, cutoff: number) {
 }
 
 export const escalate = internalMutation({
-  args: {},
-  handler: async (ctx) => {
-    const cutoff = oneWorkingDayBefore(Date.now());
+  args: { since: v.optional(v.number()) },
+  handler: async (ctx, { since = Date.now() }): Promise<void> => {
+    const cutoff = oneWorkingDayBefore(since);
     if (cutoff === null) return;
     const overdue = await ctx.db
       .query('requests')
@@ -284,6 +376,8 @@ export const escalate = internalMutation({
       await ctx.db.patch('requests', requestId, { escalated: true, reminders, remindedAt });
       await requestOverdue(ctx, requestId);
     }
+    if (due.length === MAX_AT_ONCE) await ctx.scheduler.runAfter(0, internal.notify.escalate, { since });
+    else await ring(ctx, await activeAdmins(ctx), { type: 'overdue', since });
   },
 });
 

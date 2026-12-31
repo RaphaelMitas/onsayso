@@ -2,7 +2,7 @@ import type { Doc } from '../_generated/dataModel';
 import type { QueryCtx } from '../_generated/server';
 import { visibleTools } from '../tools';
 import type { Level } from './access';
-import { fold, oneLine } from './matching';
+import { fold, visibleLine } from './matching';
 import { nameOf } from './present';
 import { refuse } from './refuse';
 import { MAX_NAME, MAX_PURPOSE } from './table';
@@ -13,8 +13,8 @@ export const isOthersTable = (tool: Doc<'tools'>, person: Doc<'people'>) =>
   tool.kind === 'table' && tool.ownerId !== person._id;
 
 export async function requireTableWords(ctx: QueryCtx, words: Words, own?: Doc<'tools'>) {
-  const name = oneLine((words.name ?? own?.name ?? '').normalize('NFKC'));
-  const description = oneLine((words.description ?? own?.description ?? '').normalize('NFKC'));
+  const name = visibleLine((words.name ?? own?.name ?? '').normalize('NFKC'));
+  const description = visibleLine((words.description ?? own?.description ?? '').normalize('NFKC'));
   if (!name || name.length > MAX_NAME) refuse(`Enter a name with at most ${MAX_NAME} letters.`);
   if (description.length > MAX_PURPOSE) refuse(`Say what it is for in at most ${MAX_PURPOSE} letters.`);
   const same =

@@ -1,8 +1,7 @@
-export const oneLine = (text: string) =>
-  text
-    .replace(/\s+/g, ' ')
-    .replace(/[\p{C}\p{Default_Ignorable_Code_Point}]/gu, '')
-    .trim();
+import { oneLine } from './describe';
+
+export const visibleLine = (text: string) =>
+  oneLine(oneLine(text).replace(/[\p{C}\p{Default_Ignorable_Code_Point}]/gu, ''));
 
 export function fold(text: string) {
   return text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();

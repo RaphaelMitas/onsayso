@@ -1,5 +1,5 @@
 import { plural } from './describe';
-import { fold, oneLine } from './matching';
+import { fold, visibleLine } from './matching';
 
 export type Table = { columns: string[]; rows: string[][] };
 export type TableLimits = { rows: number; letters: number };
@@ -52,7 +52,7 @@ function linesOf(pasted: string) {
 function headingsFrom(cells: string[]) {
   const used = new Set<string>();
   return cells.map((cell, index) => {
-    const base = oneLine(oneLine(cell).slice(0, MAX_HEADING - 4)) || `Column ${index + 1}`;
+    const base = visibleLine(visibleLine(cell).slice(0, MAX_HEADING - 4)) || `Column ${index + 1}`;
     let heading = base;
     for (let next = 2; used.has(fold(heading)); next += 1) heading = `${base} ${next}`;
     used.add(fold(heading));

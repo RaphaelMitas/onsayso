@@ -18,6 +18,7 @@ export const inEnglish = (facts: StoreFacts): StoreText => ({
       'Changes to access, groups, tools, stand-ins and settings, who made them, and whom they are about.',
       'Your name, work email, team, groups, the ID of your WorkOS account, whether you are an admin or paused, and who stands in for you and until when.',
       'Your connected AI apps: their names, the names of your personal keys, when each was last used, and what you let them do in each tool. Also when one was paused because it looked stuck.',
+      'If you turn on messages: the address your browser gave us for each device, its name, for example “Chrome on Mac”, and if a message may say what it is about. That you turned them on, off or changed them, when and on which device stays with the changes above.',
       'Numbers without names: how often each tool is used per month and through which AI apps, and how many requests and changes there were. Until the month ends, we also keep who used which tool, and who used an AI app, tried to change something with it, or had a request opened. While a pilot runs, we keep the same for its group and its tools until it ends. That is only for counting people.',
       'The result of a pilot: the group, its size, the tools, numbers without names, the decision, and which admin wrote it down.',
       'When someone opens your record or looks into what happened in a tool: who, when, why, what they looked for, and who agreed to it.',
@@ -56,6 +57,7 @@ export const inEnglish = (facts: StoreFacts): StoreText => ({
       `Your activity is deleted after ${plural(facts.retentionDays, 'day', 'days')}, and so are AI apps you signed in with but did not use for that long. A shorter time is announced 7 days before it starts.`,
       'While an action runs or waits for your yes, its details may be held in full. The same goes for an action you asked for, until 10 minutes after the answer, or until 15 minutes after the okay for it was used. If it needed your yes, the details and the answer are deleted 15 minutes after it is over.',
       'A pasted table stays until the person who runs it or an admin empties it or replaces it with a newer version.',
+      'A device that gets messages stays until 10 minutes after you stop it or sign out there, so that it can get a last message about that. It also goes when your access is paused or it can no longer be reached. What a message says is put together when it is sent and not kept.',
       'Requests, wishes, changes, who looked at your record, the names of your keys and the numbers without names stay. They also stay if you leave, together with your name.',
     ],
   },
@@ -86,6 +88,10 @@ export const inEnglish = (facts: StoreFacts): StoreText => ({
             },
           ]
         : []),
+      {
+        name: 'Your browser’s maker',
+        what: 'Only if you turn on messages. Google, Apple, Mozilla or Microsoft brings them to your device and sees that this app sent you one, and when. The words are sealed, so only your device can read them.',
+      },
     ],
     note: 'The AI app you use is not part of this app. What it keeps depends on that app and its settings.',
   },
