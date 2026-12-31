@@ -1,3 +1,8 @@
+import { oneLine } from './describe';
+
+export const visibleLine = (text: string) =>
+  oneLine(oneLine(text).replace(/[\p{C}\p{Default_Ignorable_Code_Point}]/gu, ''));
+
 export function fold(text: string) {
   return text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
 }
@@ -13,7 +18,7 @@ export function matches(text: string, ...fields: (string | null | undefined)[]) 
   return wordsIn(text).every((word) => content.includes(word));
 }
 
-const singular = (word: string) => (word.length > 3 ? word.replace(/s$/, '') : word);
+export const singular = (word: string) => (word.length > 3 ? word.replace(/s$/, '') : word);
 
 function wordScore(word: string, titleWords: string[], detail: string): number {
   if (titleWords.some((candidate) => singular(candidate) === word)) return 4;

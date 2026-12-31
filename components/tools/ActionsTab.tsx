@@ -148,7 +148,7 @@ function ActionRow({ tool, action }: { tool: ToolDetails; action: Action }) {
           onChange={(enabled) => void save({ enabled })}
         />
       </div>
-      {action.enabled && (
+      {action.enabled && tool.kind !== 'table' && (
         <div className="flex flex-wrap items-end gap-2">
           <ActionRules
             title={action.title}

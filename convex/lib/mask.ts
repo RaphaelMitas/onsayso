@@ -4,7 +4,7 @@ const MAX_KEPT = 2000;
 const MAX_VALUE = 500;
 const HIDDEN = 'hidden';
 
-const SECRET_KEY =
+export const SECRET_KEY =
   /pass(word|code|phrase|wort)|secret|token|api.?key|private.?key|access.?key|authori[sz]ation|credential|card.?(number|no)|kartennummer|iban|^(pwd|pin|cvv|cvc|card)$/i;
 
 const SECRET_VALUES = [
@@ -29,9 +29,9 @@ function isCardNumber(text: string) {
   return sum % 10 === 0;
 }
 
-function looksSecret(text: string) {
-  return SECRET_VALUES.some((pattern) => pattern.test(text)) || (text.match(CARD_LIKE) ?? []).some(isCardNumber);
-}
+export const hasSecret = (text: string) => SECRET_VALUES.some((pattern) => pattern.test(text));
+export const hasCardNumber = (text: string) => (text.match(CARD_LIKE) ?? []).some(isCardNumber);
+const looksSecret = (text: string) => hasSecret(text) || hasCardNumber(text);
 
 function mask(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(mask);

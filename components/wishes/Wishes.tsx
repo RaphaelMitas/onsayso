@@ -9,7 +9,7 @@ import { api } from '@/convex/_generated/api';
 import { peopleWords } from '@/convex/lib/describe';
 import { matches } from '@/convex/lib/matching';
 import { useRun } from '@/lib/useRun';
-import { firstName, joinWords } from '@/lib/words';
+import { aboutTool, firstName, joinWords } from '@/lib/words';
 import { mailWords } from '../requests/waitWords';
 import { useViewer } from '../shell/viewer';
 import { Button, ButtonLink } from '../ui/Button';
@@ -245,7 +245,7 @@ function NameTool({ wish, onClose }: AnswerProps) {
             key: tool.id,
             mark: <ToolMark slug={tool.slug} name={tool.name} />,
             name: tool.name,
-            meta: tool.description,
+            meta: aboutTool(tool, tool.owner),
             onPick: () =>
               void run(async () => {
                 await decide({ wishId: wish.id, answer: { type: 'added', toolId: tool.id } });

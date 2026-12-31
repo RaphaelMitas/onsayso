@@ -2,13 +2,13 @@
 
 import { useAction } from 'convex/react';
 import { api } from '@/convex/_generated/api';
-import type { Id } from '@/convex/_generated/dataModel';
+import type { Doc, Id } from '@/convex/_generated/dataModel';
 import { useRun } from '@/lib/useRun';
 import { Button, buttonClass } from '../ui/Button';
 import { OutIcon } from '../ui/icons';
 import { Problem } from '../ui/Message';
 
-type OpenableTool = { id: Id<'tools'>; name: string; browser: 'linked' | 'own' | 'none'; webUrl?: string | null };
+type OpenableTool = { id: Id<'tools'>; name: string; browser: Doc<'tools'>['browser']; webUrl?: string | null };
 
 type OpenInBrowserProps = { tool: OpenableTool; label?: string; look?: 'primary' | 'secondary' };
 

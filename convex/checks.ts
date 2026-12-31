@@ -43,6 +43,10 @@ const TOGETHER_MS = 2 * 60_000;
 const MAX_WAITING = 20;
 const GONE = 'This check no longer exists.';
 
+type Place = Doc<'checks'>['place'];
+
+export const isSamePlace = (a: Place, b: Place) => a?.pastedAt === b?.pastedAt && a?.rowId === b?.rowId;
+
 export async function waitingChecks(ctx: QueryCtx, personId: Id<'people'>) {
   return await ctx.db
     .query('checks')
@@ -72,13 +76,17 @@ export async function openCheck(
     door: 'agent';
     input: string;
     why?: string;
+    place?: Place;
   },
 ) {
-  const { personId, action, input } = args;
+  const { personId, action, input, place } = args;
   const exact = exactInput(input);
   const confirmLabel = labelOf(action, readInput(input));
   const waiting = await waitingChecks(ctx, personId);
-  const same = waiting.find((check) => check.actionId === action._id && exactInput(check.input ?? '{}') === exact);
+  const same = waiting.find(
+    (check) =>
+      check.actionId === action._id && exactInput(check.input ?? '{}') === exact && isSamePlace(check.place, place),
+  );
   if (same) return { checkId: same._id, confirmLabel, message: await messageFor(ctx, same, confirmLabel) };
   if (waiting.length === MAX_WAITING) refuse('Too many actions are waiting for an OK. Decide those first.');
   const callId = await recordCall(ctx, { ...args, status: 'waiting' });
@@ -88,6 +96,7 @@ export async function openCheck(
     personId,
     actionId: action._id,
     input,
+    place,
     status: 'waiting',
     expiresAt,
   });

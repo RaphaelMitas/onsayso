@@ -23,6 +23,7 @@ import { newComputerCard, requireMayTurnOn } from './lib/newComputer';
 import { refuse } from './lib/refuse';
 import { awaitsAnswer } from './lib/requestFacts';
 import { handOver } from './lib/successors';
+import { isOthersTable, requireTableWords } from './lib/tableWords';
 import { otherAdmins, tell } from './lib/tell';
 import {
   activeAdmins,
@@ -36,17 +37,21 @@ import {
 } from './lib/viewer';
 import { requestDecided } from './notify';
 import { actionCheck, actionLimit, level } from './schema';
+import { deleteTable } from './tables';
 
-export const MAX_TOOLS = 500;
+export const MAX_TOOLS = 1000;
+const MAX_ASKED = 200;
 const statusWords = { paused: 'Paused', active: 'Turned on' };
 export const MAX_ACTIONS = 200;
 
-export async function visibleTools(ctx: QueryCtx) {
+async function toolsThatAre(ctx: QueryCtx, status: Doc<'tools'>['status']) {
   return await ctx.db
     .query('tools')
-    .withIndex('by_status', (q) => q.eq('status', 'active'))
+    .withIndex('by_status', (q) => q.eq('status', status))
     .take(MAX_TOOLS);
 }
+
+export const visibleTools = (ctx: QueryCtx) => toolsThatAre(ctx, 'active');
 
 export async function actionsOf(ctx: QueryCtx, toolId: Id<'tools'>) {
   return await ctx.db
@@ -87,6 +92,15 @@ async function requestCard(ctx: QueryCtx, tool: Doc<'tools'>, personId: Id<'peop
   };
 }
 
+async function toolsAskedFor(ctx: QueryCtx, person: Doc<'people'>) {
+  const requests = await ctx.db
+    .query('requests')
+    .withIndex('by_person', (q) => q.eq('personId', person._id))
+    .order('desc')
+    .take(MAX_ASKED);
+  return new Set(requests.map(({ toolId }) => toolId));
+}
+
 function toolCard(tool: Doc<'tools'>) {
   return {
     id: tool._id,
@@ -101,30 +115,37 @@ function toolCard(tool: Doc<'tools'>) {
   };
 }
 
+export async function homeCards(ctx: QueryCtx, person: Doc<'people'>, tools: Doc<'tools'>[]) {
+  const access = await accessOf(ctx, person);
+  const admins = await activeAdmins(ctx);
+  const cards = tools.map(async (tool) => {
+    const paths = access.get(tool._id) ?? [];
+    const held = tool.status === 'active' ? levelIn(paths) : null;
+    return {
+      ...toolCard(tool),
+      level: held,
+      newComputer: await newComputerCard(ctx, person, tool),
+      reasons: held ? await Promise.all(paths.map((path) => reason(ctx, path))) : [],
+      owner: await nameOf(ctx, tool.ownerId),
+      isOwner: tool.ownerId === person._id,
+      deciders: await decidersOf(ctx, { request: { personId: person._id }, tool }, admins),
+      request: held === 'change' ? null : await requestCard(ctx, tool, person._id),
+    };
+  });
+  return await Promise.all(cards);
+}
+
 export const home = query({
   args: {},
   handler: async (ctx) => {
     const person = await requirePerson(ctx);
     const access = await accessOf(ctx, person);
-    const admins = await activeAdmins(ctx);
-    const tools = (await ctx.db.query('tools').take(MAX_TOOLS)).filter(
-      (tool) => tool.status === 'active' || (tool.status !== 'removed' && runsTool(person, tool)),
+    const asked = await toolsAskedFor(ctx, person);
+    const sleeping = [...(await toolsThatAre(ctx, 'draft')), ...(await toolsThatAre(ctx, 'paused'))];
+    const tools = [...(await visibleTools(ctx)), ...sleeping.filter((tool) => runsTool(person, tool))].filter(
+      (tool) => !isOthersTable(tool, person) || access.has(tool._id) || asked.has(tool._id),
     );
-    const cards = tools.map(async (tool) => {
-      const paths = access.get(tool._id) ?? [];
-      const held = tool.status === 'active' ? levelIn(paths) : null;
-      return {
-        ...toolCard(tool),
-        level: held,
-        newComputer: await newComputerCard(ctx, person, tool),
-        reasons: held ? await Promise.all(paths.map((path) => reason(ctx, path))) : [],
-        owner: await nameOf(ctx, tool.ownerId),
-        isOwner: tool.ownerId === person._id,
-        deciders: await decidersOf(ctx, { request: { personId: person._id }, tool }, admins),
-        request: held === 'change' ? null : await requestCard(ctx, tool, person._id),
-      };
-    });
-    return (await Promise.all(cards)).sort((a, b) => a.name.localeCompare(b.name));
+    return (await homeCards(ctx, person, tools)).sort((a, b) => a.name.localeCompare(b.name));
   },
 });
 
@@ -142,6 +163,7 @@ export const get = query({
       .take(MAX_ACTIONS);
     const account = tool.account && (await cloudAccountOf(ctx, tool, person._id)).account;
     const actions = await actionsOf(ctx, tool._id);
+    const isHidden = tool.kind === 'table' && !held && !runsTool(person, tool);
     return {
       ...toolCard(tool),
       level: held,
@@ -155,8 +177,8 @@ export const get = query({
       logInputs: tool.logInputs,
       hasKey: tool.keyHash !== undefined,
       webUrl: tool.webUrl ?? null,
-      words: tool.words ?? '',
-      examples: tool.examples ?? [],
+      words: isHidden ? '' : (tool.words ?? ''),
+      examples: isHidden ? [] : (tool.examples ?? []),
       account: tool.account ? { type: tool.account, connected: account?.status === 'active' } : null,
       choices: Object.fromEntries(
         choices.filter(({ agent }) => agent === undefined).map((choice) => [choice.key, choice.choice]),
@@ -245,14 +267,18 @@ export const update = mutation({
     status: v.optional(v.union(v.literal('active'), v.literal('paused'))),
     ownerId: v.optional(v.id('people')),
   },
-  handler: async (ctx, { toolId, ownerId, ...change }) => {
+  handler: async (ctx, { toolId, ownerId, ...wanted }) => {
     const { person, tool } = await requireToolRunner(ctx, toolId);
+    const change = tool.kind === 'table' ? { ...wanted, ...(await requireTableWords(ctx, wanted, tool)) } : wanted;
     if (tool.status === 'draft' && change.status) await requireAdmin(ctx);
     if (change.status === 'active' && tool.pausedByAdmin && !person.isAdmin) {
       refuse('An admin paused this tool. Only an admin can turn it on again.');
     }
     if (change.status === 'active') await requireMayTurnOn(ctx, person, tool);
     if (ownerId) await requireAdmin(ctx);
+    if (change.allowGroups && tool.kind === 'table' && !person.isAdmin) {
+      refuse('Ask an admin to allow groups and everyone for this table.');
+    }
     if (change.name !== undefined && !change.name.trim()) refuse('Enter a name.');
     if (change.logInputs === false && (await actionsOf(ctx, toolId)).some(({ check }) => check === 'limit')) {
       refuse('An action here has a limit, and that needs the record. Take the limit away first.');
@@ -282,7 +308,10 @@ export const remove = mutation({
   args: { toolId: v.id('tools') },
   handler: async (ctx, { toolId }): Promise<void> => {
     const { person, tool } = await requireToolRunner(ctx, toolId);
-    if (tool.kind !== 'intranet') refuse('Only office tools can be removed. You can pause this one.');
+    const isTable = tool.kind === 'table';
+    if (!isTable && tool.kind !== 'intranet') {
+      refuse('Only office tools and tables can be removed. You can pause this one.');
+    }
     for (const { subject: who } of await grantsOn(ctx, toolId)) {
       await setGrant(ctx, { actor: person, toolId, who, level: null });
     }
@@ -294,10 +323,11 @@ export const remove = mutation({
     for (const pass of (await unusedPasses(ctx)).filter((each) => each.toolId === toolId)) {
       await endPass(ctx, pass, 'the tool was removed');
     }
+    if (isTable) await deleteTable(ctx, toolId);
     await ctx.db.patch('tools', toolId, { status: 'removed', keyHash: undefined });
     await log(ctx, { kind: 'tool.changed', actorId: person._id, toolId, detail: 'Removed, and closed for everyone' });
     const owner = await ctx.db.get('people', tool.ownerId);
-    const others = await otherAdmins(ctx, [person._id]);
+    const others = isTable ? [] : await otherAdmins(ctx, [person._id]);
     await tell(ctx, owner?.status === 'active' && owner._id !== person._id ? [owner, ...others] : others, {
       subject: `${person.name} removed ${tool.name}`,
       lines: ['Nobody can use it any more. What was done with it stays in the record.'],
@@ -327,6 +357,9 @@ export const updateAction = mutation({
   handler: async (ctx, { actionId, ...wanted }) => {
     const action = (await ctx.db.get('actions', actionId)) ?? refuse('This action no longer exists.');
     const { person, tool } = await requireToolRunner(ctx, action.toolId);
+    if (action.ofTable && (wanted.title ?? wanted.level ?? wanted.check ?? wanted.limit)) {
+      refuse('What the actions of a table do is fixed.');
+    }
     const change = wanted.check ? { ...wanted, limit: limitFor(tool, action, wanted) } : wanted;
     if (wanted.limit && wanted.check !== 'limit') refuse('Choose the rule with a limit first.');
     if (change.title !== undefined && !change.title.trim()) refuse('Enter a name.');

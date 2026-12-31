@@ -9,12 +9,14 @@ import type { ToolDetails } from './WhyChain';
 
 const MAX_EXAMPLES = 3;
 
-export function TryIt({ tool }: { tool: ToolDetails }) {
+type TryItProps = { tool: ToolDetails; examples?: string[] };
+
+export function TryIt({ tool, examples: usual = [] }: TryItProps) {
   const { me } = useViewer();
   const fromActions = tool.actions
     .filter((action) => action.enabled && (action.level === 'look' || tool.level === 'change'))
     .map((action) => `${askWords(action.title)} in ${tool.name}.`);
-  const examples = (tool.examples.length > 0 ? tool.examples : fromActions).slice(0, MAX_EXAMPLES);
+  const examples = ([tool.examples, usual].find((each) => each.length > 0) ?? fromActions).slice(0, MAX_EXAMPLES);
   if (examples.length === 0) return null;
   return (
     <Section

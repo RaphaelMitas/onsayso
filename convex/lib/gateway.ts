@@ -2,7 +2,7 @@ import type { Infer } from 'convex/values';
 import { internal } from '../_generated/api';
 import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
-import { waitingChecks } from '../checks';
+import { isSamePlace, waitingChecks } from '../checks';
 import type { agent, callStatus, door } from '../schema';
 import { accessOf, covers, levelIn, ruleFor } from './access';
 import { choiceFor } from './agentChoice';
@@ -17,6 +17,7 @@ import { endPass, hasGaps, livePassesOf, openPass, passOnTheWay } from './passes
 import { pausedProblem } from './pause';
 import { spendPublicDemo } from './publicDemo';
 import { nameOf } from './present';
+import { marked } from './tableWords';
 import { spendPass } from './receipt';
 import { countUse } from './usage';
 
@@ -70,7 +71,8 @@ export async function ruleOn(
   const no = (problem: string, locked = false) => ({ allowed: false as const, locked, problem });
   const person = await ctx.db.get('people', args.personId);
   const action = await ctx.db.get('actions', args.actionId);
-  const tool = action && (await ctx.db.get('tools', action.toolId));
+  const found = action && (await ctx.db.get('tools', action.toolId));
+  const tool = found && marked(found);
   if (person?.status !== 'active') return no('Your access is paused. Ask an admin.');
   const paused = args.door === 'browser' ? null : await pausedProblem(ctx);
   if (paused) return no(paused);
@@ -196,14 +198,14 @@ export async function startCall(ctx: MutationCtx, callId: Id<'calls'>, rule: Rul
   const action = call?.actionId && (await ctx.db.get('actions', call.actionId));
   if (!action) return;
   await ctx.db.patch('calls', callId, { status: 'running', byLimit, counted: countedFor(action, input) });
-  await closeSame(ctx, call.personId, action, rule);
+  await closeSame(ctx, call, action, rule);
   await countSoon(ctx, callId);
   await ctx.scheduler.runAfter(GIVE_UP_MS, internal.calls.giveUp, { callId });
 }
 
 const WENT_AHEAD = 'The same one went ahead already, so this was closed. If that one failed, ask again.';
 
-async function closeSame(ctx: MutationCtx, personId: Id<'people'>, action: Doc<'actions'>, sent: Rule) {
+async function closeSame(ctx: MutationCtx, { _id, personId }: Doc<'calls'>, action: Doc<'actions'>, sent: Rule) {
   const key = sameKey(action, sent.input);
   const isSame = ({ actionId, input }: { actionId: Id<'actions'>; input?: string }) =>
     actionId === action._id && Boolean(input) && sameKey(action, input ?? '') === key;
@@ -213,8 +215,11 @@ async function closeSame(ctx: MutationCtx, personId: Id<'people'>, action: Doc<'
   for (const pass of await livePassesOf(ctx, personId)) {
     if (pass.usedAt === undefined && isSame(pass)) await endPass(ctx, pass, 'the same one went ahead already');
   }
+  const own = await checkOf(ctx, _id);
   for (const check of await waitingChecks(ctx, personId)) {
-    if (isSame(check)) await endCall(ctx, check.callId, { status: 'stopped', problem: WENT_AHEAD });
+    if (isSame(check) && isSamePlace(check.place, own?.place)) {
+      await endCall(ctx, check.callId, { status: 'stopped', problem: WENT_AHEAD });
+    }
   }
 }
 

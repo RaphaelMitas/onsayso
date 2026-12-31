@@ -31,6 +31,7 @@ const question = {
 };
 
 const FIELD = 'input:not([type=hidden], [disabled]), textarea, [role=radio][aria-checked=true]';
+const FIRST = '[data-first]';
 const MAIN = 'button[data-main]';
 
 let opener: HTMLElement | null = null;
@@ -57,7 +58,7 @@ function whereItStarted() {
 }
 
 function firstStep(content: HTMLElement | null, opensKeyboard: boolean) {
-  const field = content?.querySelector<HTMLElement>(FIELD);
+  const field = content?.querySelector<HTMLElement>(FIRST) ?? content?.querySelector<HTMLElement>(FIELD);
   const typesOnGlass = window.matchMedia('(pointer: coarse)').matches && field?.matches('input, textarea');
   if (field && (opensKeyboard || !typesOnGlass)) return field;
   return (!field && content?.querySelector<HTMLElement>(MAIN)) || content;

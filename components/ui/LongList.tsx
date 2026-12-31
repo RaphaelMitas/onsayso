@@ -22,7 +22,7 @@ export function Paged<T>({ label, items, size = PAGE_SIZE, children }: PagedProp
     top.current?.scrollIntoView({ block: 'start' });
   };
   return (
-    <div ref={top} className="grid scroll-mt-6 gap-3">
+    <div ref={top} className="grid scroll-mt-6 grid-cols-1 gap-3">
       {children(items.slice((shownPage - 1) * size, shownPage * size))}
       <Pager label={label} page={shownPage} pages={pages} onChange={turnTo} />
     </div>
@@ -35,7 +35,7 @@ export function LongList<T>({ search, read, items, ...props }: LongListProps<T>)
   const [text, setText] = useState('');
   const found = items.filter((item) => matches(text, read(item)));
   return (
-    <div className="grid gap-3">
+    <div className="grid grid-cols-1 gap-3">
       {items.length > WORTH_SEARCHING && <SearchField label={search} value={text} onValueChange={setText} />}
       {items.length > 0 && found.length === 0 ? (
         <Empty>Nothing matches “{text.trim()}”.</Empty>

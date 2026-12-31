@@ -6,9 +6,11 @@ import { accessOf, levelIn, ruleFor } from './access';
 import { choiceFor } from './agentChoice';
 import { connectedSince } from './connectedApps';
 import type { Agent } from './gateway';
+import { toolsThenTables } from './tableWords';
 
 const MAX_PAUSED = 500;
 const MAX_CHOICES = 1000;
+const MOST_LISTED = { tools: Infinity, tables: 5 };
 export const BUILT_IN = ['find_tools', 'request_access', 'wait_for', 'run_action'];
 
 export type AgentAction = {
@@ -50,9 +52,11 @@ export async function toolsForAgent(
 }
 
 export async function usableActions(ctx: QueryCtx, person: Doc<'people'>, agent: Agent) {
-  const tools = await toolsForAgent(ctx, { person, agent, tools: await visibleTools(ctx) });
+  const access = await accessOf(ctx, person);
+  const held = (await visibleTools(ctx)).filter(({ _id }) => access.has(_id));
+  const tools = await toolsForAgent(ctx, { person, agent, tools: held });
   const seen = new Set<string>();
-  return tools
+  return toolsThenTables(person, tools, MOST_LISTED)
     .flatMap(({ actions }) => actions)
     .filter(({ name, usable }) => usable && !seen.has(name) && seen.add(name));
 }

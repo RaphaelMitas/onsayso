@@ -52,7 +52,7 @@ export function SettingsTab({ tool }: { tool: ToolDetails }) {
         <Rows>
           <SwitchRow
             label="Allow groups and everyone"
-            detail="When this is off, each person has to be added by name."
+            detail={`When this is off, each person has to be added by name.${tool.kind === 'table' && !me.isAdmin ? ' For a table, only an admin can turn it on.' : ''}`}
             checked={tool.allowGroups}
             pending={pending}
             onChange={(allowGroups) => save({ allowGroups }, 'Saved')}
@@ -108,7 +108,7 @@ export function SettingsTab({ tool }: { tool: ToolDetails }) {
               )
             }
           />
-          {tool.kind === 'intranet' && (
+          {(tool.kind === 'intranet' || tool.kind === 'table') && (
             <Row
               title="Remove this tool"
               meta="Closes it for everyone and takes it off the list. What was done with it stays in the record."
@@ -151,7 +151,12 @@ export function SettingsTab({ tool }: { tool: ToolDetails }) {
           }
           onClose={close}
         >
-          <p>Everyone loses it right away. If an admin adds it again, access starts from zero.</p>
+          <p>
+            Everyone loses it right away.{' '}
+            {tool.kind === 'table'
+              ? 'Its headings and rows are deleted for good, also for you.'
+              : 'If an admin adds it again, access starts from zero.'}
+          </p>
         </ConfirmDialog>
       )}
       {open === 'owner' && !owner && (
@@ -196,7 +201,11 @@ function DetailsForm({ tool }: { tool: ToolDetails }) {
         <TextField label="Name" value={name} onValueChange={setName} required />
         <TextArea
           label="Description"
-          hint="AI apps read this too, to find the right tool."
+          hint={
+            tool.kind === 'table'
+              ? 'Colleagues and their AI apps see this and the name before they have the table.'
+              : 'AI apps read this too, to find the right tool.'
+          }
           rows={2}
           value={description}
           onValueChange={setDescription}

@@ -1,63 +1,66 @@
 'use client';
 
+import { useQuery } from 'convex/react';
 import { useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { useViewer } from '@/components/shell/viewer';
+import { AddTable } from '@/components/table/AddTable';
 import { AddCloudApp } from '@/components/tools/AddCloudApp';
 import { AddOfficeTool } from '@/components/tools/AddOfficeTool';
-import { useAdding } from '@/components/tools/useAdding';
 import { ButtonLink } from '@/components/ui/Button';
 import { Choices } from '@/components/ui/Choices';
 import { Page, PageLoading, Section } from '@/components/ui/Page';
 import { MyWishes } from '@/components/wishes/Wishes';
+import { api } from '@/convex/_generated/api';
 
-type Kind = 'cloud' | 'office' | 'wish';
+type Kind = 'table' | 'cloud' | 'office' | 'wish';
 
-const back = { href: '/', label: 'Tools' };
+const table = {
+  value: 'table' as const,
+  label: 'In a table',
+  detail: 'A price list, who is on call, a room list. Paste it from Excel or Google Sheets.',
+};
+const cloud = {
+  value: 'cloud' as const,
+  label: 'In the cloud',
+  detail: 'Apps like Linear, Notion, HubSpot or Google Drive.',
+};
+const office = {
+  value: 'office' as const,
+  label: 'Only in the office',
+  detail: 'Tools you can’t reach from the internet.',
+};
+const wish = {
+  value: 'wish' as const,
+  label: 'Somewhere else, or I don’t know',
+  detail: 'Say what you need. The admins see it and answer here.',
+};
 
 export default function NewToolPage() {
   const { me } = useViewer();
-  const adding = useAdding();
+  const hasCloudApps = useQuery(api.settings.whatWeStore)?.usesComposio;
   const wanted = useSearchParams();
-  const first = me.isAdmin ? wanted.has('office') && 'office' : wanted.has('wish') && 'wish';
-  const [picked, setPicked] = useState<Kind | null>(first || null);
-  if (!adding) return <PageLoading />;
-  if (!adding.canAdd) {
-    return (
-      <Page
-        back={back}
-        title="I need a tool we don’t have"
-        intro="Say what you need. The admins see it and answer here."
-      >
-        <MyWishes />
-      </Page>
-    );
-  }
-  const kind = picked ?? (adding.hasCloudApps ? 'cloud' : 'office');
+  const [kind, setKind] = useState<Kind>(() => {
+    if (me.isAdmin) return wanted.has('office') ? 'office' : 'table';
+    return wanted.has('table') ? 'table' : 'wish';
+  });
+  if (hasCloudApps === undefined) return <PageLoading />;
   return (
     <Page
-      back={back}
+      back={{ href: '/', label: 'Tools' }}
       title="Add a tool"
       intro="Adding a tool opens it for nobody else. The person who runs it decides who gets it."
     >
       <Choices<Kind>
-        legend="Where does it run?"
+        legend="Where is it now?"
         value={kind}
-        onChange={setPicked}
-        options={[
-          { value: 'cloud', label: 'In the cloud', detail: 'Apps like Linear, Notion, HubSpot or Google Drive.' },
-          me.isAdmin
-            ? { value: 'office', label: 'Only in the office', detail: 'Tools you can’t reach from the internet.' }
-            : {
-                value: 'wish',
-                label: 'Somewhere else, or I don’t know',
-                detail: 'Say what you need. The admins see it and answer here.',
-              },
-        ]}
+        onChange={setKind}
+        options={me.isAdmin ? [table, cloud, office] : [table, ...(hasCloudApps ? [cloud] : []), wish]}
       />
+      {kind === 'table' && <AddTable />}
       {kind === 'wish' && <MyWishes />}
       {kind === 'office' && <AddOfficeTool />}
-      {kind === 'cloud' && (adding.hasCloudApps ? <AddCloudApp /> : <CloudNotSetUp />)}
+      {kind === 'cloud' && (hasCloudApps ? <AddCloudApp /> : <CloudNotSetUp />)}
     </Page>
   );
 }

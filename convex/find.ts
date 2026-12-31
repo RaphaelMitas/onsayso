@@ -5,10 +5,13 @@ import { mutation, query } from './_generated/server';
 import { accessOf, covers, levelIn } from './lib/access';
 import { hasAll, scoreOf, termsOf } from './lib/ownWords';
 import { nameOf } from './lib/present';
+import { toolsThenTables } from './lib/tableWords';
 import { canDecide, log, requirePerson, requireToolRunner, runsTool } from './lib/viewer';
-import { visibleTools } from './tools';
+import { homeCards, visibleTools } from './tools';
 
 const MAX_EACH = 6;
+const MOST_ON_PAGE = { tools: 50, tables: 20 };
+const MOST_AT_ONCE = { tools: MAX_EACH, tables: 3 };
 const MAX_ACTIONS_FOUND = 40;
 const MAX_GROUPS = 1000;
 const MAX_REQUESTS = 200;
@@ -22,12 +25,15 @@ const REPORTS = /^(create|open|report|raise|file|add|submit)\b/i;
 async function actionsLike(ctx: QueryCtx, terms: string[]) {
   return await ctx.db
     .query('actions')
-    .withSearchIndex('search_title', (q) => q.search('title', terms.join(' ')).eq('enabled', true))
+    .withSearchIndex('search_title', (q) =>
+      q.search('title', terms.join(' ')).eq('enabled', true).eq('ofTable', undefined),
+    )
     .take(MAX_ACTIONS_FOUND);
 }
 
-async function toolsLike(ctx: QueryCtx, person: Doc<'people'>, terms: string[]) {
+async function toolsLike(ctx: QueryCtx, person: Doc<'people'>, terms: string[], most: typeof MOST_ON_PAGE) {
   const active = await visibleTools(ctx);
+  const access = await accessOf(ctx, person);
   const actions = (await actionsLike(ctx, terms)).filter(({ title }) => scoreOf(terms, [{ text: title, weight: 1 }]));
   const ranked = active
     .map((tool) => {
@@ -37,17 +43,16 @@ async function toolsLike(ctx: QueryCtx, person: Doc<'people'>, terms: string[]) 
         { text: tool.description, weight: 2 },
       ]);
       const isDoing = actions.some((action) => action.toolId === tool._id);
-      return { tool, score: own + (isDoing ? ACTION_WEIGHT : 0) };
+      return { tool, held: levelIn(access.get(tool._id)), score: own + (isDoing ? ACTION_WEIGHT : 0) };
     })
     .filter(({ score }) => score > 0)
-    .sort((a, b) => b.score - a.score || a.tool.name.localeCompare(b.tool.name))
-    .map(({ tool }) => tool);
+    .sort((a, b) => b.score - a.score || a.tool.name.localeCompare(b.tool.name));
   const byId = new Map(active.map((tool) => [tool._id, tool]));
   const found = actions.flatMap((action) => {
     const tool = byId.get(action.toolId);
     return tool ? [{ action, tool }] : [];
   });
-  return { ranked, actions: found };
+  return { ranked: toolsThenTables(person, ranked, most), actions: found };
 }
 
 async function groupsLike(ctx: QueryCtx, terms: string[]) {
@@ -95,7 +100,12 @@ export const tools = query({
     const person = await requirePerson(ctx);
     const terms = termsOf(text);
     if (terms.length === 0) return [];
-    return (await toolsLike(ctx, person, terms)).ranked.map((tool) => tool._id);
+    const { ranked } = await toolsLike(ctx, person, terms, MOST_ON_PAGE);
+    return await homeCards(
+      ctx,
+      person,
+      ranked.map(({ tool }) => tool),
+    );
   },
 });
 
@@ -105,15 +115,14 @@ export const everything = query({
     const person = await requirePerson(ctx);
     const terms = termsOf(text);
     if (terms.length === 0) return { tools: [], actions: [], groups: [], people: [], requests: [] };
-    const { ranked, actions } = await toolsLike(ctx, person, terms);
-    const access = await accessOf(ctx, person);
+    const { ranked, actions } = await toolsLike(ctx, person, terms, MOST_AT_ONCE);
     return {
       tools: await Promise.all(
-        ranked.slice(0, MAX_EACH).map(async (tool) => ({
+        ranked.map(async ({ tool, held }) => ({
           slug: tool.slug,
           name: tool.name,
           description: tool.description,
-          level: levelIn(access.get(tool._id)),
+          level: held,
           owner: await nameOf(ctx, tool.ownerId),
           runs: runsTool(person, tool),
         })),

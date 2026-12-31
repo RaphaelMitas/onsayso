@@ -38,6 +38,7 @@ import {
 } from './lib/requestFacts';
 import type { AskOutcome } from './lib/requestNews';
 import { goOnWords } from './lib/requestNews';
+import { marked } from './lib/tableWords';
 import {
   activeAdmins,
   canDecide,
@@ -83,7 +84,7 @@ function readyAttempt({ action, input, agent }: Attempt) {
 
 export async function askFor(ctx: MutationCtx, args: Ask): Promise<{ requestId: Id<'requests'>; outcome: AskOutcome }> {
   const { person, tool } = args;
-  if (tool.status !== 'active') refuse(`${tool.name} is not available right now.`);
+  if (tool.status !== 'active') refuse(`${marked(tool).name} is not available right now.`);
   const wanted = args.attempt?.action.level === 'change' ? 'change' : args.level;
   const isOpen = covers(await levelOn(ctx, person, tool), wanted);
   const attempt = args.attempt && readyAttempt(args.attempt);
@@ -95,7 +96,7 @@ export async function askFor(ctx: MutationCtx, args: Ask): Promise<{ requestId: 
     if (!attempt) return request.beyondLimit !== undefined && awaitsAnswer(request);
     return request.attempt?.actionId === attempt.actionId && request.attempt.input === attempt.input;
   });
-  if (isOpen && !beyond && !same) refuse(`${tool.name} is already open for you.`);
+  if (isOpen && !beyond && !same) refuse(`${marked(tool).name} is already open for you.`);
   const reason = trimmed(args.reason) ?? refuse('Say what you need it for.');
   if (args.attempt && attempt) {
     const { action, input } = args.attempt;

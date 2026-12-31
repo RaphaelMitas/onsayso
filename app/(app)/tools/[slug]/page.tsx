@@ -6,6 +6,7 @@ import { useParams, useSearchParams } from 'next/navigation';
 import type { ComponentType } from 'react';
 import { useViewer } from '@/components/shell/viewer';
 import { deciderName, decidesWords, HAS_QUESTION, waitWords } from '@/components/requests/waitWords';
+import { TableView } from '@/components/table/TableView';
 import { ActionsTab } from '@/components/tools/ActionsTab';
 import { AgentChoices } from '@/components/tools/AgentChoices';
 import { HistoryTab } from '@/components/tools/HistoryTab';
@@ -31,7 +32,7 @@ import { api } from '@/convex/_generated/api';
 import type { Level } from '@/convex/lib/access';
 import { youGetWords } from '@/lib/doors';
 import { useInAddress } from '@/lib/useInAddress';
-import { asSentence, doingWords, firstName } from '@/lib/words';
+import { aboutTool, doingWords, firstName } from '@/lib/words';
 
 type Tab = { key: string; label: string; view: ComponentType<{ tool: ToolDetails }> };
 
@@ -68,7 +69,7 @@ export default function ToolPage() {
       title={tool.name}
       intro={
         <>
-          {asSentence(tool.description)}{' '}
+          {aboutTool(tool, tool.owner.name)}{' '}
           {tool.owner.id === me.id ? 'You decide who gets it.' : decidesWords(tool.deciders, ' who gets it')}
         </>
       }
@@ -111,15 +112,17 @@ export default function ToolPage() {
 function ForYou({ tool }: { tool: ToolDetails }) {
   const { me } = useViewer();
   if (!tool.level) return <Locked tool={tool} />;
+  if (tool.kind === 'table' && tool.owner.id === me.id) return <TableView tool={tool} />;
   const canAskForMore = tool.level === 'look' && tool.actions.some((action) => action.level === 'change');
   return (
     <>
       <OwnAccount tool={tool} />
+      {tool.kind === 'table' && <TableView tool={tool} />}
       <Section title="Why you have it">
         <WhyChain tool={tool} personName={me.name} />
       </Section>
       {tool.kind === 'intranet' && <TryHere tool={tool} />}
-      <TryIt tool={tool} />
+      {tool.kind !== 'table' && <TryIt tool={tool} />}
       <Section title="What your AI apps may do" note="These are your rules. Only you can change them.">
         {tool.actions.length > 0 ? (
           <AgentChoices tool={tool} />

@@ -8,7 +8,6 @@ import { ConnectOffer } from '@/components/connect/ConnectOffer';
 import { listWords } from '@/components/requests/waitWords';
 import { useViewer } from '@/components/shell/viewer';
 import { LockedToolRow, OpenToolRow, SleepingToolRow, WaitingToolRow } from '@/components/tools/ToolRows';
-import { useAdding } from '@/components/tools/useAdding';
 import { WaitingForYou } from '@/components/tools/WaitingForYou';
 import { WhileAway } from '@/components/tools/WhileAway';
 import { ButtonLink } from '@/components/ui/Button';
@@ -34,20 +33,17 @@ function useIsReady(isDemo: boolean) {
 export default function ToolsPage() {
   const { me, company } = useViewer();
   const all = useQuery(api.tools.home);
-  const adding = useAdding();
   const isReady = useIsReady(company.isDemo);
   const [text, setText] = useState('');
   const wanted = text.trim();
   const found = useLatest(useQuery(api.find.tools, wanted ? { text: wanted } : 'skip'));
 
   if (me.isAdmin && !company.setupDone) redirect('/welcome');
-  if (!all || !adding || !isReady) return <PageLoading title="Tools" />;
+  if (!all || !isReady) return <PageLoading title="Tools" />;
 
   const isSearching = wanted !== '' && found !== undefined;
   const hasMatch = isSearching && found.length > 0;
-  const tools = hasMatch
-    ? all.filter(({ id }) => found.includes(id)).sort((a, b) => found.indexOf(a.id) - found.indexOf(b.id))
-    : all;
+  const tools = hasMatch ? found : all;
   const active = tools.filter((tool) => tool.status === 'active');
   const sleeping = tools.filter((tool) => tool.status !== 'active');
   const asked = active.filter((tool) => tool.request?.status === 'waiting');
@@ -62,12 +58,10 @@ export default function ToolsPage() {
       title="Tools"
       intro="Your work tools. Open them here, or let your AI app use them for you."
       actions={
-        adding.canAdd && (
-          <ButtonLink href="/tools/new">
-            <PlusIcon className="size-4" />
-            Add a tool
-          </ButtonLink>
-        )
+        <ButtonLink href="/tools/new?table">
+          <PlusIcon className="size-4" />
+          Add a tool
+        </ButtonLink>
       }
     >
       {!wanted && <WhileAway />}
@@ -127,7 +121,7 @@ export default function ToolsPage() {
       )}
 
       <p className="-mt-3 text-soft">
-        Something missing?{' '}
+        Something missing? Tables that colleagues pasted are in the search.{' '}
         <Link href="/tools/new" className="font-medium text-ink underline decoration-edge underline-offset-3">
           I need a tool we don’t have
         </Link>

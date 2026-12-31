@@ -202,11 +202,11 @@ export default defineSchema({
     name: v.string(),
     description: v.string(),
     ownerId: v.id('people'),
-    kind: v.union(v.literal('sample'), v.literal('cloud'), v.literal('intranet')),
+    kind: v.union(v.literal('sample'), v.literal('cloud'), v.literal('intranet'), v.literal('table')),
     status: v.union(v.literal('draft'), v.literal('active'), v.literal('paused'), v.literal('removed')),
     allowGroups: v.boolean(),
     logInputs: v.boolean(),
-    browser: v.union(v.literal('linked'), v.literal('own'), v.literal('none')),
+    browser: v.union(v.literal('linked'), v.literal('own'), v.literal('here'), v.literal('none')),
     webUrl: v.optional(v.string()),
     keyHash: v.optional(v.string()),
     toolkit: v.optional(v.string()),
@@ -221,7 +221,7 @@ export default defineSchema({
   })
     .index('by_slug', ['slug'])
     .index('by_owner', ['ownerId'])
-    .index('by_status', ['status'])
+    .index('by_status', ['status', 'kind'])
     .index('by_key', ['keyHash'])
     .index('by_connector', ['connectorId']),
 
@@ -237,9 +237,10 @@ export default defineSchema({
     inputSchema: v.string(),
     remoteName: v.string(),
     confirmLabel: v.optional(v.string()),
+    ofTable: v.optional(v.literal(true)),
   })
     .index('by_tool', ['toolId', 'name'])
-    .searchIndex('search_title', { searchField: 'title', filterFields: ['enabled'] }),
+    .searchIndex('search_title', { searchField: 'title', filterFields: ['enabled', 'ofTable'] }),
 
   grants: defineTable({
     toolId: v.id('tools'),
@@ -362,6 +363,7 @@ export default defineSchema({
     actionId: v.id('actions'),
     input: v.optional(v.string()),
     result: v.optional(v.string()),
+    place: v.optional(v.object({ pastedAt: v.number(), rowId: v.optional(v.id('tableRows')) })),
     status: v.union(
       v.literal('waiting'),
       v.literal('running'),
@@ -569,6 +571,21 @@ export default defineSchema({
     .index('by_former', ['formerId'])
     .index('by_actor', ['actorId'])
     .index('by_kind', ['kind']),
+
+  tables: defineTable({
+    toolId: v.id('tools'),
+    columns: v.array(v.string()),
+    naming: v.number(),
+    changes: v.number(),
+    pastedAt: v.number(),
+    pastedBy: v.id('people'),
+  }).index('by_tool', ['toolId']),
+
+  tableRows: defineTable({
+    toolId: v.id('tools'),
+    position: v.number(),
+    cells: v.array(v.string()),
+  }).index('by_tool', ['toolId', 'position']),
 
   sampleRecords: defineTable({
     slug: v.string(),

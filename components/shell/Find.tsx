@@ -103,7 +103,7 @@ function wishFor(text: string, isAdmin: boolean): Place {
     href: `/tools/new${wish ? `?${new URLSearchParams({ wish })}` : ''}`,
     label: isAdmin ? 'Add a tool' : 'Ask for a tool we don’t have',
     icon: PlusIcon,
-    words: 'suggest add missing new app wish need',
+    words: 'suggest add missing new app wish need table excel sheet csv paste',
   };
 }
 

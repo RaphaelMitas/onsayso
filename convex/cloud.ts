@@ -147,9 +147,9 @@ export const addTool = action({
   },
 });
 
-async function freeSlug(ctx: QueryCtx, toolkit: string) {
-  for (const slug of numbered(toolkit.toLowerCase().replace(/[^a-z0-9]/g, ''), MAX_SLUG)) {
-    if (slug && !(await toolCalled(ctx, slug))) return slug;
+export async function freeSlug(ctx: QueryCtx, name: string) {
+  for (const slug of numbered(name.toLowerCase().replace(/[^a-z0-9]/g, ''), MAX_SLUG)) {
+    if (slug && slug !== 'new' && !(await toolCalled(ctx, slug))) return slug;
   }
   refuse('There is no free address for this tool.');
 }

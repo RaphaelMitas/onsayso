@@ -78,6 +78,10 @@ Good to know before real use:
 - Only actions through this address are recorded. Turn off other connectors in your AI apps if you need the full picture.
 - A named record of employees' work may need the agreement of your works council. You can print "What we store" for them.
 
+## Tables
+
+Anyone can add a table under "Add a tool": paste cells from Excel or Google Sheets. Until its owner opens it, others only find its name and one line about what it is for, never headings or cells. AI apps look things up in it. Before they change a cell or add a row, the person sees the old and the new value and says yes. The owner can also change it by hand. The owner or an admin can remove it: everyone loses it, the cells are deleted, the record stays. Columns that look personal or secret start left out, but this is only a guess from headings and patterns. The most is 2,000 rows.
+
 ## Office tools
 
 Under "Add a tool", "Only in the office", "Connect a computer", an admin gets one command. Paste it into a terminal on a computer that stays on and can reach the tools. It needs Node.js 22 or newer, and nothing from this repository. It makes its own folder, `~/onsayso/<name of the computer>`.

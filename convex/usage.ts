@@ -7,6 +7,7 @@ import { countsOf, reached } from './lib/counts';
 import { monthBefore, showsNumbers, usageIn } from './lib/months';
 import { loadSettings } from './lib/settings';
 import { MIN_PEOPLE_FOR_DETAILS } from './lib/usage';
+import { isOthersTable } from './lib/tableWords';
 import { requirePerson } from './lib/viewer';
 import { visibleTools } from './tools';
 
@@ -36,8 +37,10 @@ export const month = query({
   args: { month: v.string() },
   handler: async (ctx, args) => {
     const person = await requirePerson(ctx);
-    const tools = await toolsVisibleTo(ctx, person);
     const now = await rowsByTool(ctx, args.month);
+    const tools = (await toolsVisibleTo(ctx, person)).filter(
+      (tool) => !isOthersTable(tool, person) || now.has(tool._id),
+    );
     const before = await rowsByTool(ctx, monthBefore(args.month, 1));
     const total = (await activePeople(ctx)).length;
     const rows = tools.map((tool) => {
