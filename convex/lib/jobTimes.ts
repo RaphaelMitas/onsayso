@@ -2,3 +2,4 @@ export const CLAIM_WITHIN_MS = 20_000;
 export const START_WITHIN_MS = 10_000;
 export const TOOL_ANSWERS_WITHIN_MS = 30_000;
 export const REPORT_WITHIN_MS = START_WITHIN_MS + TOOL_ANSWERS_WITHIN_MS + 5000;
+export const ONLINE_MS = 90_000;

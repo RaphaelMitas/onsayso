@@ -3,14 +3,16 @@ import { v } from 'convex/values';
 import { internal } from './_generated/api';
 import type { Doc } from './_generated/dataModel';
 import type { ActionCtx, MutationCtx } from './_generated/server';
-import { internalAction, internalMutation } from './_generated/server';
+import { action, internalAction, internalMutation } from './_generated/server';
 import { openCheck } from './checks';
 import type { Level } from './lib/access';
-import { agentOf, checkOf, countCall, endCall, recordCall, ruleOn, startCall } from './lib/gateway';
+import { agentOf, browser, checkOf, countCall, endCall, recordCall, ruleOn, startCall } from './lib/gateway';
 import { gapsIn, inputProblem } from './lib/input';
 import type { Outcome } from './lib/outcome';
 import { clip, outcome } from './lib/outcome';
+import { refuse } from './lib/refuse';
 import { findAction } from './lib/toolNames';
+import { requirePerson } from './lib/viewer';
 import { splitWhy } from './lib/why';
 import { foreseenProblem } from './samples';
 import { agent } from './schema';
@@ -127,6 +129,29 @@ export async function carryOut(ctx: ActionCtx, run: Run): Promise<Outcome> {
   await ctx.runMutation(internal.calls.finish, { callId: run.callId, outcome: result });
   return result;
 }
+
+export const beginLook = internalMutation({
+  args: { actionId: v.id('actions'), input: v.string() },
+  handler: async (ctx, { actionId, input }): Promise<Run> => {
+    const { _id: personId } = await requirePerson(ctx);
+    const chosen = await ctx.db.get('actions', actionId);
+    const tool = chosen && (await ctx.db.get('tools', chosen.toolId));
+    if (!tool || chosen.level !== 'look') refuse('Only actions that look something up can be tried here.');
+    const rule = await ruleOn(ctx, { personId, actionId, door: 'browser' });
+    const problem = rule.allowed ? inputProblem(chosen.inputSchema, input) : rule.problem;
+    if (problem) refuse(problem);
+    const entry = { personId, tool, action: chosen, agent: browser, door: 'browser' as const, input };
+    const callId = await recordCall(ctx, { ...entry, status: 'running' });
+    await startCall(ctx, callId, null);
+    return runOf({ callId, personId, input }, tool, chosen);
+  },
+});
+
+export const look = action({
+  args: { actionId: v.id('actions'), input: v.string() },
+  handler: async (ctx, args): Promise<Outcome> =>
+    await carryOut(ctx, await ctx.runMutation(internal.calls.beginLook, args)),
+});
 
 export const finish = internalMutation({
   args: { callId: v.id('calls'), outcome },

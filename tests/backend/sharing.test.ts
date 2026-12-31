@@ -47,7 +47,7 @@ describe('the command from the app', () => {
     expect(await card()).toMatchObject({ isWaiting: true, lastSeenAt: null });
     await join();
     expect(await card()).toMatchObject({ isWaiting: false, lastSeenAt: null });
-    await expect(join()).rejects.toThrow('not valid');
+    await expect(join()).rejects.toThrow(/already used.*Only in the office/);
     await expect(t.mutation(api.connectors.announce, { key: command, offers: [parts] })).rejects.toThrow('not valid');
     expect(await share()).toMatchObject({ name: 'Berlin', added: [] });
     await expect(join(OWN_KEY)).rejects.toThrow('already used');
@@ -69,6 +69,14 @@ describe('the command from the app', () => {
     await expect(share()).rejects.toThrow('not valid');
     expect(await t.mutation(api.connectors.announce, { key, offers: [parts] })).toMatchObject({ name: 'Berlin' });
   });
+});
+
+test('a name that is taken is refused, and a command nobody used is gone after an hour', async () => {
+  vi.useFakeTimers();
+  const { t, as, card } = await newOffice();
+  await expect(as('jonas').action(api.connectors.create, { name: ' berlin ' })).rejects.toThrow('already a connector');
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+  expect(await card()).toBeUndefined();
 });
 
 describe('a tool shared from a computer', () => {

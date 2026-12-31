@@ -2,7 +2,6 @@ import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { z } from 'zod';
-import { maskedInput, maskedText } from '../convex/lib/mask.ts';
 import type { Run } from './config.ts';
 
 export type Found = { key: string; run: Run; app: string };
@@ -57,18 +56,6 @@ function readJson(path: string): unknown {
 export function findServers(): Found[] {
   const all = places().flatMap(({ app, path }) => serversIn(readJson(path), app));
   return [...new Map(all.map((found) => [JSON.stringify(found.run), found])).values()];
-}
-
-export function shownRun(run: Run) {
-  if ('url' in run) {
-    const { origin, pathname } = new URL(run.url);
-    return `${origin}${maskedText(pathname)}`;
-  }
-  const args = run.args.map((arg, index) => {
-    const [shown] = Object.values(maskedInput({ [run.args[index - 1] ?? 'argument']: arg }));
-    return String(shown);
-  });
-  return [run.command, ...args].join(' ').replaceAll(homedir(), '~');
 }
 
 export const secretsOf = (run: Run) => Object.keys('url' in run ? run.headers : run.env);

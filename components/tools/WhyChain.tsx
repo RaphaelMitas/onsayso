@@ -20,14 +20,14 @@ export function WhyChain({ tool, personName }: { tool: ToolDetails; personName: 
             tool={tool}
             owner={tool.owner.name ?? 'The owner'}
             state="open"
-            note={levelLabel[tool.level]}
+            note={levelLabel[tool.usableLevel ?? tool.level]}
           />
         </div>
       )}
       <ul className="grid gap-1 text-soft">
         {tool.reasons.map((reason) => (
           <li key={reason.grantId}>
-            {yourReason(reason)}. {levelLabel[reason.level]}.
+            {yourReason(reason)}. {levelLabel[tool.usableLevel === 'look' ? 'look' : reason.level]}.
           </li>
         ))}
       </ul>

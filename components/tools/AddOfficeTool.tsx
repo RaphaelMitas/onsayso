@@ -30,7 +30,7 @@ export function AddOfficeTool() {
     <div className="grid gap-9">
       <Section
         title="Connectors"
-        note="A small program on a computer in the office reaches the tools there. One per office is enough."
+        note="A small program on a computer in the office reaches the tools there."
         aside={
           <Button look="primary" onClick={() => setCreating(true)}>
             <PlusIcon className="size-4" />

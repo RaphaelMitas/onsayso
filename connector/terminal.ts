@@ -43,7 +43,7 @@ export function openTerminal() {
     },
     isYes: async (question: string, usual: boolean) => {
       const answer = ((await read(`  ${question} ${dim(usual ? '(Y/n) ' : '(y/N) ')}`)) ?? '').trim();
-      return answer ? /^y/i.test(answer) : usual;
+      return answer ? /^[yj]/i.test(answer) : usual;
     },
   };
 }

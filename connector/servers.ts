@@ -16,7 +16,7 @@ const MAX_ACTIONS = 100;
 
 type Names = ServerConfig['names'];
 
-const levelOf = ({ annotations }: Tool) =>
+export const levelOf = ({ annotations }: Tool) =>
   annotations?.readOnlyHint === true && annotations.destructiveHint !== true ? 'look' : 'change';
 
 export const titleOf = ({ title, annotations, name }: Tool) => title ?? annotations?.title ?? humanise(name);

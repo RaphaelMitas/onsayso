@@ -1,4 +1,4 @@
-import { useMutation } from 'convex/react';
+import { useMutation, useQuery } from 'convex/react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { api } from '@/convex/_generated/api';
@@ -11,7 +11,7 @@ import type { PickedPerson } from '../ui/PersonPicker';
 import { PersonPicker } from '../ui/PersonPicker';
 import { Status } from '../ui/Status';
 import type { AppAction, Chosen } from './ActionPicker';
-import { ActionPicker, choicesOf } from './ActionPicker';
+import { ActionPicker, choicesOf, startRules } from './ActionPicker';
 import type { Connector } from './isOnline';
 
 export type Offer = Connector['offers'][number];
@@ -35,7 +35,12 @@ export function AddOffer({ connector, offer, onClose }: { connector: Connector; 
   const router = useRouter();
   const { me } = useViewer();
   const [owner, setOwner] = useState<PickedPerson | null>(null);
-  const [chosen, setChosen] = useState<Chosen>({});
+  const admins = useQuery(api.settings.whatWeStore)?.admins ?? [];
+  const actions = offer.actions.map(asAppAction);
+  const [chosen, setChosen] = useState<Chosen>(() => {
+    const [only, ...others] = actions;
+    return only?.isEveryday && others.length === 0 ? { [only.remoteName]: startRules(only) } : {};
+  });
   if (!owner) {
     return (
       <Dialog title={`Who should run ${offer.name}?`} onClose={onClose}>
@@ -65,13 +70,18 @@ export function AddOffer({ connector, offer, onClose }: { connector: Connector; 
       {...state}
     >
       <p className="text-soft">
-        Nothing is on until you pick it. The tool itself says what only looks things up. Change that if you know better.
+        Only what you pick is on. The tool itself says what only looks things up. Change that if you know better.
       </p>
-      <ActionPicker actions={offer.actions.map(asAppAction)} chosen={chosen} onChange={setChosen} />
+      <ActionPicker actions={actions} chosen={chosen} onChange={setChosen} />
       <p>
-        {owner.id === me.id
-          ? 'You decide who gets it. If there are other admins, one of them has to open it for you.'
-          : `${owner.name} runs it and can use it right away. Nobody else can until it is opened for them.`}
+        {owner.id !== me.id
+          ? `${owner.name} runs it and can use it right away. Nobody else can until it is opened for them.`
+          : admins.length > 1
+            ? 'You decide who gets it. Another admin has to open it for you first.'
+            : 'You decide who gets it, and you can use it right away.'}
+      </p>
+      <p className="text-soft">
+        The tool itself sees one sign-in for everyone, the one saved on that computer. Who did what is recorded here.
       </p>
     </ConfirmDialog>
   );

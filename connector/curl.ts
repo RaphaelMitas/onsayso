@@ -32,6 +32,7 @@ const ADDED_BY_BROWSERS =
 
 const PLACEHOLDER = /^(?:\{(\w+)\}|<(\w+)>|:([a-z]\w*))$/i;
 const LOOKS_CHANGING = /^\d+$|^[0-9a-f-]{16,}$|^[a-z]{0,5}[-_]?\d{2,}$/i;
+const IS_SEARCH = /^(q|query|s|search|words)$/i;
 const SECRET_NAME = /key|token|secret|pass|signature/i;
 
 export function splitWords(line: string) {
@@ -124,15 +125,23 @@ function piecesOf({ path, query, body }: Pick<Pasted, 'path' | 'query' | 'body'>
   const inPath = path.flatMap((segment, index): Piece[] => {
     const value = decoded(segment);
     if (!value) return [];
-    const before = path[index - 1];
-    const name = placeholderIn(value) ?? (before ? singular(decoded(before)) : 'value');
+    const before = path[index - 1] ? singular(decoded(path[index - 1])) : 'value';
+    const name = placeholderIn(value) ?? (/^\d+$/.test(value) ? `${before} number` : before);
     const isLikely = placeholderIn(value) !== undefined || LOOKS_CHANGING.test(value);
     return [{ place: 'path', key: String(index), value, name: fieldName(name), isLikely }];
   });
   const named = (place: 'query' | 'body', key: string, value: Json, isLikely: boolean): Piece[] =>
     SECRET_NAME.test(key) || typeof value === 'object'
       ? []
-      : [{ place, key, value, name: fieldName(placeholderIn(value) ?? key), isLikely }];
+      : [
+          {
+            place,
+            key,
+            value,
+            name: fieldName(placeholderIn(value) ?? (IS_SEARCH.test(key) ? 'search words' : key)),
+            isLikely,
+          },
+        ];
   const inQuery = query.flatMap(([key, value]) =>
     named(
       'query',
@@ -219,13 +228,24 @@ export function actionFrom(
   };
 }
 
+const spaced = (text: string) => decoded(text).replace(/[-_]+/g, ' ');
+
 export function guessTitle({ method, path }: Pasted, marked: Marked[]) {
-  const isBlank = (index: number) => marked.some(({ piece }) => piece.place === 'path' && piece.key === String(index));
-  const words = path.map(decoded).filter((segment, index) => segment && !isBlank(index));
-  const last = (words.at(-1) ?? 'page').replace(/[-_]+/g, ' ');
-  const thing = marked[0]?.words ?? last;
-  const isDeed = marked.length > 0 && path.length > 0 && !isBlank(path.length - 1) && method !== 'GET';
-  const deed = isDeed ? last : { GET: 'see', POST: 'create', PUT: 'change', PATCH: 'change', DELETE: 'delete' }[method];
-  const title = `${deed} ${thing}`.toLowerCase();
+  const blanks = marked.flatMap(({ piece }) => (piece.place === 'path' ? [Number(piece.key)] : []));
+  const blank = Math.max(-1, ...blanks);
+  const thing = blank > 0 ? singular(spaced(path[blank - 1])) : '';
+  const last = blank === path.length - 1 ? '' : spaced(path.findLast(Boolean) ?? 'page');
+  const deed = { GET: 'see', POST: 'create', PUT: 'change', PATCH: 'change', DELETE: 'delete' }[method];
+  const isDeed = /^(search|find|look)/i.test(last) || (method !== 'GET' && thing && last);
+  const title = (isDeed ? `${last} ${thing}` : `${deed} ${thing} ${last}`).replace(/\s+/g, ' ').trim().toLowerCase();
   return title.charAt(0).toUpperCase() + title.slice(1);
+}
+
+export function guessTool({ origin, path, pieces }: Pasted) {
+  const [host] = new URL(origin).hostname.split('.');
+  if (!/^(localhost|\d+|www|api|\[.*)$/.test(host)) return spaced(host);
+  const fixed = pieces.find(
+    ({ place, value, isLikely }) => place === 'path' && !isLikely && !/^(api|rest|v\d+)$/i.test(String(value)),
+  );
+  return spaced(fixed ? path[Number(fixed.key)] : 'office tool');
 }

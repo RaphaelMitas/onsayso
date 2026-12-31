@@ -133,13 +133,14 @@ describe('what a connector offers', () => {
   });
 
   test('adding a tool again through a new connector saves the new owner and opens it for them', async () => {
-    const { t, as, connectorId, personId, levelOf } = await newOffice();
+    const { t, as, connectorId, personId, toolId, levelOf } = await newOffice();
     await as('jonas').mutation(api.connectors.revoke, { connectorId });
     vi.stubEnv('DEMO_JWKS', undefined);
     const next = await as('jonas').action(api.connectors.create, { name: 'New office' });
     await t.mutation(api.connectors.announce, { key: next.key, offers: [dockOffer] });
     const add = { connectorId: next.connectorId, offer: 'dock', ownerId: await personId('noor') };
     expect((await as('jonas').mutation(api.connectors.addTool, add)).ownerHasAccess).toBe(true);
+    await as('noor').mutation(api.tools.update, { toolId: await toolId('dock'), status: 'active' });
     expect((await as('noor').query(api.tools.get, { slug: 'dock' }))?.owner.name).toBe('Noor Haddad');
     expect(await levelOf('noor', 'dock')).toBe('change');
   });

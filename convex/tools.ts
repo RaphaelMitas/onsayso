@@ -2,6 +2,7 @@ import { v } from 'convex/values';
 import { mutation, query } from './_generated/server';
 import type { QueryCtx } from './_generated/server';
 import type { Doc, Id } from './_generated/dataModel';
+import type { Level } from './lib/access';
 import { accessOf, grantsOn, levelIn, levelsWith, newRoster } from './lib/access';
 import { actionChanges, isStricter, toolChanges } from './lib/changeWords';
 import { cloudAccountOf } from './lib/cloudAccount';
@@ -9,6 +10,8 @@ import { closeAnswered, passSelfGain, waitingOn } from './lib/openAccess';
 import { onceOn } from './lib/passes';
 import { nameOf, reason, subjectCard } from './lib/present';
 import { askAgainAsChange, forgetGoAheads } from './lib/becomeChange';
+import { fieldsOf } from './lib/input';
+import { newComputerCard, requireLook } from './lib/newComputer';
 import { refuse } from './lib/refuse';
 import { awaitsAnswer } from './lib/requestFacts';
 import { handOver } from './lib/successors';
@@ -83,7 +86,14 @@ function toolCard(tool: Doc<'tools'>) {
     status: tool.status,
     pausedByAdmin: tool.pausedByAdmin === true,
     browser: tool.browser,
+    isOffline: tool.isOffline === true,
   };
+}
+
+async function usableLevel(ctx: QueryCtx, tool: Doc<'tools'>, held: Level | null) {
+  if (held !== 'change' || tool.browser !== 'none') return held;
+  const enabled = (await actionsOf(ctx, tool._id)).filter((action) => action.enabled);
+  return enabled.length > 0 && enabled.every((action) => action.level === 'look') ? 'look' : held;
 }
 
 export const home = query({
@@ -101,6 +111,8 @@ export const home = query({
       return {
         ...toolCard(tool),
         level: held,
+        usableLevel: await usableLevel(ctx, tool, held),
+        newComputer: await newComputerCard(ctx, person, tool),
         reasons: held ? await Promise.all(paths.map((path) => reason(ctx, path))) : [],
         owner: await nameOf(ctx, tool.ownerId),
         isOwner: tool.ownerId === person._id,
@@ -129,6 +141,8 @@ export const get = query({
     return {
       ...toolCard(tool),
       level: held,
+      usableLevel: await usableLevel(ctx, tool, held),
+      newComputer: await newComputerCard(ctx, person, tool),
       reasons: held ? await Promise.all(paths.map((path) => reason(ctx, path))) : [],
       owner: { id: tool.ownerId, name: await nameOf(ctx, tool.ownerId) },
       canManage: runsTool(person, tool),
@@ -154,6 +168,7 @@ export const get = query({
           level: action.level,
           check: action.check,
           enabled: action.enabled,
+          fields: fieldsOf(action.inputSchema),
         })),
     };
   },
@@ -228,6 +243,7 @@ export const update = mutation({
     if (change.status === 'active' && tool.pausedByAdmin && !person.isAdmin) {
       refuse('An admin paused this tool. Only an admin can turn it on again.');
     }
+    if (change.status === 'active') await requireLook(ctx, person, tool);
     if (ownerId) await requireAdmin(ctx);
     if (change.name !== undefined && !change.name.trim()) refuse('Enter a name.');
     if (change.allowGroups === false) {
@@ -237,7 +253,11 @@ export const update = mutation({
       }
     }
     const pausedByAdmin = change.status === 'paused' && (person.isAdmin || tool.pausedByAdmin === true);
-    await ctx.db.patch('tools', toolId, { ...change, ...(change.status ? { pausedByAdmin } : {}) });
+    await ctx.db.patch('tools', toolId, {
+      ...change,
+      ...(change.status ? { pausedByAdmin } : {}),
+      ...(change.status === 'active' ? { newComputer: undefined } : {}),
+    });
     if (change.status === 'active') await closeAnswered(ctx, await waitingOn(ctx, toolId), person._id);
     const switched = change.status === undefined || change.status === tool.status ? [] : [statusWords[change.status]];
     for (const detail of [...toolChanges(tool, change), ...switched]) {

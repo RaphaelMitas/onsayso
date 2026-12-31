@@ -5,12 +5,13 @@ import type { FunctionReturnType } from 'convex/server';
 import { useState } from 'react';
 import { useViewer } from '@/components/shell/viewer';
 import { api } from '@/convex/_generated/api';
-import { asSentence, firstName, levelLabel, momentWords, yourReasons } from '@/lib/words';
+import { asSentence, dayMonth, firstName, levelLabel, momentWords, yourReasons } from '@/lib/words';
 import { focusTitle } from '@/lib/focusOnMount';
 import { useNow } from '@/lib/useNow';
 import { useRun } from '@/lib/useRun';
 import { deciderName, decidesWords, HAS_QUESTION, laterWords } from '../requests/waitWords';
 import { Button, ButtonLink } from '../ui/Button';
+import { ConfirmDialog } from '../ui/Dialog';
 import { ToolMark } from '../ui/marks';
 import { Problem } from '../ui/Message';
 import { notify } from '../ui/Notice';
@@ -34,7 +35,11 @@ export function OpenToolRow({ tool }: ToolProps) {
       tag={tool.isOwner && <Tag>Yours to run</Tag>}
       meta={
         <>
-          <Status tone="ok">{levelLabel[tool.level]}</Status>
+          {tool.isOffline ? (
+            <Status tone="no">Offline</Status>
+          ) : (
+            <Status tone="ok">{levelLabel[tool.usableLevel ?? tool.level]}</Status>
+          )}
           <span aria-hidden="true"> · </span>
           {yourReasons(tool.reasons)}
           {!tool.isOwner && tool.owner && (
@@ -148,13 +153,15 @@ export function SleepingToolRow({ tool }: ToolProps) {
         <>
           <Status tone="off">{isDraft ? 'New' : 'Paused'}</Status>
           <span aria-hidden="true"> · </span>
-          {isDraft
-            ? me.isAdmin
-              ? `${tool.owner} added this. Nobody can use it until you turn it on.`
-              : 'An admin has to turn it on first.'
-            : tool.pausedByAdmin
-              ? 'An admin paused it. Only an admin can turn it on again.'
-              : 'Nobody can use it right now.'}
+          {tool.newComputer
+            ? newComputerWords(tool.newComputer)
+            : isDraft
+              ? me.isAdmin
+                ? `${tool.owner} added this. Nobody can use it until you turn it on.`
+                : 'An admin has to turn it on first.'
+              : tool.pausedByAdmin
+                ? 'An admin paused it. Only an admin can turn it on again.'
+                : 'Nobody can use it right now.'}
         </>
       }
       aside={<TurnOnButton tool={tool} />}
@@ -162,10 +169,23 @@ export function SleepingToolRow({ tool }: ToolProps) {
   );
 }
 
-export function TurnOnButton({ tool }: { tool: Pick<HomeTool, 'id' | 'slug' | 'name' | 'status' | 'pausedByAdmin'> }) {
+type NewComputer = NonNullable<HomeTool['newComputer']>;
+
+export function newComputerWords({ by, at, isShared, mayTurnOn }: NewComputer) {
+  if (!mayTurnOn) return 'You made a new command for its connector, so its owner or another admin has to turn it on.';
+  const what = `${by} made a new command for its connector on ${dayMonth(at)}, so it may run on another computer now.`;
+  return isShared ? `${what} Did you expect this?` : `${what} That computer does not share it yet.`;
+}
+
+type SleepingTool = Pick<HomeTool, 'id' | 'slug' | 'name' | 'status' | 'pausedByAdmin' | 'newComputer'>;
+
+export function TurnOnButton({ tool }: { tool: SleepingTool }) {
   const { me } = useViewer();
   const update = useMutation(api.tools.update);
   const { run, pending, problem } = useRun();
+  const [looking, setLooking] = useState(false);
+  const { newComputer } = tool;
+  if (newComputer && !(newComputer.isShared && newComputer.mayTurnOn)) return null;
   if ((tool.status === 'draft' || tool.pausedByAdmin) && !me.isAdmin) return null;
   const turnOn = () =>
     run(async () => {
@@ -174,10 +194,31 @@ export function TurnOnButton({ tool }: { tool: Pick<HomeTool, 'id' | 'slug' | 'n
     });
   return (
     <>
-      <Button pending={pending} onClick={() => void turnOn()} aria-label={`Turn on ${tool.name}`}>
+      <Button
+        pending={pending}
+        onClick={() => (newComputer ? setLooking(true) : void turnOn())}
+        aria-label={`Turn on ${tool.name}`}
+      >
         Turn on
       </Button>
-      <Problem>{problem}</Problem>
+      {newComputer && looking ? (
+        <ConfirmDialog
+          title={`Turn on ${tool.name}?`}
+          confirm="Yes, turn it on"
+          pending={pending}
+          problem={problem}
+          onConfirm={turnOn}
+          onClose={() => setLooking(false)}
+        >
+          <p>{newComputerWords(newComputer)}</p>
+          <p className="text-soft">
+            If not, leave it off and ask {newComputer.by}. A wrong computer could read what is sent and give false
+            answers.
+          </p>
+        </ConfirmDialog>
+      ) : (
+        <Problem>{problem}</Problem>
+      )}
     </>
   );
 }

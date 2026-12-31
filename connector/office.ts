@@ -106,7 +106,10 @@ export function openOffice({ config: first, announce, save, say }: Way) {
     for (const tool of config.tools.filter(({ slug }) => slugs.includes(slug))) {
       const wasAnswering = offers.get(tool.slug)?.isAnswering;
       await offerTool(tool);
-      if (offers.get(tool.slug)?.isAnswering !== wasAnswering) await tellAll();
+      const { isAnswering } = offers.get(tool.slug) ?? {};
+      if (isAnswering === wasAnswering) continue;
+      await tellAll();
+      if (isAnswering === false) say(`${tool.name} does not answer.`);
     }
     await Promise.all(config.servers.filter(({ slug }) => slugs.includes(slug)).map(({ slug }) => refresh(slug)));
   }

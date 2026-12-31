@@ -24,7 +24,7 @@ const riskWords = {
 export const choicesOf = (chosen: Chosen) =>
   Object.entries(chosen).map(([remoteName, rules]) => ({ remoteName, ...rules }));
 
-function startRules({ level, risk }: AppAction): Rules {
+export function startRules({ level, risk }: AppAction): Rules {
   if (risk) return { level, check: 'always' };
   return { level, check: level === 'look' ? 'run' : 'ask' };
 }

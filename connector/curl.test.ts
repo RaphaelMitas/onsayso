@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { offersOf, readConfig } from './config';
-import { actionFrom, guessTitle, readRequest, splitWords } from './curl';
+import { actionFrom, guessTitle, guessTool, readRequest, splitWords } from './curl';
 import { requestFor } from './send';
 
 const LINE = `curl -sS -X POST 'http://docks.local:4600/api/docks/14/restart?dry=no&api_key=abc123' \\
@@ -28,16 +28,16 @@ describe('a pasted curl line', () => {
       headers: [['X-Dock-Key', 'top secret']],
     });
     const likely = request.pieces.filter(({ isLikely }) => isLikely).map(({ name }) => name);
-    expect(likely).toEqual(['dock', 'dry', 'minutes', 'note']);
+    expect(likely).toEqual(['dock_number', 'dry', 'minutes', 'note']);
     expect(JSON.stringify(request.pieces)).not.toContain('abc123');
   });
 
   test('turns the marked parts into fields and leaves the rest as it was', async () => {
     const request = readRequest(LINE);
     const marked = request.pieces
-      .filter(({ name }) => ['dock', 'minutes'].includes(name))
-      .map((piece) => ({ piece, words: piece.name === 'dock' ? 'dock number' : piece.name }));
-    expect(guessTitle(request, marked)).toBe('Restart dock number');
+      .filter(({ name }) => ['dock_number', 'minutes'].includes(name))
+      .map((piece) => ({ piece, words: piece.name }));
+    expect(guessTitle(request, marked)).toBe('Restart dock');
     const action = actionFrom(request, { marked, ...about });
     const [tool] = readConfig({ tools: [{ slug: 'docks', name: 'Docks', description: '', actions: [action] }] }).tools;
     expect(tool.actions[0].url).toBe('http://docks.local:4600/api/docks/{dock_number}/restart?dry=no&api_key=abc123');
@@ -50,12 +50,37 @@ describe('a pasted curl line', () => {
 
   test('understands a plain address, a placeholder and a sign-in', () => {
     const wiki = readRequest('http://wiki.local/search?q=holiday');
-    expect(wiki.pieces.filter(({ isLikely }) => isLikely).map(({ name }) => name)).toEqual(['q']);
+    expect(wiki.pieces.filter(({ isLikely }) => isLikely).map(({ name }) => name)).toEqual(['search_words']);
     expect(readRequest('curl https://a.local/rides/{ride}').pieces.at(-1)).toMatchObject({
       name: 'ride',
       isLikely: true,
     });
     expect(readRequest('curl -u me:pw a.local/x').headers).toEqual([['Authorization', `Basic ${btoa('me:pw')}`]]);
+  });
+
+  test.each([
+    ['http://127.0.0.1:4781/stock/200', 'stock_number', 'See stock', 'stock'],
+    ['http://docks.local/api/docks/14/history', 'dock_number', 'See dock history', 'docks'],
+    ['curl -X POST http://localhost/api/v1/docks/14/restart', 'dock_number', 'Restart dock', 'docks'],
+    ['http://wiki.local/search?q=holiday', 'search_words', 'Search', 'wiki'],
+  ])('%s gets names that people understand', (line, field, title, tool) => {
+    const request = readRequest(line);
+    const marked = request.pieces.filter(({ isLikely }) => isLikely).map((piece) => ({ piece, words: piece.name }));
+    expect(marked.map(({ words }) => words)).toEqual([field]);
+    expect([guessTitle(request, marked), guessTool(request)]).toEqual([title, tool]);
+  });
+
+  test('sends its example only for a look-up, and never one that looks like a secret', () => {
+    const offerFor = (line: string, level: 'look' | 'change') => {
+      const request = readRequest(line);
+      const marked = request.pieces.filter(({ isLikely }) => isLikely).map((piece) => ({ piece, words: piece.name }));
+      const action = actionFrom(request, { marked, ...about, level });
+      return JSON.stringify(offersOf({ tools: [{ slug: 'a', name: 'A', description: '', actions: [action] }] }));
+    };
+    expect(offerFor('http://a.local/stock/200', 'look')).toContain('"examples\\":[\\"200\\"]');
+    expect(offerFor('http://a.local/stock/200', 'change')).not.toContain('200');
+    const secret = `${'9f8a7b6c'.repeat(4)}`;
+    expect(offerFor(`http://a.local/hooks/${secret}`, 'look')).not.toContain(secret);
   });
 
   test.each([

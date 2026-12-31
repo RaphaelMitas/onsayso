@@ -57,6 +57,7 @@ import type * as lib_mask from "../lib/mask.js";
 import type * as lib_matching from "../lib/matching.js";
 import type * as lib_membership from "../lib/membership.js";
 import type * as lib_months from "../lib/months.js";
+import type * as lib_newComputer from "../lib/newComputer.js";
 import type * as lib_nextStep from "../lib/nextStep.js";
 import type * as lib_numbered from "../lib/numbered.js";
 import type * as lib_openAccess from "../lib/openAccess.js";
@@ -166,6 +167,7 @@ declare const fullApi: ApiFromModules<{
   "lib/matching": typeof lib_matching;
   "lib/membership": typeof lib_membership;
   "lib/months": typeof lib_months;
+  "lib/newComputer": typeof lib_newComputer;
   "lib/nextStep": typeof lib_nextStep;
   "lib/numbered": typeof lib_numbered;
   "lib/openAccess": typeof lib_openAccess;

@@ -49,10 +49,11 @@ const asText = (value: unknown) => (typeof value === 'string' ? value : JSON.str
 
 export function fieldsOf(schema: string) {
   const { properties = {}, required = [] } = readSchema(schema);
-  return Object.entries(properties).map(([name, { type, description }]) => ({
+  return Object.entries(properties).map(([name, { type, description, examples }]) => ({
     name,
     label: humanise(name),
     hint: typeof description === 'string' ? description : '',
+    example: Array.isArray(examples) && examples.length > 0 ? asText(examples[0]) : '',
     isNumber: type === 'number' || type === 'integer',
     isRequired: Array.isArray(required) && required.includes(name),
   }));

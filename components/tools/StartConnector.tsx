@@ -3,6 +3,8 @@ import type { FunctionReturnType } from 'convex/server';
 import { useState } from 'react';
 import { api } from '@/convex/_generated/api';
 import { plural } from '@/convex/lib/describe';
+import { slugOf } from '@/convex/lib/numbered';
+import { joinWords } from '@/lib/words';
 import { useRun } from '@/lib/useRun';
 import { Button } from '../ui/Button';
 import { Segmented } from '../ui/Choices';
@@ -24,10 +26,15 @@ export type Command = FunctionReturnType<typeof api.connectors.create>;
 
 const FILE = 'onsayso.mjs';
 
-function commandFor(system: System, { key, url }: Command) {
+const folderOf = (name: string) => `~/onsayso/${slugOf(name)}`;
+
+function commandFor(system: System, { key, url }: Command, name: string) {
+  const folder = folderOf(name);
   const file = `${window.location.origin}/${FILE}`;
   const start = `node ${FILE} join ${url} ${key}`;
-  return system === 'windows' ? `curl.exe -fsSo ${FILE} ${file}; ${start}` : `curl -fsSo ${FILE} ${file} && ${start}`;
+  return system === 'windows'
+    ? `mkdir -Force ${folder} | Out-Null; cd ${folder}; curl.exe -fsSo ${FILE} ${file}; ${start}`
+    : `mkdir -p ${folder} && cd ${folder} && curl -fsSo ${FILE} ${file} && ${start}`;
 }
 
 const isOnWindows = () => navigator.userAgent.includes('Windows');
@@ -68,7 +75,7 @@ export function FollowConnector({ connector, command, onClose }: FollowProps) {
       {isConnected ? (
         <Shared connector={connector} onAdd={setOffer} />
       ) : (
-        <RunIt command={command} isUsed={!connector.isWaiting} />
+        <RunIt command={command} name={connector.name} isUsed={!connector.isWaiting} />
       )}
     </Dialog>
   );
@@ -86,13 +93,13 @@ function Steps({ steps }: { steps: { text: string; tone: Tone }[] }) {
   );
 }
 
-function RunIt({ command, isUsed }: { command: Command; isUsed: boolean }) {
+function RunIt({ command, name, isUsed }: { command: Command; name: string; isUsed: boolean }) {
   const [system, setSystem] = useState<System>(isOnWindows() ? 'windows' : 'unix');
   return (
     <>
       <p>
-        Paste this into a terminal on a computer that stays on and can reach your tools. Any empty folder is fine. It
-        asks you there what to share.
+        Paste this into a terminal on a computer that stays on and can reach your tools. It asks you there what to
+        share.
       </p>
       <div className="grid gap-2">
         <Segmented<System>
@@ -104,7 +111,7 @@ function RunIt({ command, isUsed }: { command: Command; isUsed: boolean }) {
             { value: 'windows', label: 'Windows PowerShell' },
           ]}
         />
-        <CopyBlock label="Command to start the connector" text={commandFor(system, command)} />
+        <CopyBlock label="Command to start the connector" text={commandFor(system, command, name)} />
         <p className="text-soft">
           Works once, within an hour. It needs{' '}
           <a
@@ -120,9 +127,9 @@ function RunIt({ command, isUsed }: { command: Command; isUsed: boolean }) {
       </div>
       <Fold label="What does it do there?">
         <p className="text-soft">
-          It loads one file from this app and only connects outward. That computer alone decides what is shared, nobody
-          can add an address or a command from here. Keys and addresses stay there. Choose a computer where no AI app
-          can use the terminal.
+          It loads one file from this app into {folderOf(name)} and only connects outward. That computer alone decides
+          what is shared, nobody can add an address or a command from here. Keys and addresses stay there. Choose a
+          computer where no AI app can use the terminal.
         </p>
       </Fold>
       <Steps
@@ -158,7 +165,10 @@ function Shared({ connector, onAdd }: { connector: Connector; onAdd: (offer: Off
           ]}
         />
       ) : (
-        <p className="text-soft">You can share more in the terminal at any time. Keep its window open.</p>
+        <p className="text-soft">
+          You can share more in the terminal at any time. The terminal also asks if it may keep running in the
+          background.
+        </p>
       )}
     </>
   );
@@ -196,6 +206,7 @@ export function StartAgain({ connector, onMade }: { connector: Connector; onMade
   const renew = useAction(api.connectors.renew);
   const { run, pending, problem } = useRun();
   const [explaining, setExplaining] = useState(false);
+  const added = connector.offers.filter((offer) => offer.added).map(({ name }) => name);
   const makeNew = () => void run(async () => onMade(await renew({ connectorId: connector.id })));
   return (
     <>
@@ -208,9 +219,13 @@ export function StartAgain({ connector, onMade }: { connector: Connector; onMade
       </Button>
       {explaining && (
         <Dialog title={`Start ${connector.name} again`} onClose={() => setExplaining(false)}>
-          <p>Run this in the folder you used the first time. Everything you shared is still there.</p>
-          <CopyBlock label="Command to start it again" text={`node ${FILE}`} />
-          <p className="text-soft">Is the folder or the computer gone? A new command replaces the old key.</p>
+          <p>Is that computer on and online? Then run this there. Everything you shared is still saved.</p>
+          <CopyBlock label="Command to start it again" text={`cd ${folderOf(connector.name)}; node ${FILE}`} />
+          <p className="text-soft">
+            Is the computer gone? A new command replaces the old key.
+            {added.length > 0 &&
+              ` It also turns off ${joinWords(added)} for everyone, until the owner or another admin turns it on again.`}
+          </p>
           <Problem>{problem}</Problem>
           <Button pending={pending} className="justify-self-start" onClick={makeNew}>
             Make a new command

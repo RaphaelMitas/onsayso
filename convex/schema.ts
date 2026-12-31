@@ -199,6 +199,8 @@ export default defineSchema({
     words: v.optional(v.string()),
     examples: v.optional(v.array(v.string())),
     pausedByAdmin: v.optional(v.boolean()),
+    newComputer: v.optional(v.object({ by: v.id('people'), at: v.number() })),
+    isOffline: v.optional(v.boolean()),
   })
     .index('by_slug', ['slug'])
     .index('by_owner', ['ownerId'])

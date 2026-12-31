@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { maskedInput } from '../convex/lib/mask.ts';
 
 const inputSchema = z.strictObject({
   properties: z.record(z.string(), z.record(z.string(), z.json())),
@@ -96,14 +97,30 @@ export function readConfig(raw: unknown): Config {
   return parsed.data;
 }
 
+export function onlyHere({ url, key, secrets, tools }: Config) {
+  const needed = tools.flatMap(({ actions }) => actions.flatMap(({ headersFromEnv }) => Object.values(headersFromEnv)));
+  const missing = needed.filter((variable) => !(variable in secrets));
+  return [...new Set([...(url ? [] : ['CONVEX_URL']), ...(key ? [] : ['CONNECTOR_KEY']), ...missing])];
+}
+
+function withExamples({ level, input, example = {} }: ActionConfig) {
+  if (level !== 'look') return input;
+  const harmless = maskedInput(example);
+  const properties = Object.entries(input.properties).map(([name, property]) => {
+    const isShown = name in example && harmless[name] === example[name];
+    return [name, isShown ? { ...property, examples: [example[name]] } : property];
+  });
+  return { ...input, properties: Object.fromEntries(properties) };
+}
+
 export const offerOf = ({ actions, ...tool }: ToolConfig) => ({
   ...tool,
-  actions: actions.map(({ name, title, description, level, input }) => ({
-    name,
-    title,
-    description,
-    level,
-    inputSchema: JSON.stringify({ type: 'object', additionalProperties: false, ...input }),
+  actions: actions.map((action) => ({
+    name: action.name,
+    title: action.title,
+    description: action.description,
+    level: action.level,
+    inputSchema: JSON.stringify({ type: 'object', additionalProperties: false, ...withExamples(action) }),
   })),
 });
 

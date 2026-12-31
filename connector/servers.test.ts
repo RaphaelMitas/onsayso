@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { serversIn, shownRun } from './found';
+import { serversIn } from './found';
 import { actionsFrom, namesFor, outcomeFrom } from './servers';
 
 const inputSchema = { type: 'object' } as const;
@@ -35,7 +35,7 @@ test('an error of the server is an error, and other parts are named', () => {
   });
 });
 
-test('found servers are shown without their secrets, and one broken entry hides no other', () => {
+test('one broken entry hides no other found server', () => {
   const found = serversIn(
     {
       mcpServers: {
@@ -51,5 +51,4 @@ test('found servers are shown without their secrets, and one broken entry hides 
     'Claude',
   );
   expect(found.map(({ key }) => key)).toEqual(['parts', 'wiki']);
-  expect(found.map(({ run }) => shownRun(run)).join('\n')).not.toContain('hunter');
 });
