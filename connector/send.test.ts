@@ -84,6 +84,13 @@ describe('connector requests', () => {
     }
   });
 
+  test('a key that cannot be sent is not repeated in the error', () => {
+    const [{ actions }] = readConfig(configWith(restart)).tools;
+    const send = () =>
+      requestFor(actions[0], { input: { dock: '1' }, person: 'mira', env: { DOCK_KEY: 'top\nsecret' } });
+    expect(send).toThrow('DOCK_KEY has signs that cannot be sent.');
+  });
+
   test('what is announced holds no address and no header', () => {
     expect(JSON.stringify(offersOf(configWith(restart)))).not.toMatch(/docks\.local|DOCK_KEY/);
   });
