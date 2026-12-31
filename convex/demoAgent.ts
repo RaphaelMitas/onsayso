@@ -2,7 +2,7 @@ import { v } from 'convex/values';
 import { internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
 import type { MutationCtx, QueryCtx } from './_generated/server';
-import { action, env, internalAction, internalMutation, mutation, query } from './_generated/server';
+import { action, env, internalAction, internalMutation, query } from './_generated/server';
 import type { Started } from './calls';
 import { carryOut, startAction } from './calls';
 import { covers, levelOn } from './lib/access';
@@ -20,20 +20,19 @@ import { latestRequest, toolCalled } from './tools';
 
 const agent = { name: SCRIPTED_AGENT, verified: false };
 const REFUND_ACTION = 'billing_create_refund';
-const ONLY_IN_DEMO = 'The demo assistant only exists in the demo.';
 const RECENT_CALLS = 50;
 const refund = { ride: '88213', rider: 'Jule Peters', amount: '14.20' };
 const why = 'The dock never locked on this ride.';
 const input = JSON.stringify(refund);
 const wish = `Refund ride ${refund.ride}, the dock never locked.`;
 
-async function latestScripted(ctx: QueryCtx, personId: Id<'people'>, tool: Doc<'tools'>) {
+async function latestScripted(ctx: QueryCtx, personId: Id<'people'>) {
   const calls = await ctx.db
     .query('calls')
     .withIndex('by_person', (q) => q.eq('personId', personId))
     .order('desc')
     .take(RECENT_CALLS);
-  return calls.find((call) => call.agent === SCRIPTED_AGENT && call.toolId === tool._id) ?? null;
+  return calls.find((call) => call.agent === SCRIPTED_AGENT) ?? null;
 }
 
 async function askedFor(ctx: QueryCtx, person: Doc<'people'>, tool: Doc<'tools'>) {
@@ -57,7 +56,7 @@ export const scene = query({
     const tool = await toolCalled(ctx, 'billing');
     if (!tool) return null;
     const owner = await ctx.db.get('people', tool.ownerId);
-    const call = await latestScripted(ctx, person._id, tool);
+    const call = await latestScripted(ctx, person._id);
     const check = call && (await checkOf(ctx, call._id));
     return {
       wish,
@@ -91,38 +90,19 @@ async function tryRefund(ctx: MutationCtx, person: Doc<'people'>, tool: Doc<'too
   return await startAction(ctx, { personId: person._id, agent, name: REFUND_ACTION, input: explained });
 }
 
-async function connect(ctx: MutationCtx, person: Doc<'people'>) {
-  if ((await connectedSince(ctx, person._id, agent)) !== null) return;
-  await ctx.db.insert('agentsSeen', {
-    personId: person._id,
-    agent: agent.name,
-    verified: false,
-    lastUsedAt: Date.now(),
-  });
-}
-
-export const changeCell = mutation({
-  args: {
-    slug: v.string(),
-    input: v.object({ row: v.string(), column: v.string(), old_value: v.string(), new_value: v.string() }),
-  },
-  handler: async (ctx, { slug, input: cell }): Promise<Id<'checks'>> => {
-    if (!env.DEMO_JWKS) refuse(ONLY_IN_DEMO);
-    const person = await requirePerson(ctx);
-    await connect(ctx, person);
-    const change = { personId: person._id, agent, name: `${slug}_change_cell`, input: JSON.stringify(cell) };
-    const started = await startAction(ctx, change);
-    if (started.type === 'ask') return started.checkId;
-    refuse(started.type === 'refused' ? started.problem : 'This table no longer asks before a change.');
-  },
-});
-
 export const begin = internalMutation({
   args: {},
   handler: async (ctx): Promise<Started> => {
     const person = await requirePerson(ctx);
     const tool = (await toolCalled(ctx, 'billing')) ?? refuse('The demo company has no "billing".');
-    await connect(ctx, person);
+    if ((await connectedSince(ctx, person._id, agent)) === null) {
+      await ctx.db.insert('agentsSeen', {
+        personId: person._id,
+        agent: agent.name,
+        verified: false,
+        lastUsedAt: Date.now(),
+      });
+    }
     const started = await tryRefund(ctx, person, tool);
     if (started.type !== 'refused' || !started.locked) return started;
     const { level } = started.locked;
@@ -140,7 +120,7 @@ export const tryAgain = internalMutation({
     const person = request && (await ctx.db.get('people', request.personId));
     const tool = await toolCalled(ctx, 'billing');
     if (!person || request.toolId !== tool?._id || !(await mayRefund(ctx, person, tool))) return null;
-    const isStillRefused = (await latestScripted(ctx, person._id, tool))?.status === 'refused';
+    const isStillRefused = (await latestScripted(ctx, person._id))?.status === 'refused';
     return isStillRefused ? await tryRefund(ctx, person, tool) : null;
   },
 });
@@ -157,7 +137,7 @@ export const carryOn = internalAction({
 export const say = action({
   args: {},
   handler: async (ctx): Promise<void> => {
-    if (!env.DEMO_JWKS) refuse(ONLY_IN_DEMO);
+    if (!env.DEMO_JWKS) refuse('The demo assistant only exists in the demo.');
     const started = await ctx.runMutation(internal.demoAgent.begin, {});
     if (started.type === 'run') await carryOut(ctx, started.run);
     if (started.type === 'refused' && !started.locked) refuse(started.problem);

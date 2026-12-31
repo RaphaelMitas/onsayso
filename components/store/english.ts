@@ -43,7 +43,7 @@ export const inEnglish = (facts: StoreFacts): StoreText => ({
         : 'The company can name a second person, for example from the works council, who has to agree each time. Right now nobody is named, so one admin or owner can look alone.',
       'The owner of a tool, their stand-in and admins see who can use it, and the requests for it. The owner does not see what you did with it in any other way.',
       'Admins see if you have signed in here yet, all changes to access and settings, which AI apps you connected and when each was last used, when you let one do something without asking, and wishes for new tools.',
-      'What is in a pasted table: everyone it was opened for. Its name and what its owner says it is for: everyone who can sign in here, and their AI apps.',
+      'What is in a pasted table: everyone it was opened for. What a changed cell said before: only the person who runs the table and admins, if they may change it. Its name and what its owner says it is for: everyone who can sign in here, and their AI apps.',
       'Everyone who can sign in here can look up your name, team, work email and groups.',
       `${visibilityWords[facts.usageVisibility]} can see the usage numbers. Tools that fewer than 5 people used show no numbers.`,
       'Whoever runs the server can read the database directly. This app does not record that.',
@@ -54,7 +54,7 @@ export const inEnglish = (facts: StoreFacts): StoreText => ({
     points: [
       `Your activity is deleted after ${plural(facts.retentionDays, 'day', 'days')}, and so are AI apps you signed in with but did not use for that long. A shorter time is announced 7 days before it starts.`,
       'While an action runs or waits for your yes, its details may be held in full. The same goes for an action you asked for, until 10 minutes after the answer, or until 15 minutes after the okay for it was used. If it needed your yes, the details and the answer are deleted 15 minutes after it is over.',
-      'A pasted table stays until the person who runs it or an admin empties it or replaces it with a newer version.',
+      'A pasted table, and what its changed cells said before, stays until the person who runs it or an admin empties it or replaces it with a newer version.',
       'Requests, wishes, changes, who looked at your record, the names of your keys and the numbers without names stay. They also stay if you leave, together with your name.',
     ],
   },

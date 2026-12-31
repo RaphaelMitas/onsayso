@@ -14,6 +14,7 @@ import { hasGaps, openPass, passOnTheWay } from './passes';
 import { pausedProblem } from './pause';
 import { spendPublicDemo } from './publicDemo';
 import { nameOf } from './present';
+import { marked } from './tableWords';
 import type { Use } from './receipt';
 import { spendPass } from './receipt';
 import { countUse } from './usage';
@@ -66,7 +67,8 @@ export async function ruleOn(
   const no = (problem: string, locked = false) => ({ allowed: false as const, locked, problem });
   const person = await ctx.db.get('people', args.personId);
   const action = await ctx.db.get('actions', args.actionId);
-  const tool = action && (await ctx.db.get('tools', action.toolId));
+  const found = action && (await ctx.db.get('tools', action.toolId));
+  const tool = found && marked(found);
   if (person?.status !== 'active') return no('Your access is paused. Ask an admin.');
   const paused = args.door === 'browser' ? null : await pausedProblem(ctx);
   if (paused) return no(paused);

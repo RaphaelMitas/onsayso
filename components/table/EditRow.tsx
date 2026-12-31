@@ -1,6 +1,7 @@
 'use client';
 
 import { useMutation } from 'convex/react';
+import type { FunctionReturnType } from 'convex/server';
 import { useState } from 'react';
 import { api } from '@/convex/_generated/api';
 import type { Id } from '@/convex/_generated/dataModel';
@@ -10,8 +11,8 @@ import { Button } from '../ui/Button';
 import { ConfirmDialog } from '../ui/Dialog';
 import { TextArea, TextField } from '../ui/Fields';
 import { notify } from '../ui/Notice';
-import type { TableContent } from './lost';
 
+export type TableContent = NonNullable<FunctionReturnType<typeof api.tables.get>>;
 export type Editing = { row: TableContent['rows'][number] | null; column: number };
 
 type EditRowProps = Editing & { toolId: Id<'tools'>; content: TableContent; onClose: () => void };

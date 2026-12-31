@@ -48,7 +48,7 @@ export function ActionsTab({ tool }: { tool: ToolDetails }) {
       ) : (
         <ul className="divide-y divide-line border-y border-line">
           {tool.actions.map((action) => (
-            <ActionRow key={action.id} action={action} isLevelFixed={tool.kind === 'table'} />
+            <ActionRow key={action.id} action={action} isFixed={tool.kind === 'table'} />
           ))}
         </ul>
       )}
@@ -110,7 +110,7 @@ function AddActions({ tool, actions, onClose }: AddActionsProps) {
   );
 }
 
-function ActionRow({ action, isLevelFixed }: { action: Action; isLevelFixed: boolean }) {
+function ActionRow({ action, isFixed }: { action: Action; isFixed: boolean }) {
   const update = useMutation(api.tools.updateAction);
   const { run, pending, problem } = useRun();
   const [looser, setLooser] = useState<Rules | null>(null);
@@ -138,14 +138,8 @@ function ActionRow({ action, isLevelFixed }: { action: Action; isLevelFixed: boo
           onChange={(enabled) => void save({ enabled })}
         />
       </div>
-      {action.enabled && (
-        <ActionRules
-          title={action.title}
-          rules={action}
-          isLevelFixed={isLevelFixed}
-          pending={pending}
-          onChange={changeRules}
-        />
+      {action.enabled && !isFixed && (
+        <ActionRules title={action.title} rules={action} pending={pending} onChange={changeRules} />
       )}
       {looser ? (
         <LoosenRule

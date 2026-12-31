@@ -283,7 +283,8 @@ export const updateAction = mutation({
   handler: async (ctx, { actionId, ...change }) => {
     const action = (await ctx.db.get('actions', actionId)) ?? refuse('This action no longer exists.');
     const { person } = await requireToolRunner(ctx, action.toolId);
-    if (action.ofTable && (change.title ?? change.level)) refuse('What the actions of a table do is fixed.');
+    if (action.ofTable && (change.title ?? change.level ?? change.check))
+      refuse('What the actions of a table do is fixed.');
     if (change.title !== undefined && !change.title.trim()) refuse('Enter a name.');
     const { toolId } = action;
     await ctx.db.patch('actions', actionId, change);

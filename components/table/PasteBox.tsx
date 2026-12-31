@@ -9,8 +9,6 @@ import { Problem } from '../ui/Message';
 import { nameOfFile, textOf } from './readFile';
 
 const MAX_FILE = 5_000_000;
-const NOT_READ =
-  'This file can’t be read here. Open it, select the cells with their headings, copy them and paste them here.';
 const GHOST = ['Part\tPrice\tIn stock', 'Brake lever\t14.90\t36', 'Saddle\t22.50\t18'].join('\n');
 const NOTHING = 'Copy the headings and at least one row below them.';
 
@@ -25,11 +23,7 @@ export function PasteBox({ onRead, example }: PasteBoxProps) {
     setTyped(text);
     setProblem(NOTHING);
   };
-  const open = async (file: File) => {
-    const text = await textOf(file).catch(() => null);
-    if (text === null) setProblem(NOT_READ);
-    else read(text, nameOfFile(file));
-  };
+  const open = async (file: File) => read(await textOf(file), nameOfFile(file));
   const change = (text: string) => {
     const isTyped = !text.includes('\t') && Math.abs(text.length - typed.length) <= 1;
     if (text && !isTyped) return read(text);
@@ -40,15 +34,15 @@ export function PasteBox({ onRead, example }: PasteBoxProps) {
   return (
     <FileInput
       value={[]}
-      accept={['.xlsx', '.csv', '.tsv', '.txt']}
+      accept={['.csv', '.tsv', '.txt']}
       maxSize={MAX_FILE}
       onValueChange={([file]) => file && void open(file)}
-      onReject={() => setProblem(NOT_READ)}
+      onReject={() => setProblem('This file can’t be read here. Copy its cells instead.')}
     >
       <FileInputDropzone className="grid gap-3 rounded-lg outline-offset-8 data-dragging:outline-2 data-dragging:outline-accent">
         <TextArea
           label="Paste your cells here"
-          hint="In Excel or Google Sheets, select the cells together with their headings and copy them."
+          hint="Open it in Excel or Google Sheets, select all, copy, and paste here."
           rows={6}
           placeholder={GHOST}
           style={{ tabSize: 28 }}
@@ -59,7 +53,7 @@ export function PasteBox({ onRead, example }: PasteBoxProps) {
         />
         <Problem>{problem}</Problem>
         <div className="flex flex-wrap items-center gap-2">
-          <FileInputTrigger className={buttonClass()}>Choose an Excel or CSV file</FileInputTrigger>
+          <FileInputTrigger className={buttonClass()}>Choose a CSV file</FileInputTrigger>
           {example && (
             <Button look="quiet" onClick={() => read(example)}>
               No table at hand? Use a price list

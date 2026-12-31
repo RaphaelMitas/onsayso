@@ -125,7 +125,7 @@ function Conversation({ scene }: { scene: Scene }) {
   const { me } = useViewer();
   const { results } = usePaginatedQuery(api.activity.mine, {}, { initialNumItems: RECENT_CALLS });
   const { wish, hasStarted, isOpen, isAllowed, check, request, tool } = scene;
-  const own = results.filter((each) => each.agent === SCRIPTED_AGENT && each.tool === tool.name);
+  const own = results.filter(({ agent }) => agent === SCRIPTED_AGENT);
   const call = check && own[0];
   const isFinished = check && check.status !== 'waiting' && check.status !== 'running';
   const hasYes = request?.status === 'approved' && (isAllowed || check !== null);

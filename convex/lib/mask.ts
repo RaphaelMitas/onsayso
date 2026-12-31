@@ -29,9 +29,9 @@ function isCardNumber(text: string) {
   return sum % 10 === 0;
 }
 
-function looksSecret(text: string) {
-  return SECRET_VALUES.some((pattern) => pattern.test(text)) || (text.match(CARD_LIKE) ?? []).some(isCardNumber);
-}
+export const hasSecret = (text: string) => SECRET_VALUES.some((pattern) => pattern.test(text));
+export const hasCardNumber = (text: string) => (text.match(CARD_LIKE) ?? []).some(isCardNumber);
+const looksSecret = (text: string) => hasSecret(text) || hasCardNumber(text);
 
 function mask(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(mask);

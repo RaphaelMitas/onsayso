@@ -5,11 +5,9 @@ import type { FunctionArgs } from 'convex/server';
 import type { FormEvent } from 'react';
 import { useState } from 'react';
 import { api } from '@/convex/_generated/api';
-import { MAX_NAME, MAX_PURPOSE } from '@/convex/lib/table';
 import { ownSignIn, doorWords } from '@/lib/doors';
 import { useRun } from '@/lib/useRun';
 import { useViewer } from '../shell/viewer';
-import { DeleteContents } from '../table/DeleteContents';
 import { Button } from '../ui/Button';
 import { SwitchRow } from '../ui/Choices';
 import { CopyBlock } from '../ui/Copy';
@@ -28,8 +26,9 @@ import type { ToolDetails } from './WhyChain';
 export function SettingsTab({ tool }: { tool: ToolDetails }) {
   const { me } = useViewer();
   const update = useMutation(api.tools.update);
+  const clear = useMutation(api.tables.clear);
   const { run, pending, problem } = useRun();
-  const [open, setOpen] = useState<'pause' | 'owner' | 'key' | null>(null);
+  const [open, setOpen] = useState<'pause' | 'empty' | 'owner' | 'key' | null>(null);
   const [owner, setOwner] = useState<PickedPerson | null>(null);
   const close = () => {
     setOpen(null);
@@ -40,6 +39,13 @@ export function SettingsTab({ tool }: { tool: ToolDetails }) {
     void run(async () => {
       await update({ toolId: tool.id, ...change });
       notify(saved);
+      close();
+    });
+
+  const empty = () =>
+    void run(async () => {
+      await clear({ toolId: tool.id });
+      notify(`${tool.name} is empty now`);
       close();
     });
 
@@ -107,7 +113,13 @@ export function SettingsTab({ tool }: { tool: ToolDetails }) {
               )
             }
           />
-          {tool.kind === 'table' && <DeleteContents tool={tool} />}
+          {tool.kind === 'table' && (
+            <Row
+              title="Delete what is in it"
+              meta="For example when something was pasted that should not be here."
+              aside={<Button onClick={() => setOpen('empty')}>Delete</Button>}
+            />
+          )}
         </Rows>
       </Section>
       {open === 'pause' && (
@@ -125,6 +137,22 @@ export function SettingsTab({ tool }: { tool: ToolDetails }) {
               ? `AI apps can’t use it from then on, whoever they work for. ${ownSignIn(tool.name)}`
               : `It stops for everyone right away ${doorWords(tool.browser)}.`}{' '}
             {me.isAdmin ? 'Only an admin can turn it on again.' : 'You can turn it on again any time.'}
+          </p>
+        </ConfirmDialog>
+      )}
+      {open === 'empty' && (
+        <ConfirmDialog
+          title={`Delete everything in ${tool.name}?`}
+          confirm="Delete everything"
+          danger
+          pending={pending}
+          problem={problem}
+          onConfirm={empty}
+          onClose={close}
+        >
+          <p>The headings and all rows are gone for good, also for you. You can paste a new version afterwards.</p>
+          <p className="text-soft">
+            What AI apps sent, and what you changed by hand, stays in each person’s record until it is deleted there.
           </p>
         </ConfirmDialog>
       )}
@@ -157,7 +185,6 @@ function DetailsForm({ tool }: { tool: ToolDetails }) {
   const { run, pending, problem } = useRun();
   const [name, setName] = useState(tool.name);
   const [description, setDescription] = useState(tool.description);
-  const isTable = tool.kind === 'table';
   const save = (event: FormEvent) => {
     event.preventDefault();
     void run(async () => {
@@ -168,22 +195,15 @@ function DetailsForm({ tool }: { tool: ToolDetails }) {
   return (
     <Section title="Name and description">
       <form onSubmit={save} className="grid max-w-lg gap-4">
-        <TextField
-          label="Name"
-          value={name}
-          onValueChange={setName}
-          maxLength={isTable ? MAX_NAME : undefined}
-          required
-        />
+        <TextField label="Name" value={name} onValueChange={setName} required />
         <TextArea
-          label={isTable ? 'What it is for' : 'Description'}
+          label="Description"
           hint={
-            isTable
+            tool.kind === 'table'
               ? 'Colleagues and their AI apps see this and the name before they have the table.'
               : 'AI apps read this too, to find the right tool.'
           }
           rows={2}
-          maxLength={isTable ? MAX_PURPOSE : undefined}
           value={description}
           onValueChange={setDescription}
         />

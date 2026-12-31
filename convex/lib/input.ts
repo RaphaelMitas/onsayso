@@ -69,7 +69,7 @@ export function fieldsOf(schema: string) {
 export function factsOf(schema: string, input: ActionInput) {
   const known = Object.keys(readSchema(schema).properties ?? {}).filter((name) => Object.hasOwn(input, name));
   return [...new Set([...known, ...Object.keys(input)])].map((name) => ({
-    label: humanise(name),
+    label: known.includes(name) ? humanise(name) : name,
     value: asText(input[name]),
   }));
 }

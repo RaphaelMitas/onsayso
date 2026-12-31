@@ -39,11 +39,9 @@ const wish = {
 export default function NewToolPage() {
   const { me } = useViewer();
   const hasCloudApps = useQuery(api.settings.whatWeStore)?.usesComposio;
-  const params = useSearchParams();
-  const [picked, setPicked] = useState<Kind | null>(params.has('table') ? 'table' : null);
+  const hasTable = useSearchParams().has('table');
+  const [kind, setKind] = useState<Kind>(me.isAdmin || hasTable ? 'table' : 'wish');
   if (hasCloudApps === undefined) return <PageLoading />;
-  const usual = hasCloudApps && !params.has('wish') ? 'cloud' : 'wish';
-  const kind = picked ?? (me.isAdmin ? 'table' : usual);
   return (
     <Page
       back={{ href: '/', label: 'Tools' }}
@@ -53,7 +51,7 @@ export default function NewToolPage() {
       <Choices<Kind>
         legend="What is it?"
         value={kind}
-        onChange={setPicked}
+        onChange={setKind}
         options={me.isAdmin ? [table, cloud, office] : [table, ...(hasCloudApps ? [cloud] : []), wish]}
       />
       {kind === 'table' && <AddTable />}

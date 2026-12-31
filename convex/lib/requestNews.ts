@@ -8,6 +8,7 @@ import type { Agent } from './gateway';
 import { isPassOf, LOOK_UP_MS, passFrom } from './passes';
 import { nameOf } from './present';
 import { awaitsAnswer, keptAttempt, passOf } from './requestFacts';
+import { marked } from './tableWords';
 import { agentName } from './toolNames';
 import { deciderOf } from './viewer';
 import { actionsOf } from '../tools';
@@ -16,7 +17,8 @@ type Asked = { request: Doc<'requests'>; tool: Doc<'tools'> };
 
 const asSentence = (text: string) => (/[.!?…]$/.test(text) ? text : `${text}.`);
 
-export async function goOnWords(ctx: QueryCtx, { request, tool }: Asked) {
+export async function goOnWords(ctx: QueryCtx, { request, tool: asked }: Asked) {
+  const tool = marked(asked);
   const { openedOnce, openedLevel } = request;
   const attempt = await keptAttempt(ctx, request);
   if (openedOnce)
@@ -64,8 +66,9 @@ async function onceNews(ctx: QueryCtx, { request, tool }: Asked, by: string, age
 }
 
 export async function requestNews(ctx: QueryCtx, request: Doc<'requests'>, agent?: Agent): Promise<Progress | null> {
-  const tool = await ctx.db.get('tools', request.toolId);
-  if (!tool) return told(false, 'This tool no longer exists.');
+  const asked = await ctx.db.get('tools', request.toolId);
+  if (!asked) return told(false, 'This tool no longer exists.');
+  const tool = marked(asked);
   const by = (await nameOf(ctx, request.decidedBy)) ?? 'Someone';
   if (request.status === 'withdrawn') return told(false, 'The request was withdrawn.');
   if (request.status === 'declined') {
@@ -91,7 +94,8 @@ export async function requestNews(ctx: QueryCtx, request: Doc<'requests'>, agent
 export type AskOutcome = 'new' | 'more' | 'less' | 'attempt' | 'reason' | 'answer' | 'same';
 
 export async function askedWords(ctx: QueryCtx, asked: Asked & { person: Doc<'people'> }, outcome: AskOutcome) {
-  const { request, tool, person } = asked;
+  const { request, person } = asked;
+  const tool = marked(asked.tool);
   const decider = await whoDecides(ctx, asked);
   const words = {
     new: request.attempt

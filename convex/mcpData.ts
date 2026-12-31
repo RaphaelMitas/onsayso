@@ -10,7 +10,7 @@ import { pausedProblem } from './lib/pause';
 import { nameOf } from './lib/present';
 import { refuse } from './lib/refuse';
 import { loadSettings } from './lib/settings';
-import { isOthersTable, saidBy } from './lib/tableWords';
+import { isOthersTable, marked, saidBy, toolsThenTables } from './lib/tableWords';
 import { gapWords, gapsIn, labelOf, readInput, readSchema, wrongIn } from './lib/input';
 import { ruleOn } from './lib/gateway';
 import { scoreOf, termsOf } from './lib/ownWords';
@@ -27,14 +27,15 @@ import { messageFor } from './checks';
 import { agent, level } from './schema';
 import { actionsOf, toolCalled, visibleTools } from './tools';
 
-const MAX_FOUND = 25;
+const MOST_FOUND = { tools: 25, tables: 5 };
 const MAX_NEWS = 5;
 const NEWS_KEPT_MS = 3 * 24 * 60 * 60_000;
 
 export type News = { requestId: Id<'requests'>; text: string };
 
 async function newsWords(ctx: QueryCtx, request: Doc<'requests'>) {
-  const name = (await ctx.db.get('tools', request.toolId))?.name ?? 'a tool';
+  const tool = await ctx.db.get('tools', request.toolId);
+  const name = tool ? marked(tool).name : 'a tool';
   const when = agoWords(request.decidedAt ?? request._creationTime);
   if (request.status === 'declined') return `${name} was declined ${when}`;
   const once = await passOf(ctx, request);
@@ -111,13 +112,17 @@ export const actions = internalQuery({
   handler: async (ctx, { personId, agent: calling }) => {
     const person = await ctx.db.get('people', personId);
     if (!person) return [];
-    return (await usableActions(ctx, person, calling)).map(({ tool, action, name }) => ({
-      name,
-      title: `${tool.name}: ${action.title}`,
-      description: action.description,
-      inputSchema: JSON.stringify(schemaWithWhy(action)),
-      isLook: action.level === 'look',
-    }));
+    const usable = await usableActions(ctx, person, calling);
+    return await Promise.all(
+      usable.map(async ({ tool, action, name }) => ({
+        name,
+        ...(tool.kind === 'table'
+          ? { title: action.title, description: `${action.description} ${await saidBy(ctx, tool)}` }
+          : { title: `${tool.name}: ${action.title}`, description: action.description }),
+        inputSchema: JSON.stringify(schemaWithWhy(action)),
+        isLook: action.level === 'look',
+      })),
+    );
   },
 });
 
@@ -142,7 +147,7 @@ function ruleWords({ tool, action, held, name, rule }: AgentAction, person: stri
     ask: `runs after an OK from ${person}`,
     never: `turned off for AI apps by ${person}, not by the owner. Only ${person} can turn it on again: ${appLink(`/tools/${tool.slug}`)}`,
     locked: `locked. ${owner} decides. Call request_access with level "${action.level}", action "${name}" and the input you know, so ${owner} can allow just this once. ${lockedAdvice[action.level]}`,
-    disabled: `turned off for everyone. ${owner}, who runs ${tool.name}, can turn it on`,
+    disabled: `turned off for everyone. ${owner}, who runs ${marked(tool).name}, can turn it on`,
     unavailable: 'not available right now',
   } satisfies Record<AgentAction['rule'], string>;
   return words[rule];
@@ -177,14 +182,15 @@ export const find = internalQuery({
       return { tool, held, actions, score: scoreOf(wanted, fieldsToFind(tool, enabled)) };
     });
     const matching = rows.filter(({ score }) => score > 0);
-    const found = (matching.length > 0 ? matching : rows).sort((a, b) => b.score - a.score).slice(0, MAX_FOUND);
+    const ranked = (matching.length > 0 ? matching : rows).sort((a, b) => b.score - a.score);
+    const found = toolsThenTables(person, ranked, MOST_FOUND);
     return await Promise.all(
       found.map(async ({ tool, held, actions }) => {
         const owner = (await nameOf(ctx, tool.ownerId)) ?? 'The owner';
         return {
           tool: tool.slug,
-          name: tool.name,
-          description: tool.kind === 'table' ? saidBy(owner, tool) : tool.description,
+          name: marked(tool).name,
+          description: tool.kind === 'table' ? await saidBy(ctx, tool) : tool.description,
           access: held ? `open: ${levelWords[held]}` : 'locked',
           decides: owner,
           actions: actions.map((each) => actionCard(each, person.name, owner)),
@@ -200,7 +206,7 @@ async function triedAction(
 ) {
   const { person, agent: calling, tool, attempt } = args;
   const found = await findAction(ctx, { person, agent: calling }, attempt.name);
-  if (found?.tool._id !== tool._id) refuse(`There is no action called "${attempt.name}" in ${tool.name}.`);
+  if (found?.tool._id !== tool._id) refuse(`There is no action called "${attempt.name}" in ${marked(tool).name}.`);
   const { action } = found;
   const { input } = splitWhy(action, attempt.input);
   const wrong = wrongIn(action.inputSchema, input);
@@ -264,7 +270,7 @@ async function openedText(ctx: QueryCtx, request: Doc<'requests'>, tool: Doc<'to
   const isLess = !covers(opened, request.level);
   const actions = person ? await nowOpen(ctx, person, tool) : [];
   return [
-    `${by} opened ${tool.name}: ${levelWords[opened]}. This stays open.`,
+    `${by} opened ${marked(tool).name}: ${levelWords[opened]}. This stays open.`,
     isLess
       ? `This is less than you asked for, which was to ${levelWords[request.level]}. Tell ${person?.name ?? 'the person'}. Do not ask again unless they want you to.`
       : '',
@@ -320,7 +326,8 @@ async function awaitedBy(
   const requestId = ctx.db.normalizeId('requests', id);
   const request = requestId && (await ctx.db.get('requests', requestId));
   if (request?.personId === personId) {
-    const label = `Request for ${(await ctx.db.get('tools', request.toolId))?.name ?? 'a tool'}`;
+    const tool = await ctx.db.get('tools', request.toolId);
+    const label = `Request for ${tool ? marked(tool).name : 'a tool'}`;
     const progress = await requestProgress(ctx, request, calling);
     if (progress.type === 'missing') return null;
     if (progress.type === 'waiting') {

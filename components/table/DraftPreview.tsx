@@ -2,7 +2,6 @@
 
 import { plural } from '@/convex/lib/describe';
 import { namingIn, sizeWords } from '@/convex/lib/table';
-import { joinWords } from '@/lib/words';
 import { Button, IconButton } from '../ui/Button';
 import { Select } from '../ui/Fields';
 import { Grid } from '../ui/Grid';
@@ -15,7 +14,7 @@ const FIRST_ROWS = 5;
 const NONE = 'none';
 
 export function DraftPreview({ draft }: { draft: CurrentDraft }) {
-  const { table, leftOut, risky, lines, headingRow } = draft;
+  const { table, leftOut, lines, headingRow } = draft;
   const more = table.rows.length - FIRST_ROWS;
   return (
     <Section title={sizeWords(table)} aside={<Button onClick={draft.drop}>Paste something else</Button>}>
@@ -41,12 +40,6 @@ export function DraftPreview({ draft }: { draft: CurrentDraft }) {
                 </li>
               ))}
             </ul>
-          </Hint>
-        )}
-        {risky.length > 0 && (
-          <Hint>
-            Everyone you open this for will see{' '}
-            {joinWords(risky.map(({ name, looksLike }) => `${name}, which looks like ${looksLike}`))}.
           </Hint>
         )}
         <div>

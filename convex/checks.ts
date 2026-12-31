@@ -6,6 +6,7 @@ import type { MutationCtx, QueryCtx } from './_generated/server';
 import { internalMutation, mutation, query } from './_generated/server';
 import { letAppRun } from './agentSettings';
 import { UNKNOWN_AGENT } from './lib/agentChoice';
+import { levelOn } from './lib/access';
 import type { Agent } from './lib/gateway';
 import { agentOf, endCall, recordCall, ruleOn, startCall } from './lib/gateway';
 import { appLink } from './lib/links';
@@ -22,7 +23,7 @@ export type CheckStatus = Infer<typeof schema.tables.checks.validator>['status']
 type CheckCard = {
   id: Id<'checks'>;
   status: CheckStatus;
-  tool: { id: Id<'tools'>; slug: string; name: string; isTable: boolean };
+  tool: { id: Id<'tools'>; slug: string; name: string; hasOpenTable: boolean };
   title: string;
   confirmLabel: string;
   yesLabel: string;
@@ -39,6 +40,10 @@ type CheckCard = {
 const CHECK_MS = 15 * 60_000;
 const MAX_WAITING = 20;
 const GONE = 'This check no longer exists.';
+
+type Place = Doc<'checks'>['place'];
+
+export const isSamePlace = (a: Place, b: Place) => a?.pastedAt === b?.pastedAt && a?.rowId === b?.rowId;
 
 export async function waitingChecks(ctx: QueryCtx, personId: Id<'people'>) {
   return await ctx.db
@@ -69,13 +74,17 @@ export async function openCheck(
     door: 'agent';
     input: string;
     why?: string;
+    place?: Place;
   },
 ) {
-  const { personId, action, input } = args;
+  const { personId, action, input, place } = args;
   const exact = exactInput(input);
   const confirmLabel = labelOf(action, readInput(input));
   const waiting = await waitingChecks(ctx, personId);
-  const same = waiting.find((check) => check.actionId === action._id && exactInput(check.input ?? '{}') === exact);
+  const same = waiting.find(
+    (check) =>
+      check.actionId === action._id && exactInput(check.input ?? '{}') === exact && isSamePlace(check.place, place),
+  );
   if (same) return { checkId: same._id, confirmLabel, message: await messageFor(ctx, same, confirmLabel) };
   if (waiting.length === MAX_WAITING) refuse('Too many actions are waiting for an OK. Decide those first.');
   const callId = await recordCall(ctx, { ...args, status: 'waiting' });
@@ -85,6 +94,7 @@ export async function openCheck(
     personId,
     actionId: action._id,
     input,
+    place,
     status: 'waiting',
     expiresAt,
   });
@@ -109,11 +119,13 @@ async function checkCard(ctx: QueryCtx, check: Doc<'checks'>): Promise<CheckCard
   const action = await ctx.db.get('actions', check.actionId);
   const tool = action && (await ctx.db.get('tools', action.toolId));
   if (!call || !tool) return null;
+  const person = tool.kind === 'table' ? await ctx.db.get('people', check.personId) : null;
+  const hasOpenTable = person !== null && (await levelOn(ctx, person, tool)) !== null;
   const label = check.input === undefined ? (call.label ?? action.title) : labelOf(action, readInput(check.input));
   return {
     id: check._id,
     status: check.status,
-    tool: { id: tool._id, slug: tool.slug, name: tool.name, isTable: tool.kind === 'table' },
+    tool: { id: tool._id, slug: tool.slug, name: tool.name, hasOpenTable },
     title: action.title,
     confirmLabel: label,
     yesLabel: action.confirmLabel ? label : action.title,

@@ -197,15 +197,6 @@ export default defineSchema({
     words: v.optional(v.string()),
     examples: v.optional(v.array(v.string())),
     pausedByAdmin: v.optional(v.boolean()),
-    table: v.optional(
-      v.object({
-        columns: v.array(v.string()),
-        naming: v.number(),
-        version: v.number(),
-        pastedAt: v.number(),
-        pastedBy: v.id('people'),
-      }),
-    ),
   })
     .index('by_slug', ['slug'])
     .index('by_owner', ['ownerId'])
@@ -346,6 +337,7 @@ export default defineSchema({
     actionId: v.id('actions'),
     input: v.optional(v.string()),
     result: v.optional(v.string()),
+    place: v.optional(v.object({ pastedAt: v.number(), rowId: v.optional(v.id('tableRows')) })),
     status: v.union(
       v.literal('waiting'),
       v.literal('running'),
@@ -537,12 +529,20 @@ export default defineSchema({
     .index('by_actor', ['actorId'])
     .index('by_kind', ['kind']),
 
+  tables: defineTable({
+    toolId: v.id('tools'),
+    columns: v.array(v.string()),
+    naming: v.number(),
+    changes: v.number(),
+    pastedAt: v.number(),
+    pastedBy: v.id('people'),
+  }).index('by_tool', ['toolId']),
+
   tableRows: defineTable({
     toolId: v.id('tools'),
     position: v.number(),
     cells: v.array(v.string()),
     pasted: v.optional(v.array(v.string())),
-    isNew: v.optional(v.boolean()),
   }).index('by_tool', ['toolId', 'position']),
 
   sampleRecords: defineTable({

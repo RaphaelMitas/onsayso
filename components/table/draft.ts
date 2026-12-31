@@ -13,16 +13,14 @@ function without({ columns, rows }: Table, isKept: boolean[]): Table {
 }
 
 function read({ text, headingRow: wanted, known, kept }: Draft) {
-  const { lines, headingRow, ...all } = readTable(text, wanted);
+  const { lines, headingRow, ...all } = readTable(text, wanted, known);
   const care = careFor(all);
   const isKept = all.columns.map((column, index) => kept[column] ?? (known.includes(column) || care[index] === null));
-  const columns = all.columns.map((name, index) => ({ name, looksLike: care[index], isKept: isKept[index] }));
   return {
     lines,
     headingRow,
     table: without(all, isKept),
-    leftOut: columns.filter((column) => !column.isKept),
-    risky: columns.filter((column) => column.isKept && column.looksLike !== null),
+    leftOut: all.columns.map((name, index) => ({ name, looksLike: care[index] })).filter((_, index) => !isKept[index]),
   };
 }
 

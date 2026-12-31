@@ -37,6 +37,7 @@ import {
 } from './lib/requestFacts';
 import type { AskOutcome } from './lib/requestNews';
 import { goOnWords } from './lib/requestNews';
+import { marked } from './lib/tableWords';
 import {
   activeAdmins,
   canDecide,
@@ -82,9 +83,9 @@ function readyAttempt({ action, input, agent }: Attempt) {
 
 export async function askFor(ctx: MutationCtx, args: Ask): Promise<{ requestId: Id<'requests'>; outcome: AskOutcome }> {
   const { person, tool } = args;
-  if (tool.status !== 'active') refuse(`${tool.name} is not available right now.`);
+  if (tool.status !== 'active') refuse(`${marked(tool).name} is not available right now.`);
   const wanted = args.attempt?.action.level === 'change' ? 'change' : args.level;
-  if (covers(await levelOn(ctx, person, tool), wanted)) refuse(`${tool.name} is already open for you.`);
+  if (covers(await levelOn(ctx, person, tool), wanted)) refuse(`${marked(tool).name} is already open for you.`);
   const reason = trimmed(args.reason) ?? refuse('Say what you need it for.');
   const attempt = args.attempt && readyAttempt(args.attempt);
   if (attempt && (await openPass(ctx, { personId: person._id, ...attempt }))) {

@@ -54,7 +54,7 @@ export const inGerman = (facts: StoreFacts): StoreText => ({
         : 'Das Unternehmen kann eine zweite Person benennen, zum Beispiel aus dem Betriebsrat, die jedes Mal zustimmen muss. Zurzeit ist niemand benannt. Ein Admin oder die verantwortliche Person eines Werkzeugs kann also allein nachsehen.',
       'Wer ein Werkzeug verantwortet, die Vertretung und Admins sehen, wer es nutzen darf, und die Anfragen dazu. Was Sie damit getan haben, sehen die Verantwortlichen auf keinem anderen Weg.',
       'Admins sehen, ob Sie sich hier schon einmal angemeldet haben, alle Änderungen an Zugängen und Einstellungen, welche KI-Apps Sie verbunden haben, wann diese zuletzt genutzt wurden und wann Sie einer erlaubt haben, etwas ohne Rückfrage zu tun, und die Wünsche nach neuen Werkzeugen.',
-      'Was in einer eingefügten Tabelle steht: alle, für die sie geöffnet wurde. Ihren Namen und wofür sie laut der verantwortlichen Person da ist: alle, die sich hier anmelden können, und deren KI-Apps.',
+      'Was in einer eingefügten Tabelle steht: alle, für die sie geöffnet wurde. Was vor einer Änderung in einer Zelle stand: nur die verantwortliche Person und Admins, wenn sie die Tabelle ändern dürfen. Ihren Namen und wofür sie laut der verantwortlichen Person da ist: alle, die sich hier anmelden können, und deren KI-Apps.',
       'Alle, die sich hier anmelden können, können Ihren Namen, Ihr Team, Ihre dienstliche E-Mail-Adresse und Ihre Gruppen nachschlagen.',
       `${visibility[facts.usageVisibility]} Werkzeuge, die weniger als 5 Personen genutzt haben, zeigen keine Zahlen.`,
       'Wer den Server betreibt, kann die Datenbank direkt lesen. Das zeichnet diese App nicht auf.',
@@ -65,7 +65,7 @@ export const inGerman = (facts: StoreFacts): StoreText => ({
     points: [
       `Ihre Aktivitäten werden nach ${dayWords(facts.retentionDays)} gelöscht, ebenso KI-Apps, mit denen Sie sich angemeldet, die Sie aber so lange nicht genutzt haben. Eine kürzere Frist wird 7 Tage vorher angekündigt.`,
       'Solange eine Aktion läuft oder auf Ihr Ja wartet, können ihre Einzelheiten vollständig gespeichert sein. Das gilt auch für eine Aktion, die Sie angefragt haben, bis 10 Minuten nach der Antwort oder bis 15 Minuten nach der Nutzung der Erlaubnis dafür. Brauchte sie Ihr Ja, werden die Einzelheiten und die Antwort 15 Minuten nach dem Ende gelöscht.',
-      'Eine eingefügte Tabelle bleibt, bis die verantwortliche Person oder ein Admin ihren Inhalt löscht oder durch eine neuere Version ersetzt.',
+      'Eine eingefügte Tabelle bleibt, und auch was vor Änderungen in den Zellen stand, bis die verantwortliche Person oder ein Admin den Inhalt löscht oder durch eine neuere Version ersetzt.',
       'Anfragen, Wünsche, Änderungen, wer Ihre Aufzeichnung angesehen hat, die Namen Ihrer Schlüssel und die Zahlen ohne Namen bleiben. Sie bleiben auch dann, wenn Sie das Unternehmen verlassen, zusammen mit Ihrem Namen.',
     ],
   },

@@ -17,26 +17,18 @@ const checkOptions: { value: Rules['check']; label: string }[] = [
   { value: 'people', label: 'People only, not AI apps' },
 ];
 
-type ActionRulesProps = {
-  title: string;
-  rules: Rules;
-  isLevelFixed?: boolean;
-  pending?: boolean;
-  onChange: (change: Partial<Rules>) => void;
-};
+type ActionRulesProps = { title: string; rules: Rules; pending?: boolean; onChange: (change: Partial<Rules>) => void };
 
-export function ActionRules({ title, rules, isLevelFixed = false, pending, onChange }: ActionRulesProps) {
+export function ActionRules({ title, rules, pending, onChange }: ActionRulesProps) {
   return (
     <div className="mt-2 flex flex-wrap gap-2">
-      {!isLevelFixed && (
-        <Select
-          label={`What “${title}” does`}
-          value={rules.level}
-          options={levelOptions}
-          pending={pending}
-          onChange={(level) => onChange({ level })}
-        />
-      )}
+      <Select
+        label={`What “${title}” does`}
+        value={rules.level}
+        options={levelOptions}
+        pending={pending}
+        onChange={(level) => onChange({ level })}
+      />
       <Select
         label={`When AI apps use “${title}”`}
         value={rules.check}
