@@ -105,15 +105,15 @@ export async function passSelfGain(
 
 export async function openForOwner(
   ctx: MutationCtx,
-  args: { actor: Doc<'people'>; owner: Doc<'people'>; toolId: Id<'tools'>; hasOwnAccount: boolean },
+  args: { actor: Doc<'people'>; owner: Doc<'people'>; toolId: Id<'tools'>; hasOwnAccount: boolean; level: Level },
 ) {
-  const { actor, owner, toolId, hasOwnAccount } = args;
+  const { actor, owner, toolId, hasOwnAccount, level } = args;
   const isSelf = actor._id === owner._id;
   const who = { type: 'person' as const, id: owner._id };
   if (isSelf && hasOwnAccount) {
-    await ctx.db.insert('grants', { toolId, subject: who, level: 'change', openedBy: actor._id });
+    await ctx.db.insert('grants', { toolId, subject: who, level, openedBy: actor._id });
   } else if (!isSelf || (await isOnlyAdmin(ctx, actor))) {
-    await setGrant(ctx, { actor, toolId, who, level: 'change' });
+    await setGrant(ctx, { actor, toolId, who, level });
   }
   return (await accessOf(ctx, owner)).has(toolId);
 }

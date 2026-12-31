@@ -50,6 +50,11 @@ async function removeRows(ctx: MutationCtx, toolId: Id<'tools'>) {
   for (const { _id } of await rowsOf(ctx, toolId)) await ctx.db.delete('tableRows', _id);
 }
 
+export async function deleteTable(ctx: MutationCtx, toolId: Id<'tools'>) {
+  await removeRows(ctx, toolId);
+  await ctx.db.delete('tables', (await tableOf(ctx, toolId))._id);
+}
+
 const pastedNow = (table: Table, person: Doc<'people'>) => ({
   columns: table.columns,
   naming: namingIn(table),
@@ -129,17 +134,6 @@ export const replace = mutation({
     await ctx.db.patch('tables', table._id, pastedNow(next, person));
     const detail = `Pasted a newer version: ${sizeWords(next)}`;
     await log(ctx, { kind: 'tool.changed', actorId: person._id, toolId, detail });
-  },
-});
-
-export const clear = mutation({
-  args: { toolId: v.id('tools') },
-  handler: async (ctx, { toolId }): Promise<void> => {
-    const { person } = await requireToolRunner(ctx, toolId);
-    const { _id, changes } = await tableOf(ctx, toolId);
-    await removeRows(ctx, toolId);
-    await ctx.db.patch('tables', _id, { columns: [], naming: 0, changes: changes + 1 });
-    await log(ctx, { kind: 'tool.changed', actorId: person._id, toolId, detail: 'Deleted everything in the table' });
   },
 });
 
@@ -251,7 +245,7 @@ export const run = internalMutation({
   handler: async (ctx, { callId, toolId, remoteName, input }): Promise<Outcome> => {
     const cannot = (detail: string): Outcome => ({ ok: false, problem: DID_NOT_FIT, detail });
     const tool = await ctx.db.get('tools', toolId);
-    if (!tool) return cannot('This table no longer exists.');
+    if (!tool || tool.status === 'removed') return cannot('This table no longer exists.');
     const { table, plan, writing, place } = await planOn(ctx, { tool, remoteName, input });
     if (!plan.ok) return cannot(plan.problem);
     if (writing) {

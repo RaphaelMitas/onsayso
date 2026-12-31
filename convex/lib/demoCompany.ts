@@ -15,7 +15,10 @@ type DemoAction = {
   check: Infer<typeof actionCheck>;
   confirmLabel?: string;
   input: {
-    properties: Record<string, { type: 'string' | 'number'; description: string; format?: 'email'; pattern?: string }>;
+    properties: Record<
+      string,
+      { type: 'string' | 'number'; description: string; format?: 'email'; pattern?: string; examples?: string[] }
+    >;
     required: string[];
   };
 };
@@ -194,7 +197,7 @@ export const demoTools: DemoTool[] = [
         description: 'Check whether a dock is online and locks correctly.',
         level: 'look',
         check: 'run',
-        input: { properties: { dock: text('Dock number') }, required: ['dock'] },
+        input: { properties: { dock: { ...text('Dock number'), examples: ['14'] } }, required: ['dock'] },
       },
       {
         name: 'restart_dock',

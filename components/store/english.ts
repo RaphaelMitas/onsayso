@@ -56,7 +56,7 @@ export const inEnglish = (facts: StoreFacts): StoreText => ({
     points: [
       `Your activity is deleted after ${plural(facts.retentionDays, 'day', 'days')}, and so are AI apps you signed in with but did not use for that long. A shorter time is announced 7 days before it starts.`,
       'While an action runs or waits for your yes, its details may be held in full. The same goes for an action you asked for, until 10 minutes after the answer, or until 15 minutes after the okay for it was used. If it needed your yes, the details and the answer are deleted 15 minutes after it is over.',
-      'A pasted table stays until the person who runs it or an admin empties it or replaces it with a newer version.',
+      'What is in a pasted table stays until the person who runs it or an admin removes the table, or replaces it with a newer version.',
       'A device that gets messages stays until 10 minutes after you stop it or sign out there, so that it can get a last message about that. It also goes when your access is paused or it can no longer be reached. What a message says is put together when it is sent and not kept.',
       'Requests, wishes, changes, who looked at your record, the names of your keys and the numbers without names stay. They also stay if you leave, together with your name.',
     ],

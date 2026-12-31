@@ -90,7 +90,7 @@ export function TableView({ tool }: { tool: ToolDetails }) {
             )}
           </LongList>
         )}
-        {canEdit && columns.length > 0 && (
+        {canEdit && (
           <Button className="mt-3" onClick={() => setEditing({ row: null, column: 0 })}>
             Add a row
           </Button>

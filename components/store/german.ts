@@ -67,7 +67,7 @@ export const inGerman = (facts: StoreFacts): StoreText => ({
     points: [
       `Ihre Aktivitäten werden nach ${dayWords(facts.retentionDays)} gelöscht, ebenso KI-Apps, mit denen Sie sich angemeldet, die Sie aber so lange nicht genutzt haben. Eine kürzere Frist wird 7 Tage vorher angekündigt.`,
       'Solange eine Aktion läuft oder auf Ihr Ja wartet, können ihre Einzelheiten vollständig gespeichert sein. Das gilt auch für eine Aktion, die Sie angefragt haben, bis 10 Minuten nach der Antwort oder bis 15 Minuten nach der Nutzung der Erlaubnis dafür. Brauchte sie Ihr Ja, werden die Einzelheiten und die Antwort 15 Minuten nach dem Ende gelöscht.',
-      'Eine eingefügte Tabelle bleibt, bis die verantwortliche Person oder ein Admin den Inhalt löscht oder durch eine neuere Version ersetzt.',
+      'Was in einer eingefügten Tabelle steht, bleibt, bis die verantwortliche Person oder ein Admin die Tabelle entfernt oder durch eine neuere Version ersetzt.',
       'Ein Gerät für Mitteilungen wird 10 Minuten, nachdem Sie es entfernen oder sich dort abmelden, gelöscht. So bekommt es darüber noch eine letzte Mitteilung. Es wird auch gelöscht, wenn Sie gesperrt werden oder es nicht mehr erreichbar ist. Was in einer Mitteilung steht, wird erst beim Senden zusammengestellt und nicht aufbewahrt.',
       'Anfragen, Wünsche, Änderungen, wer Ihre Aufzeichnung angesehen hat, die Namen Ihrer Schlüssel und die Zahlen ohne Namen bleiben. Sie bleiben auch dann, wenn Sie das Unternehmen verlassen, zusammen mit Ihrem Namen.',
     ],

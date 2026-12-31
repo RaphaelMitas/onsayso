@@ -1,86 +1,240 @@
-import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { ConvexClient } from 'convex/browser';
 import type { FunctionReturnType } from 'convex/server';
+import { ConvexError } from 'convex/values';
 import { api } from '../convex/_generated/api.js';
-import type { Outcome } from '../convex/lib/outcome.ts';
-import { offersOf, readConfig } from './config.ts';
-import { requestFor, send } from './send.ts';
+import { REPORT_WITHIN_MS } from '../convex/lib/jobTimes.ts';
+import { hashOf, newSecret } from '../convex/lib/secrets.ts';
+import { beatUntilRefused, wait } from './alive.ts';
+import { openBackground } from './background.ts';
+import { onlyHere, readConfig } from './config.ts';
+import type { Config } from './config.ts';
+import { openFile } from './file.ts';
+import { openOffice } from './office.ts';
+import { openSharing } from './share.ts';
+import { bold, clean, dim, messageOf, openTerminal, plain } from './terminal.ts';
 import { logLine, work } from './work.ts';
 
-const HEARTBEAT_MS = 20_000;
+const SLOW_MS = 5000;
+const GOODBYE_MS = 3000;
 
 type JobId = FunctionReturnType<typeof api.jobs.waiting>[number];
-type Job = NonNullable<FunctionReturnType<typeof api.jobs.claim>>;
 
-function stop(problem: unknown): never {
-  console.error(problem instanceof Error ? problem.message : problem);
-  process.exit(1);
-}
-
-const { CONNECTOR_KEY: key, CONVEX_URL: url } = process.env;
-if (!key || !url) stop('Set CONNECTOR_KEY and CONVEX_URL first.');
-
-const { values } = parseArgs({ options: { config: { type: 'string', default: 'connector.json' } } });
-
-function load() {
-  try {
-    const raw: unknown = JSON.parse(readFileSync(values.config, 'utf8'));
-    return { config: readConfig(raw), offers: offersOf(raw) };
-  } catch (error) {
-    return stop(error);
-  }
-}
-
-const { config, offers } = load();
-const client = new ConvexClient(url);
+const { values, positionals } = parseArgs({
+  options: { config: { type: 'string', default: 'connector.json' } },
+  allowPositionals: true,
+});
+const file = openFile(resolve(values.config));
+const folder = dirname(file.path);
+const background = openBackground(file.path);
+const terminal = process.stdin.isTTY ? openTerminal() : null;
+const say = terminal?.say ?? ((text = '') => console.log(clean(text)));
+const startAgain = `cd "${folder}"; node onsayso.mjs`;
 const running = new Map<JobId, Promise<void>>();
+const hurry = Promise.withResolvers<void>();
+let sayGoodbye: () => Promise<unknown> = async () => {};
+let closeOffice = async () => {};
+let letGo = () => {};
+let isTakenOver = false;
+let isLeaving = false;
 
-async function perform(job: Job): Promise<Outcome> {
-  const action = config.tools
-    .find((tool) => tool.slug === job.tool)
-    ?.actions.find((candidate) => candidate.name === job.action);
-  if (!action) return { ok: false, problem: 'The connector does not offer this action.' };
+async function leave(code: number): Promise<never> {
+  if (isLeaving) return await new Promise<never>(() => {});
+  isLeaving = true;
+  if (running.size > 0) say('Finishing what is running. Press Ctrl+C again to leave now.');
+  await Promise.race([Promise.allSettled(running.values()), wait(REPORT_WITHIN_MS), hurry.promise]);
+  await Promise.race([closeOffice(), wait(GOODBYE_MS)]);
+  letGo();
+  const isBack = isTakenOver && (await background?.start());
+  if (isTakenOver) say(isBack ? 'It keeps running in the background.' : 'It did not start in the background again.');
+  if (!isBack) await Promise.race([sayGoodbye().catch(() => {}), wait(GOODBYE_MS)]);
+  process.exit(code);
+}
+
+async function stop(problem: unknown): Promise<never> {
+  console.error(clean(messageOf(problem)));
+  return await leave(1);
+}
+
+for (const signal of ['SIGTERM', 'SIGHUP'] as const) process.on(signal, () => void leave(0));
+process.on('SIGINT', () => {
+  if (isLeaving) hurry.resolve();
+  void leave(0);
+});
+process.on('uncaughtException', (error) => void stop(error));
+process.stdout.on('error', () => {});
+process.stderr.on('error', () => {});
+
+if (!globalThis.WebSocket) {
+  await stop(`This needs Node.js 22 or newer, and this is ${process.version}. Get it for free at nodejs.org.`);
+}
+
+const sharedIn = ({ tools, servers }: Config) => [...tools, ...servers].map(({ name }) => plain(name)).join(', ');
+
+async function readFile() {
   try {
-    const request = requestFor(action, { input: JSON.parse(job.input), person: job.person, env: process.env });
-    return await send(request, action.level);
+    return file.exists() ? file.read() : null;
   } catch (error) {
-    return { ok: false, problem: error instanceof Error ? error.message : 'The request could not be built.' };
+    return await stop(error);
   }
 }
 
-async function take(connectorKey: string, jobId: JobId) {
-  const done = await work({
-    claim: () => client.mutation(api.jobs.claim, { key: connectorKey, jobId }),
-    perform,
-    report: (outcome) => client.mutation(api.jobs.report, { key: connectorKey, jobId, outcome }),
-  });
-  if (done) console.log(logLine(done.job, done.outcome));
+async function join(client: ConvexClient, url: string, code: string) {
+  const before = await readFile();
+  if (before?.url && before.url !== url && sharedIn(before)) {
+    const question = `This folder already shares ${sharedIn(before)} with ${before.url}. Share it with ${url} instead?`;
+    if (!(await terminal?.isYes(question, false))) await stop('Nothing was changed. Use an empty folder.');
+  }
+  const key = newSecret('klc');
+  const next = { ...(before ?? readConfig({})), url, key };
+  try {
+    await client.mutation(api.connectors.join, { key: code, keyHash: await hashOf(key) });
+    file.write(next);
+    return next;
+  } catch (error) {
+    if (!(before?.key && before.url === url && error instanceof ConvexError)) return await stop(error);
+    say('This command was used before. Starting what is already saved in this folder.');
+    return before;
+  }
 }
 
-await client.mutation(api.connectors.announce, { key, offers }).catch(stop);
-console.log(`Connected. Offering ${offers.map((offer) => offer.name).join(', ')}.`);
+const [command, address, code] = positionals;
+const isJoining = command === 'join';
+if (isJoining && !(address && code)) await stop('This command is not complete. Copy it from the app again.');
 
-setInterval(() => client.mutation(api.connectors.heartbeat, { key }).catch(stop), HEARTBEAT_MS);
+if (command === 'stop') {
+  const wasOn = background?.isOn();
+  await background?.remove();
+  say(wasOn ? 'It is off. Nothing runs in the background any more.' : 'It was not running in the background.');
+  process.exit(0);
+}
 
+const saved = isJoining ? null : await readFile();
+if (!isJoining && !saved) {
+  await stop(
+    `Nothing is saved in ${folder}.\nIf you ran this before, go to the folder you used then.\nIf not, open the app, choose "Add a tool", "Only in the office", "Connect a computer", and copy the command from there.`,
+  );
+}
+const url =
+  (isJoining ? address : (process.env.CONVEX_URL ?? saved?.url)) ??
+  (await stop('Set CONNECTOR_KEY and CONVEX_URL first.'));
+
+if (terminal && background?.isOn()) {
+  isTakenOver = true;
+  say('It is already on, in the background. This window takes over while it is open.');
+  await background.pause();
+}
+if (!file.hold()) {
+  isTakenOver = false;
+  await stop('It already runs from this folder in another window. Use that window, or close it first.');
+}
+letGo = file.release;
+
+const client = new ConvexClient(url, { logger: false });
+const slow = setTimeout(() => say(`Cannot reach ${url} yet. Still trying.`), SLOW_MS);
+const config = saved ?? (await join(client, url, code));
+const key = process.env.CONNECTOR_KEY ?? config.key ?? (await stop('Set CONNECTOR_KEY and CONVEX_URL first.'));
+
+async function endFor(error: unknown) {
+  say(`${messageOf(error)} It was removed in the app, or a new command took its place.`);
+  say('Nothing is shared from here now. To connect it again, get a new command in the app.');
+  sayGoodbye = async () => {};
+  isTakenOver = false;
+  if (background?.isOn()) await background.remove();
+  await leave(terminal ? 1 : 0);
+}
+
+const beat = async () => await client.mutation(api.connectors.heartbeat, { key });
+sayGoodbye = async () => await client.mutation(api.connectors.goodbye, { key });
+await beat().catch(async (error: unknown) => await (error instanceof ConvexError ? endFor(error) : stop(error)));
+
+const office = openOffice({
+  config,
+  announce: (offers) => client.mutation(api.connectors.announce, { key, offers }),
+  save: file.write,
+  say,
+});
+closeOffice = office.close;
+const { name, mcpAddress } = await office.open().catch(stop);
+clearTimeout(slow);
+if (terminal) {
+  say();
+  say(`${bold('Onsayso')}  Connected as ${bold(plain(name))}.`);
+} else say(`Connected. Offering ${sharedIn(config) || 'nothing yet'}.`);
+
+const reportProblem = (error: unknown) => say(messageOf(error));
+
+async function take(jobId: JobId) {
+  const done = await work({
+    claim: () => client.mutation(api.jobs.claim, { key, jobId }),
+    perform: office.perform,
+    report: (outcome) => client.mutation(api.jobs.report, { key, jobId, outcome }),
+  });
+  if (done) say(logLine(done.job, done.outcome));
+}
+
+async function moveToBackground() {
+  if (!terminal || !background || isTakenOver) return false;
+  const missing = onlyHere(office.config());
+  if (missing.length > 0) {
+    say(`It stops when you close this window. To change that, first put ${missing.join(', ')} into ${file.path}.`);
+    return false;
+  }
+  if (!(await terminal.isYes('Keep it running when this window closes, also after a restart?', true))) return false;
+  file.release();
+  if (!(await background.start())) {
+    await background.remove();
+    file.hold();
+    say('This computer did not allow that, so it stops when you close this window.');
+    return false;
+  }
+  say(`It runs in the background now. To share more or turn it off: ${startAgain}`);
+  return true;
+}
+
+async function offerToStay(last?: string) {
+  say();
+  const isMoved = await moveToBackground();
+  if (last) say(last);
+  if (!isMoved) return;
+  sayGoodbye = async () => {};
+  say('You can close this window.');
+  await leave(0);
+}
+
+async function turnOff() {
+  isTakenOver = false;
+  if (background?.isOn()) await background.remove();
+  say('It is off. AI apps can no longer reach anything through this computer.');
+  if (sharedIn(office.config())) say(`What you shared is still saved. To start it again: ${startAgain}`);
+  await leave(0);
+}
+
+void office.refreshAll().catch(reportProblem);
+void beatUntilRefused(beat, say).then(endFor);
 client.onUpdate(
   api.jobs.waiting,
   { key },
   (jobIds) => {
     for (const jobId of jobIds) {
-      if (running.has(jobId)) continue;
-      const taking = take(key, jobId)
-        .catch((error: unknown) => console.error(error))
-        .finally(() => running.delete(jobId));
-      running.set(jobId, taking);
+      if (isLeaving || running.has(jobId)) continue;
+      running.set(
+        jobId,
+        take(jobId)
+          .catch(reportProblem)
+          .finally(() => running.delete(jobId)),
+      );
     }
   },
-  stop,
+  (error) => void (error instanceof ConvexError ? endFor(error) : reportProblem(error)),
 );
 
-for (const signal of ['SIGINT', 'SIGTERM'] as const) {
-  process.once(signal, async () => {
-    await Promise.allSettled(running.values());
-    process.exit(0);
-  });
+if (terminal) {
+  say(dim(`What you share is saved in ${folder}, with its keys. Nothing is shared without your yes.`));
+  if (sharedIn(config) && isJoining) await offerToStay();
+  const isSlugFree = async (slug: string) => await client.query(api.connectors.isSlugFree, { key, slug });
+  const inBackground = isTakenOver ? 'on' : background ? 'off' : 'never';
+  await openSharing({ terminal, office, folder, mcpAddress, inBackground, isSlugFree, offerToStay, turnOff })();
+  say('Still connected. Press Ctrl+C to stop.');
 }

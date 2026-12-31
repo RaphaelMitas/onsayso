@@ -11,7 +11,7 @@ import type { Outcome } from './lib/outcome';
 import { clip, outcome } from './lib/outcome';
 
 const MAX_WAITING = 50;
-const OFFLINE = 'The office connector is offline, so nothing happened. Try again later.';
+const OFFLINE = 'The office computer is offline, so nothing happened. Try again later.';
 
 export async function settle(ctx: MutationCtx, job: Doc<'jobs'>, result: Outcome) {
   await ctx.db.patch('jobs', job._id, { status: 'answered', result: JSON.stringify(result) });
@@ -120,7 +120,7 @@ export const abandon = internalMutation({
       ctx,
       job,
       action?.level === 'look'
-        ? { ok: false, problem: 'The office connector did not answer.' }
+        ? { ok: false, problem: 'The office computer did not answer.' }
         : { ok: false, ended: 'unknown', problem: UNKNOWN },
     );
   },

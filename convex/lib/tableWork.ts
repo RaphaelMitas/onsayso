@@ -152,6 +152,4 @@ const works: Record<string, (work: Work) => Plan> = {
 };
 
 export const planFor = (remoteName: string, work: Work): Plan =>
-  work.columns.length === 0
-    ? cannot('This table is empty.')
-    : (works[remoteName]?.(work) ?? cannot('This table cannot do that.'));
+  works[remoteName]?.(work) ?? cannot('This table cannot do that.');

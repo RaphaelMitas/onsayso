@@ -11,6 +11,7 @@ import { findPeople, neverSignedIn } from './lib/people';
 import { personCard } from './lib/present';
 import { refuse } from './lib/refuse';
 import { handOver, handover, localGroups, ownedTools, successorFinder } from './lib/successors';
+import { otherAdmins, tell } from './lib/tell';
 import { currentPerson, isOnlyAdmin, log, personWith, requireAdmin, requirePerson } from './lib/viewer';
 
 const SEARCH_LIMIT = 20;
@@ -24,23 +25,11 @@ export const me = query({
   handler: async (ctx) => {
     const person = await currentPerson(ctx);
     if (!person) return null;
-    const owned = await ctx.db
-      .query('tools')
-      .withIndex('by_owner', (q) => q.eq('ownerId', person._id))
-      .first();
-    const key = await ctx.db
-      .query('agentKeys')
-      .withIndex('by_person', (q) => q.eq('personId', person._id).eq('revoked', false))
-      .first();
-    const call = await ctx.db
-      .query('calls')
-      .withIndex('by_person', (q) => q.eq('personId', person._id))
-      .first();
     return {
       ...personCard(person),
       isAdmin: person.isAdmin,
-      ownsTools: owned !== null,
-      hasAgent: key !== null || call !== null,
+      ownsTools: (await ownedTools(ctx, person._id)).length > 0,
+      hasAgent: (await connectedApps(ctx, person._id)).length > 0,
     };
   },
 });
@@ -203,7 +192,11 @@ async function change(
   const losesAdmin = wanted.isAdmin === false || wanted.status === 'suspended';
   if (losesAdmin && (await isOnlyAdmin(ctx, person))) refuse('Make someone else an admin first.');
   const byHand = wanted.status === undefined ? {} : { suspendedByDirectory: undefined };
-  await ctx.db.patch('people', personId, { ...wanted, ...byHand });
+  const wasAdmin = person.isAdmin && person.status === 'active';
+  const isAdmin = (wanted.isAdmin ?? person.isAdmin) && (wanted.status ?? person.status) === 'active';
+  const rightChange = wasAdmin === isAdmin ? {} : { adminChangedAt: Date.now() };
+  await ctx.db.patch('people', personId, { ...wanted, ...byHand, ...rightChange });
+  if (wasAdmin !== isAdmin) await tellOfAdmin(ctx, admin, { person, isAdmin });
   const detail = [
     wanted.isAdmin === undefined ? null : wanted.isAdmin ? 'Made an admin' : 'No longer an admin',
     wanted.status === undefined ? null : wanted.status === 'active' ? 'Access resumed' : 'Access paused',
@@ -211,6 +204,19 @@ async function change(
   await log(ctx, { kind: 'person.changed', actorId: admin._id, personId, detail: detail.filter(Boolean).join(', ') });
   if (wanted.status === 'suspended') await shutOut(ctx, personId);
   if (wanted.status === 'active') await closeAnswered(ctx, await waitingOf(ctx, personId));
+}
+
+async function tellOfAdmin(
+  ctx: MutationCtx,
+  admin: Doc<'people'>,
+  { person, isAdmin }: { person: Doc<'people'>; isAdmin: boolean },
+) {
+  const others = await otherAdmins(ctx, [admin._id, person._id]);
+  await tell(ctx, person._id === admin._id ? others : [person, ...others], {
+    subject: `${person.name} is ${isAdmin ? 'an admin now' : 'no longer an admin'}`,
+    lines: [`${admin.name} changed this.`, 'If you did not expect it, ask them right away.'],
+    button: { label: 'See your tools', path: '/' },
+  });
 }
 
 type Change = { isAdmin?: boolean; status?: Doc<'people'>['status'] };

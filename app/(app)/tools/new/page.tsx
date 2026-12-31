@@ -17,7 +17,7 @@ type Kind = 'table' | 'cloud' | 'office' | 'wish';
 
 const table = {
   value: 'table' as const,
-  label: 'A table',
+  label: 'In a table',
   detail: 'A price list, who is on call, a room list. Paste it from Excel or Google Sheets.',
 };
 const cloud = {
@@ -32,15 +32,18 @@ const office = {
 };
 const wish = {
   value: 'wish' as const,
-  label: 'Something else, or I don’t know',
+  label: 'Somewhere else, or I don’t know',
   detail: 'Say what you need. The admins see it and answer here.',
 };
 
 export default function NewToolPage() {
   const { me } = useViewer();
   const hasCloudApps = useQuery(api.settings.whatWeStore)?.usesComposio;
-  const hasTable = useSearchParams().has('table');
-  const [kind, setKind] = useState<Kind>(me.isAdmin || hasTable ? 'table' : 'wish');
+  const wanted = useSearchParams();
+  const [kind, setKind] = useState<Kind>(() => {
+    if (me.isAdmin) return wanted.has('office') ? 'office' : 'table';
+    return wanted.has('table') ? 'table' : 'wish';
+  });
   if (hasCloudApps === undefined) return <PageLoading />;
   return (
     <Page
@@ -49,7 +52,7 @@ export default function NewToolPage() {
       intro="Adding a tool opens it for nobody else. The person who runs it decides who gets it."
     >
       <Choices<Kind>
-        legend="What is it?"
+        legend="Where is it now?"
         value={kind}
         onChange={setKind}
         options={me.isAdmin ? [table, cloud, office] : [table, ...(hasCloudApps ? [cloud] : []), wish]}

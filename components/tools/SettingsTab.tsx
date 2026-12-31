@@ -2,6 +2,7 @@
 
 import { useAction, useMutation } from 'convex/react';
 import type { FunctionArgs } from 'convex/server';
+import { useRouter } from 'next/navigation';
 import type { FormEvent } from 'react';
 import { useState } from 'react';
 import { api } from '@/convex/_generated/api';
@@ -26,9 +27,10 @@ import type { ToolDetails } from './WhyChain';
 export function SettingsTab({ tool }: { tool: ToolDetails }) {
   const { me } = useViewer();
   const update = useMutation(api.tools.update);
-  const clear = useMutation(api.tables.clear);
+  const remove = useMutation(api.tools.remove);
+  const router = useRouter();
   const { run, pending, problem } = useRun();
-  const [open, setOpen] = useState<'pause' | 'empty' | 'owner' | 'key' | null>(null);
+  const [open, setOpen] = useState<'pause' | 'owner' | 'key' | 'remove' | null>(null);
   const [owner, setOwner] = useState<PickedPerson | null>(null);
   const close = () => {
     setOpen(null);
@@ -39,13 +41,6 @@ export function SettingsTab({ tool }: { tool: ToolDetails }) {
     void run(async () => {
       await update({ toolId: tool.id, ...change });
       notify(saved);
-      close();
-    });
-
-  const empty = () =>
-    void run(async () => {
-      await clear({ toolId: tool.id });
-      notify(`${tool.name} is empty now`);
       close();
     });
 
@@ -113,11 +108,11 @@ export function SettingsTab({ tool }: { tool: ToolDetails }) {
               )
             }
           />
-          {tool.kind === 'table' && (
+          {(tool.kind === 'intranet' || tool.kind === 'table') && (
             <Row
-              title="Delete what is in it"
-              meta="For example when something was pasted that should not be here."
-              aside={<Button onClick={() => setOpen('empty')}>Delete</Button>}
+              title="Remove this tool"
+              meta="Closes it for everyone and takes it off the list. What was done with it stays in the record."
+              aside={<Button onClick={() => setOpen('remove')}>Remove</Button>}
             />
           )}
         </Rows>
@@ -140,19 +135,27 @@ export function SettingsTab({ tool }: { tool: ToolDetails }) {
           </p>
         </ConfirmDialog>
       )}
-      {open === 'empty' && (
+      {open === 'remove' && (
         <ConfirmDialog
-          title={`Delete everything in ${tool.name}?`}
-          confirm="Delete everything"
+          title={`Remove ${tool.name}?`}
+          confirm="Remove it"
           danger
           pending={pending}
           problem={problem}
-          onConfirm={empty}
+          onConfirm={() =>
+            void run(async () => {
+              await remove({ toolId: tool.id });
+              notify(`${tool.name} is removed`);
+              router.push('/');
+            })
+          }
           onClose={close}
         >
-          <p>The headings and all rows are gone for good, also for you. You can paste a new version afterwards.</p>
-          <p className="text-soft">
-            What AI apps sent, and what you changed by hand, stays in each person’s record until it is deleted there.
+          <p>
+            Everyone loses it right away.{' '}
+            {tool.kind === 'table'
+              ? 'Its headings and rows are deleted for good, also for you.'
+              : 'If an admin adds it again, access starts from zero.'}
           </p>
         </ConfirmDialog>
       )}

@@ -25,6 +25,8 @@ const counted = v.object({
   about: v.nullable(v.array(v.object({ field: v.string(), value: v.string() }))),
 });
 
+export const actionChoices = v.array(v.object({ remoteName: v.string(), level, check: actionCheck }));
+
 export const agentChoice = v.union(v.literal('run'), v.literal('ask'), v.literal('never'));
 
 export const agent = v.object({ name: v.string(), verified: v.boolean(), keyId: v.optional(v.id('agentKeys')) });
@@ -157,6 +159,7 @@ export default defineSchema({
     standIn: v.optional(v.object({ personId: v.id('people'), until: v.number(), since: v.optional(v.number()) })),
     awaySince: v.optional(v.number()),
     agentsStoppedAt: v.optional(v.number()),
+    adminChangedAt: v.optional(v.number()),
   })
     .index('by_subject', ['subject'])
     .index('by_email', ['email'])
@@ -164,6 +167,7 @@ export default defineSchema({
     .index('by_status', ['status', 'name'])
     .index('by_name', ['name'])
     .index('by_admin', ['isAdmin', 'status'])
+    .index('by_admin_change', ['adminChangedAt'])
     .index('by_stand_in', ['standIn.personId'])
     .searchIndex('search_name', { searchField: 'name', filterFields: ['status'] })
     .searchIndex('search_email', { searchField: 'email', filterFields: ['status'] })
@@ -199,7 +203,7 @@ export default defineSchema({
     description: v.string(),
     ownerId: v.id('people'),
     kind: v.union(v.literal('sample'), v.literal('cloud'), v.literal('intranet'), v.literal('table')),
-    status: v.union(v.literal('draft'), v.literal('active'), v.literal('paused')),
+    status: v.union(v.literal('draft'), v.literal('active'), v.literal('paused'), v.literal('removed')),
     allowGroups: v.boolean(),
     logInputs: v.boolean(),
     browser: v.union(v.literal('linked'), v.literal('own'), v.literal('here'), v.literal('none')),
@@ -211,6 +215,9 @@ export default defineSchema({
     words: v.optional(v.string()),
     examples: v.optional(v.array(v.string())),
     pausedByAdmin: v.optional(v.boolean()),
+    newComputer: v.optional(v.object({ by: v.id('people'), at: v.number() })),
+    isOffline: v.optional(v.boolean()),
+    handedOver: v.optional(v.object({ from: v.id('people'), at: v.number() })),
   })
     .index('by_slug', ['slug'])
     .index('by_owner', ['ownerId'])
@@ -390,6 +397,7 @@ export default defineSchema({
   connectors: defineTable({
     name: v.string(),
     keyHash: v.string(),
+    keyUntil: v.optional(v.number()),
     revoked: v.boolean(),
     lastSeenAt: v.optional(v.number()),
     offers: v.array(

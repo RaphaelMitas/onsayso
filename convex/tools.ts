@@ -14,14 +14,17 @@ import {
   wordsOfLimit,
 } from './lib/limitRule';
 import { cloudAccountOf } from './lib/cloudAccount';
-import { closeAnswered, passSelfGain, waitingOn } from './lib/openAccess';
-import { onceOn } from './lib/passes';
+import { closeAnswered, passSelfGain, setGrant, waitingOn } from './lib/openAccess';
+import { endPass, onceOn, unusedPasses } from './lib/passes';
 import { nameOf, reason, subjectCard } from './lib/present';
 import { askAgainAsChange, forgetGoAheads } from './lib/becomeChange';
+import { fieldsOf } from './lib/input';
+import { newComputerCard, requireMayTurnOn } from './lib/newComputer';
 import { refuse } from './lib/refuse';
 import { awaitsAnswer } from './lib/requestFacts';
 import { handOver } from './lib/successors';
 import { isOthersTable, requireTableWords } from './lib/tableWords';
+import { otherAdmins, tell } from './lib/tell';
 import {
   activeAdmins,
   decidersOf,
@@ -32,7 +35,9 @@ import {
   requireToolRunner,
   runsTool,
 } from './lib/viewer';
+import { requestDecided } from './notify';
 import { actionCheck, actionLimit, level } from './schema';
+import { deleteTable } from './tables';
 
 export const MAX_TOOLS = 1000;
 const MAX_ASKED = 200;
@@ -106,6 +111,7 @@ function toolCard(tool: Doc<'tools'>) {
     status: tool.status,
     pausedByAdmin: tool.pausedByAdmin === true,
     browser: tool.browser,
+    isOffline: tool.isOffline === true,
   };
 }
 
@@ -118,6 +124,7 @@ export async function homeCards(ctx: QueryCtx, person: Doc<'people'>, tools: Doc
     return {
       ...toolCard(tool),
       level: held,
+      newComputer: await newComputerCard(ctx, person, tool),
       reasons: held ? await Promise.all(paths.map((path) => reason(ctx, path))) : [],
       owner: await nameOf(ctx, tool.ownerId),
       isOwner: tool.ownerId === person._id,
@@ -147,7 +154,7 @@ export const get = query({
   handler: async (ctx, { slug }) => {
     const person = await requirePerson(ctx);
     const tool = await toolCalled(ctx, slug);
-    if (!tool || (tool.status !== 'active' && !runsTool(person, tool))) return null;
+    if (!tool || tool.status === 'removed' || (tool.status !== 'active' && !runsTool(person, tool))) return null;
     const paths = (await accessOf(ctx, person)).get(tool._id) ?? [];
     const held = tool.status === 'active' ? levelIn(paths) : null;
     const choices = await ctx.db
@@ -160,6 +167,7 @@ export const get = query({
     return {
       ...toolCard(tool),
       level: held,
+      newComputer: await newComputerCard(ctx, person, tool),
       reasons: held ? await Promise.all(paths.map((path) => reason(ctx, path))) : [],
       owner: { id: tool.ownerId, name: await nameOf(ctx, tool.ownerId) },
       canManage: runsTool(person, tool),
@@ -190,6 +198,7 @@ export const get = query({
           limitFields: tool.logInputs && action.level === 'change' ? limitFieldsOf(action.inputSchema) : [],
           hasCurrency: action.level === 'change' && hasCurrency(action.inputSchema),
           enabled: action.enabled,
+          fields: fieldsOf(action.inputSchema),
         })),
     };
   },
@@ -265,6 +274,7 @@ export const update = mutation({
     if (change.status === 'active' && tool.pausedByAdmin && !person.isAdmin) {
       refuse('An admin paused this tool. Only an admin can turn it on again.');
     }
+    if (change.status === 'active') await requireMayTurnOn(ctx, person, tool);
     if (ownerId) await requireAdmin(ctx);
     if (change.allowGroups && tool.kind === 'table' && !person.isAdmin) {
       refuse('Ask an admin to allow groups and everyone for this table.');
@@ -280,13 +290,49 @@ export const update = mutation({
       }
     }
     const pausedByAdmin = change.status === 'paused' && (person.isAdmin || tool.pausedByAdmin === true);
-    await ctx.db.patch('tools', toolId, { ...change, ...(change.status ? { pausedByAdmin } : {}) });
+    await ctx.db.patch('tools', toolId, {
+      ...change,
+      ...(change.status ? { pausedByAdmin } : {}),
+      ...(change.status === 'active' ? { newComputer: undefined } : {}),
+    });
     if (change.status === 'active') await closeAnswered(ctx, await waitingOn(ctx, toolId), person._id);
     const switched = change.status === undefined || change.status === tool.status ? [] : [statusWords[change.status]];
     for (const detail of [...toolChanges(tool, change), ...switched]) {
       await log(ctx, { kind: 'tool.changed', actorId: person._id, toolId, detail });
     }
     if (ownerId) await handOver(ctx, person, { tools: [{ id: toolId, next: ownerId }], groups: [] });
+  },
+});
+
+export const remove = mutation({
+  args: { toolId: v.id('tools') },
+  handler: async (ctx, { toolId }): Promise<void> => {
+    const { person, tool } = await requireToolRunner(ctx, toolId);
+    const isTable = tool.kind === 'table';
+    if (!isTable && tool.kind !== 'intranet') {
+      refuse('Only office tools and tables can be removed. You can pause this one.');
+    }
+    for (const { subject: who } of await grantsOn(ctx, toolId)) {
+      await setGrant(ctx, { actor: person, toolId, who, level: null });
+    }
+    const answer = { decidedBy: person._id, decidedAt: Date.now(), note: 'This tool was removed.' };
+    for (const { _id } of await waitingOn(ctx, toolId)) {
+      await ctx.db.patch('requests', _id, { status: 'declined', ...answer });
+      await requestDecided(ctx, _id);
+    }
+    for (const pass of (await unusedPasses(ctx)).filter((each) => each.toolId === toolId)) {
+      await endPass(ctx, pass, 'the tool was removed');
+    }
+    if (isTable) await deleteTable(ctx, toolId);
+    await ctx.db.patch('tools', toolId, { status: 'removed', keyHash: undefined });
+    await log(ctx, { kind: 'tool.changed', actorId: person._id, toolId, detail: 'Removed, and closed for everyone' });
+    const owner = await ctx.db.get('people', tool.ownerId);
+    const others = isTable ? [] : await otherAdmins(ctx, [person._id]);
+    await tell(ctx, owner?.status === 'active' && owner._id !== person._id ? [owner, ...others] : others, {
+      subject: `${person.name} removed ${tool.name}`,
+      lines: ['Nobody can use it any more. What was done with it stays in the record.'],
+      button: { label: 'See your tools', path: '/' },
+    });
   },
 });
 

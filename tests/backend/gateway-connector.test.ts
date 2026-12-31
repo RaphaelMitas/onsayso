@@ -7,6 +7,7 @@ import { newCompanyWithAgents } from './agent';
 const [dockOffer] = offersOf(dockConsole);
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllEnvs();
 });
 
@@ -82,7 +83,7 @@ describe('tools behind the office connector', () => {
     const jobId = await nextJob();
     await t.mutation(internal.jobs.expire, { jobId });
     expect(await t.mutation(api.jobs.claim, { key, jobId })).toBeNull();
-    expect((await answer).text).toContain('office connector is offline');
+    expect((await answer).text).toContain('office computer is offline');
   });
 
   test('a wrong, foreign or revoked key gets nothing', async () => {
@@ -94,8 +95,8 @@ describe('tools behind the office connector', () => {
     expect(await t.query(api.jobs.waiting, { key: foreign })).toEqual([]);
     expect(await t.mutation(api.jobs.claim, { key: foreign, jobId })).toBeNull();
     await as('jonas').mutation(api.connectors.revoke, { connectorId });
-    await expect(t.mutation(api.jobs.claim, { key, jobId })).rejects.toThrow('not valid');
-    await expect(t.mutation(api.connectors.heartbeat, { key: 'klc_no' })).rejects.toThrow('not valid');
+    await expect(t.mutation(api.jobs.claim, { key, jobId })).rejects.toThrow('no longer connected');
+    await expect(t.mutation(api.connectors.heartbeat, { key: 'klc_no' })).rejects.toThrow('no longer connected');
     await t.mutation(internal.jobs.expire, { jobId });
     expect((await answer).failed).toBe(true);
     expect((await call('dock_dock_status', { dock: '14' })).text).toContain('not connected to the office network');
@@ -117,7 +118,7 @@ describe('what a connector offers', () => {
     const add = { connectorId, offer: 'printer', ownerId: await personId('omar') };
     await expect(as('omar').mutation(api.connectors.addTool, add)).rejects.toThrow('Only admins');
     expect(await as('jonas').mutation(api.connectors.addTool, add)).toEqual({ slug: 'printer', ownerHasAccess: true });
-    expect(await levelOf('omar', 'printer')).toBe('change');
+    expect(await levelOf('omar', 'printer')).toBe('look');
     expect(await levelOf('mira', 'printer')).toBeNull();
     await expect(as('jonas').mutation(api.connectors.addTool, add)).rejects.toThrow('already a tool');
   });
@@ -133,13 +134,15 @@ describe('what a connector offers', () => {
   });
 
   test('adding a tool again through a new connector saves the new owner and opens it for them', async () => {
-    const { t, as, connectorId, personId, levelOf } = await newOffice();
+    const { t, as, connectorId, personId, toolId, levelOf } = await newOffice();
     await as('jonas').mutation(api.connectors.revoke, { connectorId });
     vi.stubEnv('DEMO_JWKS', undefined);
     const next = await as('jonas').action(api.connectors.create, { name: 'New office' });
     await t.mutation(api.connectors.announce, { key: next.key, offers: [dockOffer] });
     const add = { connectorId: next.connectorId, offer: 'dock', ownerId: await personId('noor') };
     expect((await as('jonas').mutation(api.connectors.addTool, add)).ownerHasAccess).toBe(true);
+    vi.useFakeTimers({ now: Date.now() + 25 * 60 * 60_000, toFake: ['Date'] });
+    await as('noor').mutation(api.tools.update, { toolId: await toolId('dock'), status: 'active' });
     expect((await as('noor').query(api.tools.get, { slug: 'dock' }))?.owner.name).toBe('Noor Haddad');
     expect(await levelOf('noor', 'dock')).toBe('change');
   });

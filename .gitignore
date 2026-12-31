@@ -16,6 +16,7 @@
 # next.js
 /.next/
 /out/
+/public/onsayso.mjs
 
 # production
 /build
@@ -44,6 +45,9 @@ next-env.d.ts
 # convex local backend
 .convex/
 .env.demo.local
+
+# the connector keeps these next to its file
+connector.json.*
 
 # test output
 /test-results/

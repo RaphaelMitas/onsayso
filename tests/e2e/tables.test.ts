@@ -65,4 +65,12 @@ test('paste a table, fix a cell, say yes to an AI app, and nobody else sees more
   await expect(noor.getByText('Mira says it is for: “Preise für unsere Räder.”')).toBeVisible();
   await expect(noor.getByRole('button', { name: 'Request access' })).toBeVisible();
   await expect(noor.getByText('Menge')).toHaveCount(0);
+
+  await mira.goto(`${address}?tab=settings`);
+  await mira.getByRole('button', { name: 'Remove', exact: true }).click();
+  await expect(mira.getByText('Its headings and rows are deleted for good, also for you.')).toBeVisible();
+  await mira.getByRole('button', { name: 'Remove it' }).click();
+  await expect(mira.getByRole('region', { name: 'Notifications' })).toContainText('Ersatzteile 2026 is removed');
+  await expect(mira.getByRole('link', { name: 'Ersatzteile 2026' })).toHaveCount(0);
+  await expect(noor.getByText('This tool isn’t here')).toBeVisible();
 });

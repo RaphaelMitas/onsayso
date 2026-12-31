@@ -247,17 +247,14 @@ describe('who gets a pasted table', () => {
     await expect(as('tomasz').mutation(api.tables.add, again)).rejects.toThrow('Choose another name');
   });
 
-  test('nobody but the person who runs it replaces or deletes the rows', async () => {
-    const { as, t, tableId, openFor, cells, table, seen } = await withTable();
+  test('nobody but the person who runs it replaces the rows or removes the table', async () => {
+    const { as, tableId, openFor, cells, seen } = await withTable();
     await openFor('mira', 'change');
     const next = { toolId: tableId, seen: await seen(), ...parts, rows: [['Bell', '3.10', '5']] };
     await expect(as('mira').mutation(api.tables.replace, next)).rejects.toThrow('Only the owner');
-    await expect(as('mira').mutation(api.tables.clear, { toolId: tableId })).rejects.toThrow('Only the owner');
+    await expect(as('mira').mutation(api.tools.remove, { toolId: tableId })).rejects.toThrow('Only the owner');
     await expect(as('jonas').mutation(api.tables.replace, next)).rejects.toThrow('not open for you');
     expect(await cells()).toEqual(parts.rows);
-    await as('tomasz').mutation(api.tables.clear, { toolId: tableId });
-    expect(await table()).toMatchObject({ columns: [], rows: [] });
-    expect(await t.run(async (ctx) => await ctx.db.query('tableRows').collect())).toEqual([]);
   });
 
   test('without it there is only the name and what it is for, for people and for their AI apps', async () => {
@@ -759,6 +756,55 @@ describe('the words of an owner', () => {
     const { as } = await withTable();
     const made = await as('mira').mutation(api.tables.add, { name: 'New', description: '', ...parts });
     expect(made.slug).toBe('new2');
+  });
+});
+
+describe('removing a table', () => {
+  test('deletes a full table in one step and keeps the record', async () => {
+    const rows = Array.from({ length: 2000 }, (_, at) => [`Bolt ${at}`, '1.00', 'x'.repeat(400)]);
+    const { t, as, tableId, table, agentOf } = await withTable({
+      content: { ...parts, rows },
+      transactionLimits: true,
+    });
+    const claude = await agentOf('tomasz');
+    await claude.call('pricelist_find_rows', { row: 'Bolt 7' });
+    await as('tomasz').mutation(api.tools.remove, { toolId: tableId });
+    const kept = await t.run(async (ctx) => ({
+      tables: await ctx.db.query('tables').collect(),
+      rows: await ctx.db.query('tableRows').collect(),
+      lastCall: (await ctx.db.query('calls').order('desc').first())?.toolName,
+    }));
+    expect(kept).toEqual({ tables: [], rows: [], lastCall: 'Price list' });
+    expect([await table(), await as('tomasz').query(api.tools.get, { slug })]).toEqual([null, null]);
+    const found = await as('tomasz').query(api.find.tools, { text: 'price list' });
+    expect(found.map((tool) => tool.slug)).not.toContain(slug);
+    expect(await claude.names()).not.toContain('pricelist_find_rows');
+  });
+
+  test('ends what was allowed once and a question that still waits, also when the same is pasted again', async () => {
+    const { t, as, tableId, agentOf, decide, waitingCheck, runScheduled } = await withTable();
+    const forMira = await agentOf('mira');
+    const wish = { tool: slug, level: 'change', reason: 'x', action: 'pricelist_add_row', input: { row: 'Bell' } };
+    await forMira.call('request_access', wish);
+    const [request] = (await as('tomasz').query(api.requests.inbox, {})).yours;
+    await decide('tomasz', request.id, { type: 'once' });
+    const passes = () => t.run(async (ctx) => await ctx.db.query('passes').collect());
+    expect(await passes()).toHaveLength(1);
+    const claude = await agentOf('tomasz');
+    await claude.call('pricelist_change_cell', newPrice);
+    const check = await waitingCheck('tomasz');
+
+    await as('tomasz').mutation(api.tools.remove, { toolId: tableId });
+    expect(await passes()).toEqual([]);
+    const again = await as('tomasz').mutation(api.tables.add, { name: 'Price list', description: '', ...parts });
+    await as('tomasz').mutation(api.checks.decide, { checkId: check.id, go: true, remember: false });
+    await runScheduled();
+    expect((await as('tomasz').query(api.checks.get, { checkId: check.id }))?.status).toBe('failed');
+    const { id: toolId } = (await as('tomasz').query(api.tools.get, again)) ?? {};
+    if (!toolId) throw new Error('No table');
+    const pasted = await as('tomasz').query(api.tables.get, { toolId });
+    expect(pasted?.rows.map(({ cells }) => cells)).toEqual(parts.rows);
+    expect(await as('mira').query(api.tables.get, { toolId })).toBeNull();
   });
 });
 
