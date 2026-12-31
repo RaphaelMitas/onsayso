@@ -21,48 +21,32 @@ const count = (total: number) => total.toLocaleString('en');
 export const tidy = (cell: string) => cell.replace(/\r\n?/g, '\n').trim();
 const withoutDefusing = (cell: string) => cell.replace(/^'(?='*[=+\-@\t])/, '');
 
-function quotedAt(text: string, start: number, separator: string) {
+function quotedAt(text: string, start: number) {
   if (text[start] !== '"') return null;
   let end = text.indexOf('"', start + 1);
   while (end !== -1 && text[end + 1] === '"') end = text.indexOf('"', end + 2);
-  if (end === -1 || ![undefined, separator, '\n'].includes(text[end + 1])) return null;
-  return { value: text.slice(start + 1, end).replaceAll('""', '"'), end: end + 1 };
+  if (end === -1 || ![undefined, '\t', '\n'].includes(text[end + 1])) return null;
+  const inside = text.slice(start + 1, end);
+  return /[\t\n]|""/.test(inside) ? { value: inside.replaceAll('""', '"'), end: end + 1 } : null;
 }
 
-function plainAt(text: string, start: number, separator: string) {
+function plainAt(text: string, start: number) {
   let end = start;
-  while (end < text.length && text[end] !== separator && text[end] !== '\n') end += 1;
+  while (end < text.length && text[end] !== '\t' && text[end] !== '\n') end += 1;
   return { value: text.slice(start, end), end };
 }
 
-function linesOf(text: string, separator: string) {
-  const lines: { cells: string[]; isWhole: boolean }[] = [{ cells: [], isWhole: true }];
+function linesOf(pasted: string) {
+  const text = pasted.replace(/\r\n?/g, '\n');
+  const lines: string[][] = [[]];
   let at = 0;
   while (at <= text.length) {
-    const quoted = quotedAt(text, at, separator);
-    const { value, end } = quoted ?? plainAt(text, at, separator);
-    const line = lines[lines.length - 1];
-    line.cells.push(withoutDefusing(value.trim()));
-    line.isWhole &&= quoted !== null || value.split('"').length % 2 === 1;
-    if (text[end] === '\n') lines.push({ cells: [], isWhole: true });
+    const { value, end } = quotedAt(text, at) ?? plainAt(text, at);
+    lines[lines.length - 1].push(withoutDefusing(value.trim()));
+    if (text[end] === '\n') lines.push([]);
     at = end + 1;
   }
-  return lines.filter(({ cells }) => cells.some(Boolean));
-}
-
-function linesAlike(lines: ReturnType<typeof linesOf>) {
-  const counts: number[] = [];
-  for (const { cells, isWhole } of lines) if (isWhole) counts[cells.length] = (counts[cells.length] ?? 0) + 1;
-  return Math.max(0, ...Object.values(counts.slice(2)));
-}
-
-function cellsIn(text: string) {
-  const plain = text.replace(/\r\n?/g, '\n').replace(/^sep=.\n/, '');
-  const [best] = ['\t', ';', ',']
-    .map((separator) => linesOf(plain, separator))
-    .map((lines) => ({ lines, alike: linesAlike(lines) }))
-    .sort((a, b) => b.alike - a.alike);
-  return (best.alike > 0 ? best.lines : linesOf(plain, '\n')).map(({ cells }) => cells);
+  return lines.filter((cells) => cells.some(Boolean));
 }
 
 function headingsFrom(cells: string[]) {
@@ -88,7 +72,7 @@ function headingRowIn(lines: string[][], known: string[]) {
 }
 
 export function readTable(text: string, wanted?: number | null, known: string[] = []) {
-  const lines = cellsIn(text);
+  const lines = linesOf(text);
   const headingRow = wanted === undefined ? headingRowIn(lines, known) : wanted;
   const body = lines.slice(headingRow ?? 0);
   const width = Math.max(0, ...body.map((line) => line.length));

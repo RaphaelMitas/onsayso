@@ -15,12 +15,12 @@ function without({ columns, rows }: Table, isKept: boolean[]): Table {
 function read({ text, headingRow: wanted, known, kept }: Draft) {
   const { lines, headingRow, ...all } = readTable(text, wanted, known);
   const care = careFor(all);
-  const isKept = all.columns.map((column, index) => kept[column] ?? (known.includes(column) || care[index] === null));
+  const isKept = all.columns.map((column, index) => kept[column] ?? (known.includes(column) || !care[index]));
   return {
     lines,
     headingRow,
     table: without(all, isKept),
-    leftOut: all.columns.map((name, index) => ({ name, looksLike: care[index] })).filter((_, index) => !isKept[index]),
+    leftOut: all.columns.filter((_, index) => !isKept[index]),
   };
 }
 

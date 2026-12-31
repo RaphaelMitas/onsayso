@@ -96,11 +96,6 @@ function Next({ check }: { check: Check }) {
           {plural(waiting, 'more needs', 'more need')} your OK
         </ButtonLink>
       )}
-      {check.tool.hasOpenTable && (
-        <ButtonLink href={`/tools/${check.tool.slug}`} look={waiting > 0 ? 'secondary' : 'primary'}>
-          See it in {check.tool.name}
-        </ButtonLink>
-      )}
       {check.agent === SCRIPTED_AGENT && (
         <ButtonLink href="/watch" look={waiting > 0 ? 'secondary' : 'primary'}>
           Back to the story

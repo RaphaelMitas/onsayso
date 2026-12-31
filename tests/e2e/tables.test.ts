@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import type { Page } from '@playwright/test';
 import { expect, linkIn, test } from './demo';
 
 const pasted = [
@@ -6,13 +6,25 @@ const pasted = [
   'Teil\tPreis\tMenge\tGültig ab\tIBAN',
   'Bremsbelag\t14,90\t40\t01.01.2026\tDE89 3704 0044 0532 0130 00',
   'Klingel\t3,10\t12\t31.12.2026\tDE89 3704 0044 0532 0130 00',
-].join('\n');
+  'Reifen 28"\t"19,80\nab 10: 17,50"\t64\t01.02.2026\tDE89 3704 0044 0532 0130 00',
+  '',
+].join('\r\n');
+
+async function paste(page: Page, text?: string) {
+  const box = page.getByRole('textbox', { name: 'Paste your cells here' });
+  if (text) await page.evaluate((copied) => navigator.clipboard.writeText(copied), text);
+  await box.focus();
+  await page.keyboard.press('ControlOrMeta+V');
+}
 
 test('paste a table, fix a cell, say yes to an AI app, and nobody else sees more than the name', async ({ demo }) => {
   const mira = await demo.as('Mira Adler');
+  await mira.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   await mira.getByRole('link', { name: 'Add a tool' }).click();
-  await mira.getByRole('textbox', { name: 'Paste your cells here' }).fill(pasted);
-  await expect(mira.getByText('IBAN looks like bank or tax details')).toBeVisible();
+  await paste(mira, 'Teil');
+  await expect(mira.getByText('Copy the headings and at least one row below them.')).toBeVisible();
+  await paste(mira, pasted);
+  await expect(mira.getByRole('button', { name: 'Put IBAN back' })).toBeVisible();
   await expect(mira.getByRole('combobox', { name: 'Where the headings are' })).toContainText('Row 2: Teil, Preis');
   await expect(mira.getByRole('textbox', { name: 'What is it called?' })).toHaveValue('Ersatzteile 2026');
   await mira.getByRole('textbox', { name: /What is it for/ }).fill('Preise für unsere Räder');
@@ -25,17 +37,12 @@ test('paste a table, fix a cell, say yes to an AI app, and nobody else sees more
   await expect(amount).toBeFocused();
   await amount.fill('11');
   await mira.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
-  await expect(table.getByRole('row', { name: /Klingel/ })).toContainText('was 12');
+  await expect(table.getByRole('row', { name: /Klingel/ })).toContainText('11');
 
-  const downloading = mira.waitForEvent('download');
-  await mira.getByRole('button', { name: 'Download' }).click();
-  const file = await (await downloading).path();
+  await mira.getByRole('button', { name: 'Copy all' }).click();
+  await expect(mira.getByRole('button', { name: 'Copied' })).toBeVisible();
   await mira.getByRole('button', { name: 'Paste a newer version' }).click();
-  await mira.locator('input[type=file]').setInputFiles({
-    name: 'ersatzteile2026.csv',
-    mimeType: 'text/csv',
-    buffer: await readFile(file),
-  });
+  await paste(mira);
   await expect(mira.getByText('Nothing. The table already says this.')).toBeVisible();
   await expect(mira.getByText('changed 1 time here')).toBeVisible();
   await mira.getByRole('button', { name: 'Cancel' }).click();
@@ -46,9 +53,9 @@ test('paste a table, fix a cell, say yes to an AI app, and nobody else sees more
   await mira.goto(linkIn(await claude.call('ersatzteile2026_change_cell', change), 'checks'));
   await expect(mira.getByRole('heading', { name: 'Change Preis of Bremsbelag from 14,90 to 15,90' })).toBeVisible();
   await mira.getByRole('button', { name: /^Yes, change Preis/ }).click();
-  await mira.getByRole('link', { name: 'See it in Ersatzteile 2026' }).click();
-  await expect(mira).toHaveURL(address);
-  await expect(table.getByRole('row', { name: /Bremsbelag/ })).toContainText('was 14,90');
+  await expect(mira.getByRole('heading', { name: 'Done' })).toBeVisible();
+  await mira.goto(address);
+  await expect(table.getByRole('row', { name: /Bremsbelag/ })).toContainText('15,90');
 
   const noor = await demo.as('Noor Haddad');
   await expect(noor.getByRole('link', { name: 'Ersatzteile 2026' })).toHaveCount(0);
@@ -58,16 +65,4 @@ test('paste a table, fix a cell, say yes to an AI app, and nobody else sees more
   await expect(noor.getByText('Mira says it is for: “Preise für unsere Räder.”')).toBeVisible();
   await expect(noor.getByRole('button', { name: 'Request access' })).toBeVisible();
   await expect(noor.getByText('Menge')).toHaveCount(0);
-});
-
-test('an Excel file is not read, and the page says what to do instead', async ({ demo }) => {
-  const tomasz = await demo.as('Tomasz Brandt');
-  await tomasz.goto('/tools/new?table');
-  await tomasz.locator('input[type=file]').setInputFiles({
-    name: 'teile.xlsx',
-    mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    buffer: Buffer.from('PK'),
-  });
-  await expect(tomasz.getByText('This file can’t be read here. Copy its cells instead.')).toBeVisible();
-  await expect(tomasz.getByText('Open it in Excel or Google Sheets, select all, copy')).toBeVisible();
 });

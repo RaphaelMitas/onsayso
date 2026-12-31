@@ -5,12 +5,13 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { api } from '@/convex/_generated/api';
 import { plural } from '@/convex/lib/describe';
-import { downloadCsv } from '@/lib/downloadCsv';
+import { cellsOf } from '@/lib/downloadCsv';
 import { useNow } from '@/lib/useNow';
 import { momentWords } from '@/lib/words';
 import { TryIt } from '../tools/TryIt';
 import type { ToolDetails } from '../tools/WhyChain';
 import { Button } from '../ui/Button';
+import { CopyButton } from '../ui/Copy';
 import { Grid } from '../ui/Grid';
 import { LongList } from '../ui/LongList';
 import { RowsLoading, Section } from '../ui/Page';
@@ -35,7 +36,6 @@ export function TableView({ tool }: { tool: ToolDetails }) {
   }
   const { columns, naming, rows, pastedAt, pastedBy, changes, canEdit } = content;
   const since = changes > 0 ? ` ${plural(changes, 'change', 'changes')} since.` : '';
-  const download = () => downloadCsv(`${tool.slug}.csv`, [columns, ...rows.map(({ cells }) => cells)]);
   return (
     <>
       <Section
@@ -61,7 +61,9 @@ export function TableView({ tool }: { tool: ToolDetails }) {
         aside={
           canEdit && (
             <div className="flex flex-wrap gap-2">
-              {rows.length > 0 && <Button onClick={download}>Download</Button>}
+              {rows.length > 0 && (
+                <CopyButton label="Copy all" text={cellsOf([columns, ...rows.map(({ cells }) => cells)])} />
+              )}
               <Button onClick={() => setIsReplacing(true)}>Paste a newer version</Button>
             </div>
           )
@@ -84,7 +86,6 @@ export function TableView({ tool }: { tool: ToolDetails }) {
                 naming={naming}
                 rows={shown.map(({ cells }) => cells)}
                 onChange={canEdit ? (at, column) => setEditing({ row: shown[at], column }) : undefined}
-                cellNote={(at, index) => was(shown[at], index)}
               />
             )}
           </LongList>
@@ -100,14 +101,5 @@ export function TableView({ tool }: { tool: ToolDetails }) {
         <TryIt tool={tool} examples={[`What does ${tool.name} say about ${rows[0].cells[naming]}?`]} />
       )}
     </>
-  );
-}
-
-function was({ cells, pasted }: Row, index: number) {
-  if (!pasted || pasted[index] === cells[index]) return null;
-  return (
-    <span data-changed="" className="block text-xs font-normal text-soft">
-      was&nbsp;{pasted[index] || 'empty'}
-    </span>
   );
 }

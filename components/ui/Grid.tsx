@@ -8,11 +8,10 @@ type GridProps = {
   rows: string[][];
   naming: number;
   headAside?: (column: string) => ReactNode;
-  cellNote?: (row: number, column: number) => ReactNode;
   onChange?: (row: number, column: number) => void;
 };
 
-export function Grid({ label, columns, rows, naming, headAside, cellNote, onChange }: GridProps) {
+export function Grid({ label, columns, rows, naming, headAside, onChange }: GridProps) {
   const isRight = columns.map((_, index) => rows.every((row) => !row[index] || isNumber(row[index])));
   const side = (index: number) =>
     isRight[index] ? 'text-right whitespace-nowrap tabular-nums' : 'whitespace-pre-line';
@@ -37,7 +36,7 @@ export function Grid({ label, columns, rows, naming, headAside, cellNote, onChan
               {row.map((cell, index) => (
                 <td
                   key={columns[index]}
-                  className={`max-w-72 px-3 py-2 align-top wrap-break-word has-data-changed:bg-tint ${side(index)} ${index === naming ? 'min-w-28 font-medium' : ''}`}
+                  className={`max-w-72 px-3 py-2 align-top wrap-break-word ${side(index)} ${index === naming ? 'min-w-28 font-medium' : ''}`}
                 >
                   {onChange ? (
                     <Button
@@ -51,7 +50,6 @@ export function Grid({ label, columns, rows, naming, headAside, cellNote, onChan
                   ) : (
                     cell
                   )}
-                  {cellNote?.(at, index)}
                 </td>
               ))}
             </tr>

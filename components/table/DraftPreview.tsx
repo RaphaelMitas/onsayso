@@ -21,14 +21,13 @@ export function DraftPreview({ draft }: { draft: CurrentDraft }) {
       <div className="grid grid-cols-1 gap-3">
         {leftOut.length > 0 && (
           <Hint>
-            <p className="font-medium">Left out. These columns are not sent or stored.</p>
+            <p className="font-medium">
+              Left out, not sent or stored. Columns that look personal or secret start here.
+            </p>
             <ul>
-              {leftOut.map(({ name, looksLike }) => (
+              {leftOut.map((name) => (
                 <li key={name} className="flex flex-wrap items-center justify-between gap-x-4">
-                  <span className="min-w-0 wrap-anywhere">
-                    <span className="font-medium">{name}</span>
-                    {looksLike && ` looks like ${looksLike}`}
-                  </span>
+                  <span className="min-w-0 wrap-anywhere">{name}</span>
                   <Button
                     look="quiet"
                     className="-mx-3"

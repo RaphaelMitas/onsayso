@@ -31,9 +31,9 @@ export function AddTable() {
     return (
       <PasteBox
         example={company.isDemo ? demoTable : undefined}
-        onRead={(text, fileName) => {
+        onRead={(text) => {
           const { headingRow, lines } = start(text);
-          setName(upperFirst(headingRow ? lines[0] : fileName).slice(0, MAX_NAME));
+          setName(upperFirst(headingRow ? lines[0] : '').slice(0, MAX_NAME));
         }}
       />
     );

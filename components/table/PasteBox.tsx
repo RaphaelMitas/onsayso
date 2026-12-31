@@ -1,66 +1,43 @@
 'use client';
 
-import { FileInput, FileInputDropzone, FileInputTrigger } from '@ui-sdk/react/file-input';
+import type { ClipboardEvent } from 'react';
 import { useState } from 'react';
 import { readTable } from '@/convex/lib/table';
-import { Button, buttonClass } from '../ui/Button';
+import { Button } from '../ui/Button';
 import { TextArea } from '../ui/Fields';
 import { Problem } from '../ui/Message';
-import { nameOfFile, textOf } from './readFile';
 
-const MAX_FILE = 5_000_000;
 const GHOST = ['Part\tPrice\tIn stock', 'Brake lever\t14.90\t36', 'Saddle\t22.50\t18'].join('\n');
-const NOTHING = 'Copy the headings and at least one row below them.';
 
-type PasteBoxProps = { onRead: (text: string, name: string) => void; example?: string };
+type PasteBoxProps = { onRead: (text: string) => void; example?: string };
 
 export function PasteBox({ onRead, example }: PasteBoxProps) {
-  const [typed, setTyped] = useState('');
-  const [problem, setProblem] = useState<string | null>(null);
-
-  const read = (text: string, name = '') => {
-    if (readTable(text).rows.length > 0) return onRead(text, name);
-    setTyped(text);
-    setProblem(NOTHING);
-  };
-  const open = async (file: File) => read(await textOf(file), nameOfFile(file));
-  const change = (text: string) => {
-    const isTyped = !text.includes('\t') && Math.abs(text.length - typed.length) <= 1;
-    if (text && !isTyped) return read(text);
-    setTyped(text);
-    setProblem(null);
+  const [isTooLittle, setIsTooLittle] = useState(false);
+  const paste = (event: ClipboardEvent) => {
+    const text = event.clipboardData.getData('text');
+    if (readTable(text).rows.length === 0) return setIsTooLittle(true);
+    event.preventDefault();
+    onRead(text);
   };
 
   return (
-    <FileInput
-      value={[]}
-      accept={['.csv', '.tsv', '.txt']}
-      maxSize={MAX_FILE}
-      onValueChange={([file]) => file && void open(file)}
-      onReject={() => setProblem('This file can’t be read here. Copy its cells instead.')}
-    >
-      <FileInputDropzone className="grid gap-3 rounded-lg outline-offset-8 data-dragging:outline-2 data-dragging:outline-accent">
-        <TextArea
-          label="Paste your cells here"
-          hint="Open it in Excel or Google Sheets, select all, copy, and paste here."
-          rows={6}
-          placeholder={GHOST}
-          style={{ tabSize: 28 }}
-          value={typed}
-          onValueChange={change}
-          autoFocus
-          spellCheck={false}
-        />
-        <Problem>{problem}</Problem>
-        <div className="flex flex-wrap items-center gap-2">
-          <FileInputTrigger className={buttonClass()}>Choose a CSV file</FileInputTrigger>
-          {example && (
-            <Button look="quiet" onClick={() => read(example)}>
-              No table at hand? Use a price list
-            </Button>
-          )}
-        </div>
-      </FileInputDropzone>
-    </FileInput>
+    <div className="grid justify-items-start gap-3">
+      <TextArea
+        label="Paste your cells here"
+        hint="Open it in Excel or Google Sheets, select all, copy, and paste here."
+        rows={6}
+        placeholder={GHOST}
+        style={{ tabSize: 28 }}
+        onPaste={paste}
+        autoFocus
+        spellCheck={false}
+      />
+      <Problem>{isTooLittle ? 'Copy the headings and at least one row below them.' : null}</Problem>
+      {example && (
+        <Button look="quiet" onClick={() => onRead(example)}>
+          No table at hand? Use a price list
+        </Button>
+      )}
+    </div>
   );
 }

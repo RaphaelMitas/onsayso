@@ -1,9 +1,12 @@
-const cell = (value: string) => {
-  const safe = /^'*[=+\-@\t\r]/.test(value) ? `'${value}` : value;
-  return /[",;\t\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
-};
+const defused = (value: string) => (/^'*[=+\-@\t\r]/.test(value) ? `'${value}` : value);
+const quotedIf = (value: string, isUnclear: RegExp) =>
+  isUnclear.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
 
-export const csvOf = (rows: string[][]) => rows.map((row) => row.map(cell).join(',')).join('\r\n');
+export const csvOf = (rows: string[][]) =>
+  rows.map((row) => row.map((cell) => quotedIf(defused(cell), /[",\r\n]/)).join(',')).join('\r\n');
+
+export const cellsOf = (rows: string[][]) =>
+  rows.map((row) => row.map((cell) => quotedIf(defused(cell), /^"|[\t\n]/)).join('\t')).join('\n');
 
 export function downloadCsv(fileName: string, rows: string[][]) {
   const url = URL.createObjectURL(new Blob([`\uFEFF${csvOf(rows)}`], { type: 'text/csv;charset=utf-8' }));

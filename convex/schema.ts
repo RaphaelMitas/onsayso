@@ -542,7 +542,6 @@ export default defineSchema({
     toolId: v.id('tools'),
     position: v.number(),
     cells: v.array(v.string()),
-    pasted: v.optional(v.array(v.string())),
   }).index('by_tool', ['toolId', 'position']),
 
   sampleRecords: defineTable({

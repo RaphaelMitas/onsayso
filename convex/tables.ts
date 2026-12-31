@@ -155,7 +155,7 @@ function problemWith({ table: { columns, naming }, rows, row, cells }: Writing) 
 
 async function write(ctx: MutationCtx, { table, rows, row, cells }: Writing) {
   if (row && cells) {
-    await ctx.db.patch('tableRows', row._id, { cells, pasted: row.pasted ?? row.cells });
+    await ctx.db.patch('tableRows', row._id, { cells });
   } else if (row) {
     await ctx.db.delete('tableRows', row._id);
   } else if (cells) {
@@ -217,19 +217,14 @@ export const get = query({
     const level = tool?.kind === 'table' && (await levelOn(ctx, person, tool));
     if (!level) return null;
     const { columns, naming, changes, pastedAt, pastedBy } = await tableOf(ctx, toolId);
-    const canEdit = level === 'change' && runsTool(person, tool);
     return {
-      canEdit,
+      canEdit: level === 'change' && runsTool(person, tool),
       changes,
       columns,
       naming,
       pastedAt,
       pastedBy: await nameOf(ctx, pastedBy),
-      rows: (await rowsOf(ctx, toolId)).map(({ _id, cells, pasted }) => ({
-        id: _id,
-        cells,
-        pasted: (canEdit && pasted) || null,
-      })),
+      rows: (await rowsOf(ctx, toolId)).map(({ _id, cells }) => ({ id: _id, cells })),
     };
   },
 });

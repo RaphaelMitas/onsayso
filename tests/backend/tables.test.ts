@@ -2,9 +2,8 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { api } from '@/convex/_generated/api';
 import { careFor } from '@/components/table/care';
 import { differences } from '@/components/table/differences';
-import { textOf } from '@/components/table/readFile';
 import { EMAIL, isNumber, readTable, tableProblem } from '@/convex/lib/table';
-import { csvOf } from '@/lib/downloadCsv';
+import { cellsOf } from '@/lib/downloadCsv';
 import { newCompanyWithAgents } from './agent';
 
 const parts = {
@@ -45,19 +44,68 @@ async function withTable({
 }
 
 describe('reading what was pasted', () => {
-  test('cells from a spreadsheet, with quotes and line breaks inside a cell', () => {
-    expect(readTable('Part\tNote\r\nTyre 28"\t"soft\nand ""wide"""\r\n\t\r\n')).toMatchObject({
-      headingRow: 0,
-      columns: ['Part', 'Note'],
-      rows: [['Tyre 28"', 'soft\nand "wide"']],
-    });
-  });
+  const copiedCell = (cell: string) => (/[\t\n]/.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell);
+  const copiedRows = (rows: string[][]) => rows.map((row) => row.map(copiedCell).join('\t'));
+  const clipboards = {
+    'Excel': (rows: string[][]) => `${copiedRows(rows).join('\r\n')}\r\n`,
+    'Google Sheets': (rows: string[][]) => copiedRows(rows).join('\n'),
+  };
 
-  test('a German CSV keeps its decimal commas', () => {
-    expect(readTable('Teil;Preis\nBremse;14,90\nKette;11,60').rows).toEqual([
-      ['Bremse', '14,90'],
-      ['Kette', '11,60'],
-    ]);
+  describe.each(Object.entries(clipboards))('copied in %s', (_, copied) => {
+    test.each<[string, string[], string[][]]>([
+      [
+        'cells with several lines and commas',
+        ['Raum', 'Ausstattung', 'Plätze'],
+        [
+          ['A1', 'Beamer, HDMI\nTafel, weiß\nTelefon, laut\nStühle, 12', '12'],
+          ['A2', 'Beamer, VGA\nTafel, grün\nTelefon, leise\nStühle, 8', '8'],
+        ],
+      ],
+      [
+        'an inch sign in a heading and in cells',
+        ['Modell', 'Zoll (")', 'Preis'],
+        [
+          ['Monitor A', '27"', '199,00'],
+          ['Monitor B', '24"', '149,00'],
+          ['Reifen 28"', '', '19,80'],
+        ],
+      ],
+      [
+        'quotes, also around a whole cell and in one with two lines',
+        ['Teil', 'Farbe', 'Notiz'],
+        [
+          ['Klingel', '"rot"', 'sagt "hallo"\nzweite Zeile'],
+          ['Sattel', '"rot" oder blau', '"ganz"\n"und gar"'],
+        ],
+      ],
+      [
+        'German numbers and dates',
+        ['Teil', 'Preis', 'Lager', 'Gültig ab', 'Rabatt'],
+        [
+          ['Bremsbelag', '1.234,50 €', '1.200', '01.01.2026', '-5 %'],
+          ['Klingel', '3,10 €', '12', '31.12.2026', ''],
+        ],
+      ],
+      [
+        'semicolons and commas in every cell',
+        ['Größe; Farbe', 'Maße, cm'],
+        [
+          ['L; blau', '28,5, 30'],
+          ['M; rot', '26,0, 28'],
+        ],
+      ],
+    ])('%s', (_, columns, rows) => {
+      expect(readTable(copied([columns, ...rows]))).toMatchObject({ headingRow: 0, columns, rows });
+    });
+
+    test('a heading with a line break is one heading, and empty lines go away', () => {
+      const rows = [
+        ['Part', 'Note\n(internal)'],
+        ['Bell', 'loud'],
+        ['', ''],
+      ];
+      expect(readTable(copied(rows))).toMatchObject({ columns: ['Part', 'Note (internal)'], rows: [['Bell', 'loud']] });
+    });
   });
 
   test('missing and double headings get a name, empty columns go away', () => {
@@ -70,11 +118,8 @@ describe('reading what was pasted', () => {
     expect(tableProblem({ columns: ['Id'], rows })).toContain('2,001 rows');
   });
 
-  test.each([
-    ['pasted', 'Warehouse list 2026\t\t\n\t\t\nPart\tBay\tQty\nBrake pad\tA1\t40'],
-    ['from a CSV', 'Warehouse list 2026\nPart;Bay;Qty\nBrake pad;A1;40'],
-  ])('a title above the headings is not taken for a heading, %s', (_, text) => {
-    expect(readTable(text)).toEqual({
+  test('a title above the headings is not taken for a heading', () => {
+    expect(readTable('Warehouse list 2026\t\t\n\t\t\nPart\tBay\tQty\nBrake pad\tA1\t40')).toEqual({
       lines: ['Warehouse list 2026', 'Part, Bay, Qty', 'Brake pad, A1, 40'],
       headingRow: 1,
       columns: ['Part', 'Bay', 'Qty'],
@@ -89,30 +134,30 @@ describe('reading what was pasted', () => {
   });
 
   test.each([
-    ['Notice period', '3 months', 'a staff file'],
-    ['Pay grade', 'E13', 'pay'],
-    ['Compensation', '65,000', 'pay'],
-    ['Gehalt', '4.200,00 €', 'pay'],
-    ['Vergütung', '4.200,00 €', 'pay'],
-    ['Remark', 'burnout in May', 'health'],
-    ['Anmerkung', 'Depression, Reha bis Mai', 'health'],
-    ['Fehlzeiten', '12', 'health'],
-    ['Krankmeldung', '03.02.2026', 'health'],
-    ['Diagnose', 'offen', 'health'],
-    ['Notiz', 'zweite Verwarnung', 'a staff file'],
-    ['Personalnummer', '00417', 'a staff file'],
-    ['Account', 'DE89 3704 0044 0532 0130 00', 'bank or tax details'],
-    ['Steuer-ID', '12 345 678 901', 'bank or tax details'],
-    ['SSN', '078-05-1120', 'bank or tax details'],
-    ['Geburtsdatum', '01.02.1990', 'someone’s private life'],
-    ['Adresse', 'Rheinstraße 4, Darmstadt', 'contact details'],
-    ['Address', '4 Mill Lane', 'contact details'],
-    ['Reach', 'jo@rackline.example', 'contact details'],
-    ['Call', '+49 151 2345678', 'contact details'],
-    ['WiFi password', 'hunter2', 'passwords, keys or card numbers'],
-    ['Paid with', '4111 1111 1111 1111', 'passwords, keys or card numbers'],
-  ])('%s with %s is left out from the start', (column, cell, looksLike) => {
-    expect(careFor({ columns: [column], rows: [[cell], ['']] })).toEqual([looksLike]);
+    ['Notice period', '3 months'],
+    ['Pay grade', 'E13'],
+    ['Compensation', '65,000'],
+    ['Gehalt', '4.200,00 €'],
+    ['Vergütung', '4.200,00 €'],
+    ['Remark', 'burnout in May'],
+    ['Anmerkung', 'Depression, Reha bis Mai'],
+    ['Fehlzeiten', '12'],
+    ['Krankmeldung', '03.02.2026'],
+    ['Diagnose', 'offen'],
+    ['Notiz', 'zweite Verwarnung'],
+    ['Personalnummer', '00417'],
+    ['Account', 'DE89 3704 0044 0532 0130 00'],
+    ['Steuer-ID', '12 345 678 901'],
+    ['SSN', '078-05-1120'],
+    ['Geburtsdatum', '01.02.1990'],
+    ['Adresse', 'Rheinstraße 4, Darmstadt'],
+    ['Address', '4 Mill Lane'],
+    ['Reach', 'jo@rackline.example'],
+    ['Call', '+49 151 2345678'],
+    ['WiFi password', 'hunter2'],
+    ['Paid with', '4111 1111 1111 1111'],
+  ])('%s with %s is left out from the start', (column, cell) => {
+    expect(careFor({ columns: [column], rows: [[cell], ['']] })).toEqual([true]);
   });
 
   test.each([
@@ -131,7 +176,7 @@ describe('reading what was pasted', () => {
     ['Average use', ['12']],
     ['Lagerort', ['Größe L, Regal A1']],
   ])('%s is an ordinary column', (column, cells) => {
-    expect(careFor({ columns: [column], rows: cells.map((cell) => [cell]) })).toEqual([null]);
+    expect(careFor({ columns: [column], rows: cells.map((cell) => [cell]) })).toEqual([false]);
   });
 
   test('one very long cell does not freeze the page', () => {
@@ -143,37 +188,20 @@ describe('reading what was pasted', () => {
     expect(performance.now() - start).toBeLessThan(1000);
   });
 
-  test.each([
-    ['semicolons inside the cells of a comma file', 'Name,Tags,Price\nBell,red;blue,3.10\nHorn,red;green,4.10', 3],
-    ['a last line without a separator', 'Teil;Preis\nBremse;14,90\nKette;11,60\nStand Januar 2026', 2],
-    ['one tab inside a semicolon file', 'Teil;Preis\nBremse\tvorn;14,90\nKette;11,60', 2],
-    ['commas in every row of a semicolon file', 'Größe;Preis\n28,5;14,90\n26,0;11,60', 2],
-  ])('is cut at the right sign: %s', (_, text, width) => {
-    expect(readTable(text).columns).toHaveLength(width);
-    expect(readTable(text).rows[0]).toHaveLength(width);
-  });
-
-  test('what was downloaded comes back exactly', () => {
+  test('what was copied here comes back exactly', () => {
     const table = {
       columns: ['Teil', '2025', '+/-', 'Größe; Farbe', 'Notiz'],
       rows: [
         ['Bremse, vorn', '14,90', '-5', 'L; blau', '31.12.2026'],
         ['Tyre 28"', '+49 151', '=1+1', 'M; "rot"', "'-5"],
         ['Öl', '', '@home', 'a\tb', 'erste Zeile\nzweite; Zeile'],
-        ['"', "'", "''=x", ';', '00417'],
+        ['"', "'", "''=x", '"rot"', '00417'],
+        ['28"', '', '', '', ''],
       ],
     };
-    const next = readTable(csvOf([table.columns, ...table.rows]), undefined, table.columns);
+    const next = readTable(cellsOf([table.columns, ...table.rows]), undefined, table.columns);
     expect(next).toMatchObject(table);
-    expect(Object.values(differences({ ...table, naming: 0 }, next)).flat()).toEqual([]);
-  });
-
-  test('a CSV from a German Excel keeps its umlauts', async () => {
-    const bytes = Uint8Array.from('Teil;Größe\nÖl;5,0', (letter) => letter.charCodeAt(0));
-    expect(readTable(await textOf(new File([bytes], 'teile.csv')))).toMatchObject({
-      columns: ['Teil', 'Größe'],
-      rows: [['Öl', '5,0']],
-    });
+    expect(differences({ ...table, naming: 0 }, next)).toEqual([]);
   });
 
   test('a cell that is too long is named by its row', () => {
@@ -299,7 +327,7 @@ describe('changing it by hand', () => {
       await as('tomasz').mutation(api.tables.edit, { ...place, cells: next });
     };
     await edit(0, ['Brake lever', ' 15.10 ', '36']);
-    expect((await table())?.rows[0]).toMatchObject({ cells: ['Brake lever', '15.10', '36'], pasted: parts.rows[0] });
+    expect((await cells())?.[0]).toEqual(['Brake lever', '15.10', '36']);
     const [call] = await lastCalls();
     expect(call).toMatchObject({ door: 'browser', actionTitle: 'Change a row', status: 'done' });
     expect(call.inputs).toContain('14.90, now 15.10');
@@ -334,7 +362,7 @@ describe('changing it by hand', () => {
 
 describe('what an AI app can do with it', () => {
   test('a change shows the old and the new value and waits for the person', async () => {
-    const { as, agentOf, waitingCheck, runScheduled, cells, table, lastCalls } = await withTable();
+    const { as, agentOf, waitingCheck, runScheduled, cells, lastCalls } = await withTable();
     const claude = await agentOf('tomasz');
     const asked = await claude.call('pricelist_change_cell', { ...newPrice, why: 'The supplier raised it.' });
     expect(asked.text).toContain('needs an OK from Tomasz Brandt');
@@ -352,10 +380,7 @@ describe('what an AI app can do with it', () => {
     await expect(decide(true)).rejects.toThrow('a check every time');
     await decide(false);
     await runScheduled();
-    expect((await table())?.rows[0]).toMatchObject({
-      cells: ['Brake lever', '16.90', '36'],
-      pasted: parts.rows[0],
-    });
+    expect((await cells())?.[0]).toEqual(['Brake lever', '16.90', '36']);
     const [call] = await lastCalls();
     expect(call).toMatchObject({ agent: 'Claude', status: 'done', label: check.confirmLabel });
   });
@@ -451,7 +476,6 @@ describe('what an AI app can do with it', () => {
     await runScheduled();
     expect((await cells())?.[0]).toEqual(['Brake lever', '16.90', '36']);
     expect(await levelOf('mira', slug)).toBeNull();
-    expect((await as('mira').query(api.checks.get, { checkId: check.id }))?.tool.hasOpenTable).toBe(false);
   });
 });
 
@@ -480,13 +504,13 @@ describe('a newer version', () => {
         ['3.10', 'Bell', 'A1'],
       ],
     };
-    expect(differences({ ...parts, naming: 0 }, next)).toEqual({
-      changed: [{ name: 'Brake cable', column: 'Price (€)', from: '4.20', to: '4.50' }],
-      added: ['Bell'],
-      gone: ['Saddle'],
-      newColumns: ['Shelf'],
-      goneColumns: ['In stock'],
-    });
+    expect(differences({ ...parts, naming: 0 }, next)).toEqual([
+      { label: 'Rows that change', names: ['Brake cable'] },
+      { label: 'New rows', names: ['Bell'] },
+      { label: 'Rows that go', names: ['Saddle'] },
+      { label: 'New columns', names: ['Shelf'] },
+      { label: 'Columns that go', names: ['In stock'] },
+    ]);
   });
 
   test('is refused when the table changed since it was looked at, and teaches AI apps the new columns', async () => {
@@ -704,13 +728,13 @@ describe('the words of an owner', () => {
 describe('what stays behind', () => {
   const secret = { ...parts, rows: [['Jo Lang', 'schwanger', '36']] };
 
-  test('an old value is only seen by whoever may edit by hand', async () => {
+  test('an old value is not in the table any more, for anybody', async () => {
     const { as, tableId, table, openFor } = await withTable({ content: secret });
     const { id, cells: seen } = (await table())?.rows[0] ?? {};
     if (!id || !seen) throw new Error('No rows');
     const next = ['Jo Lang', '', '36'];
     await as('tomasz').mutation(api.tables.edit, { toolId: tableId, rowId: id, seen, cells: next });
-    expect((await table())?.rows[0].pasted).toEqual(seen);
+    expect(JSON.stringify(await table())).not.toContain('schwanger');
     for (const level of ['look', 'change'] as const) {
       await openFor('mira', level);
       expect(await table('mira')).toMatchObject({ changes: 1, canEdit: false });
