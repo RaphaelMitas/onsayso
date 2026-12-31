@@ -29,7 +29,9 @@ export async function stuckRequests(ctx: QueryCtx) {
 export async function withoutOwner(ctx: QueryCtx) {
   const active = new Set((await activePeople(ctx)).map((person) => person._id));
   return {
-    tools: (await ctx.db.query('tools').take(MAX_TOOLS)).filter((tool) => !active.has(tool.ownerId)),
+    tools: (await ctx.db.query('tools').take(MAX_TOOLS)).filter(
+      (tool) => tool.status !== 'removed' && !active.has(tool.ownerId),
+    ),
     groups: (await localGroups(ctx)).filter(({ managerId }) => !(managerId && active.has(managerId))),
   };
 }

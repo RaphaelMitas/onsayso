@@ -4,6 +4,7 @@ import type { Doc } from './_generated/dataModel';
 import type { MutationCtx } from './_generated/server';
 import { internalMutation, mutation, query } from './_generated/server';
 import { refuse } from './lib/refuse';
+import { ownedTools } from './lib/successors';
 import { log, requirePerson, standInOf } from './lib/viewer';
 import { whileAway } from './lib/whileAway';
 import { ownerIsBack, standInNamed } from './notify';
@@ -63,11 +64,8 @@ export const set = mutation({
   args: { personId: v.id('people'), until: v.number() },
   handler: async (ctx, { personId, until }) => {
     const person = await requirePerson(ctx);
-    const owned = await ctx.db
-      .query('tools')
-      .withIndex('by_owner', (q) => q.eq('ownerId', person._id))
-      .first();
-    if (!owned) refuse('Only people who own a tool need someone to decide for them.');
+    if ((await ownedTools(ctx, person._id)).length === 0)
+      refuse('Only people who own a tool need someone to decide for them.');
     if (personId === person._id) refuse('Choose someone else.');
     const standIn = await ctx.db.get('people', personId);
     if (standIn?.status !== 'active') refuse('Choose someone who is active.');

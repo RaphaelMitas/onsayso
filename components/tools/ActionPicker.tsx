@@ -24,7 +24,7 @@ const riskWords = {
 export const choicesOf = (chosen: Chosen) =>
   Object.entries(chosen).map(([remoteName, rules]) => ({ remoteName, ...rules }));
 
-function startRules({ level, risk }: AppAction): Rules {
+export function startRules({ level, risk }: AppAction): Rules {
   if (risk) return { level, check: 'always' };
   return { level, check: level === 'look' ? 'run' : 'ask' };
 }
@@ -34,7 +34,8 @@ type ActionPickerProps = { actions: AppAction[]; chosen: Chosen; onChange: (chos
 export function ActionPicker({ actions, chosen, onChange }: ActionPickerProps) {
   const everyday = actions.filter((action) => action.isEveryday);
   const picked = actions.filter(({ remoteName }) => chosen[remoteName]);
-  const [view, setView] = useState<View>(everyday.length > 0 ? 'everyday' : 'all');
+  const isShort = actions.length <= PAGE_SIZE;
+  const [view, setView] = useState<View>(everyday.length > 0 && !isShort ? 'everyday' : 'all');
   const [text, setText] = useState('');
 
   const words = text.trim();
@@ -52,8 +53,10 @@ export function ActionPicker({ actions, chosen, onChange }: ActionPickerProps) {
 
   return (
     <div className="grid gap-3">
-      <SearchField label={`Search all ${actions.length} actions`} value={text} onValueChange={setText} />
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div hidden={isShort}>
+        <SearchField label={`Search all ${actions.length} actions`} value={text} onValueChange={setText} />
+      </div>
+      <div hidden={isShort} className="flex flex-wrap items-center justify-between gap-2">
         {words ? (
           <p aria-live="polite" className="text-soft">
             {found.length} of {actions.length} match

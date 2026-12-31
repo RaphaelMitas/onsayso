@@ -36,7 +36,7 @@ describe('the history says what it was and what it is now', () => {
     expect((await details()).slice(0, 4)).toEqual([
       'Book stock: on, now off',
       'Name of an action: “Book stock in and out”, now “Book stock”',
-      'Book stock in and out: always ask, now AI apps go ahead',
+      'Book stock in and out: always ask, now AI apps do it without asking',
       'Book stock in and out: ask the person first, now always ask',
     ]);
   });
@@ -46,7 +46,7 @@ describe('the history says what it was and what it is now', () => {
     const actionId = await action('stock', 'find_part');
     await as('tomasz').mutation(api.tools.updateAction, { actionId, level: 'change' });
     expect((await details()).slice(0, 2)).toEqual([
-      'See stock: AI apps go ahead, now ask the person first',
+      'See stock: AI apps do it without asking, now ask the person first',
       'See stock: looks things up, now changes things',
     ]);
   });
@@ -132,6 +132,7 @@ describe('nothing changes hands or gets looser without a trace', () => {
     ]);
     const mails = await t.run(async (ctx) => await ctx.db.system.query('_scheduled_functions').take(50));
     expect(mails.flatMap(({ args }) => args[0].mails ?? [])).toMatchObject([
+      { to: ['tomasz@rackline.example'], subject: 'Someone else runs your tools now' },
       { to: ['priya@rackline.example'], subject: 'You run Warehouse stock now' },
       { to: ['priya@rackline.example'], subject: 'You run Dock crew now' },
     ]);

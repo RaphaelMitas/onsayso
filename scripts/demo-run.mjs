@@ -20,6 +20,7 @@ const hashes = { connectorKeyHash: hashOf(CONNECTOR_KEY), dockKeyHash: hashOf(AC
 
 run('convex', 'env', 'set', 'APP_URL', `http://localhost:${PORT}`);
 run('convex', 'run', 'demo:wireOffice', JSON.stringify(hashes));
+execFileSync('node', ['connector/build.mjs'], { stdio: 'inherit' });
 run('next', 'build');
 
 function start(command, args, env) {

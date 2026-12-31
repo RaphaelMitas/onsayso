@@ -11,7 +11,7 @@ const levelOptions: { value: Rules['level']; label: string }[] = [
 ];
 
 const checkOptions: { value: Rules['check']; label: string }[] = [
-  { value: 'run', label: 'AI apps go ahead' },
+  { value: 'run', label: 'AI apps do it without asking' },
   { value: 'ask', label: 'Ask the person first' },
   { value: 'always', label: 'Always ask, no exceptions' },
   { value: 'people', label: 'People only, not AI apps' },

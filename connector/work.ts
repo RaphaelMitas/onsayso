@@ -1,7 +1,7 @@
 import { START_WITHIN_MS } from '../convex/lib/jobTimes.ts';
 import type { Outcome } from '../convex/lib/outcome.ts';
 
-const TOO_LATE = 'The office connector lost its connection for a moment, so nothing happened. Try again.';
+const TOO_LATE = 'The office computer lost its connection for a moment, so nothing happened. Try again.';
 
 export async function work<Job>(steps: {
   claim: () => Promise<Job | null>;

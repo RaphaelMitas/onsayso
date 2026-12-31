@@ -14,7 +14,8 @@ import { OwnAccount } from '@/components/tools/OwnAccount';
 import { PeopleTab } from '@/components/tools/PeopleTab';
 import { RequestDialog } from '@/components/tools/RequestDialog';
 import { SettingsTab } from '@/components/tools/SettingsTab';
-import { TurnOnButton } from '@/components/tools/ToolRows';
+import { newComputerWords, TurnOnButton } from '@/components/tools/ToolRows';
+import { TryHere } from '@/components/tools/TryHere';
 import { TryIt } from '@/components/tools/TryIt';
 import { UsageTab } from '@/components/tools/UsageTab';
 import type { ToolDetails } from '@/components/tools/WhyChain';
@@ -78,7 +79,7 @@ export default function ToolPage() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <span>
               {tool.status === 'draft' ? 'This tool is new. An admin turns it on.' : 'This tool is paused.'} Nobody can
-              use it right now.
+              use it right now. {tool.newComputer && newComputerWords(tool.newComputer)}
             </span>
             <TurnOnButton tool={tool} />
           </div>
@@ -117,6 +118,7 @@ function ForYou({ tool }: { tool: ToolDetails }) {
       <Section title="Why you have it">
         <WhyChain tool={tool} personName={me.name} />
       </Section>
+      {tool.kind === 'intranet' && <TryHere tool={tool} />}
       <TryIt tool={tool} />
       <Section title="What your AI apps may do" note="These are your rules. Only you can change them.">
         {tool.actions.length > 0 ? (

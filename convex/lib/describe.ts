@@ -33,6 +33,15 @@ export function agoWords(time: number) {
 
 export const peopleWords = (count: number) => plural(count, 'person', 'people');
 
+export function humanise(name: string) {
+  const words = name
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/[_-]+/g, ' ')
+    .trim()
+    .toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
 export const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim();
 
 export function short(text: string, max: number) {

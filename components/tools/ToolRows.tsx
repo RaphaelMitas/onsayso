@@ -5,7 +5,7 @@ import type { FunctionReturnType } from 'convex/server';
 import { useState } from 'react';
 import { useViewer } from '@/components/shell/viewer';
 import { api } from '@/convex/_generated/api';
-import { asSentence, firstName, levelLabel, momentWords, yourReasons } from '@/lib/words';
+import { asSentence, dayMonth, firstName, levelLabel, momentWords, yourReasons } from '@/lib/words';
 import { focusTitle } from '@/lib/focusOnMount';
 import { useNow } from '@/lib/useNow';
 import { useRun } from '@/lib/useRun';
@@ -34,7 +34,7 @@ export function OpenToolRow({ tool }: ToolProps) {
       tag={tool.isOwner && <Tag>Yours to run</Tag>}
       meta={
         <>
-          <Status tone="ok">{levelLabel[tool.level]}</Status>
+          {tool.isOffline ? <Status tone="no">Offline</Status> : <Status tone="ok">{levelLabel[tool.level]}</Status>}
           <span aria-hidden="true"> · </span>
           {yourReasons(tool.reasons)}
           {!tool.isOwner && tool.owner && (
@@ -148,13 +148,15 @@ export function SleepingToolRow({ tool }: ToolProps) {
         <>
           <Status tone="off">{isDraft ? 'New' : 'Paused'}</Status>
           <span aria-hidden="true"> · </span>
-          {isDraft
-            ? me.isAdmin
-              ? `${tool.owner} added this. Nobody can use it until you turn it on.`
-              : 'An admin has to turn it on first.'
-            : tool.pausedByAdmin
-              ? 'An admin paused it. Only an admin can turn it on again.'
-              : 'Nobody can use it right now.'}
+          {tool.newComputer
+            ? newComputerWords(tool.newComputer)
+            : isDraft
+              ? me.isAdmin
+                ? `${tool.owner} added this. Nobody can use it until you turn it on.`
+                : 'An admin has to turn it on first.'
+              : tool.pausedByAdmin
+                ? 'An admin paused it. Only an admin can turn it on again.'
+                : 'Nobody can use it right now.'}
         </>
       }
       aside={<TurnOnButton tool={tool} />}
@@ -162,10 +164,22 @@ export function SleepingToolRow({ tool }: ToolProps) {
   );
 }
 
-export function TurnOnButton({ tool }: { tool: Pick<HomeTool, 'id' | 'slug' | 'name' | 'status' | 'pausedByAdmin'> }) {
+type NewComputer = NonNullable<HomeTool['newComputer']>;
+
+export function newComputerWords({ by, at, isShared, whyNot }: NewComputer) {
+  if (whyNot) return whyNot;
+  const what = `${by} made a new command for it on ${dayMonth(at)}, so it may run on another computer now.`;
+  return isShared ? `${what} Did you expect this?` : `${what} That computer does not share it yet.`;
+}
+
+type SleepingTool = Pick<HomeTool, 'id' | 'slug' | 'name' | 'status' | 'pausedByAdmin' | 'newComputer'>;
+
+export function TurnOnButton({ tool }: { tool: SleepingTool }) {
   const { me } = useViewer();
   const update = useMutation(api.tools.update);
   const { run, pending, problem } = useRun();
+  const { newComputer } = tool;
+  if (newComputer && (newComputer.whyNot || !newComputer.isShared)) return null;
   if ((tool.status === 'draft' || tool.pausedByAdmin) && !me.isAdmin) return null;
   const turnOn = () =>
     run(async () => {

@@ -25,9 +25,10 @@ import {
 } from './lib/composioApi';
 import { appLink } from './lib/links';
 import { openForOwner, passSelfGain } from './lib/openAccess';
+import { numbered } from './lib/numbered';
 import { refuse } from './lib/refuse';
 import { currentPerson, log, requirePerson, requireToolRunner, runsTool } from './lib/viewer';
-import schema, { actionCheck, level } from './schema';
+import schema, { actionChoices } from './schema';
 import { actionsOf, MAX_ACTIONS, toolCalled } from './tools';
 
 const MAX_AGENT_NAME = 64;
@@ -45,7 +46,6 @@ type AppAction = {
 };
 
 const accountKind = v.union(v.literal('personal'), v.literal('shared'));
-const choices = v.array(v.object({ remoteName: v.string(), level, check: actionCheck }));
 const newActions = v.array(
   schema.tables.actions.validator.pick('remoteName', 'title', 'description', 'level', 'check', 'inputSchema'),
 );
@@ -66,7 +66,7 @@ async function offeredActions(app: string): Promise<AppAction[]> {
     .sort((a, b) => a.title.localeCompare(b.title));
 }
 
-async function describeChoices(app: { slug: string; name: string }, picked: Infer<typeof choices>) {
+async function describeChoices(app: { slug: string; name: string }, picked: Infer<typeof actionChoices>) {
   const chosen = new Map(picked.map((choice) => [choice.remoteName, choice]));
   if (chosen.size === 0) refuse('Choose at least one action.');
   if (chosen.size > MAX_ACTIONS) refuse(`Choose at most ${MAX_ACTIONS} actions.`);
@@ -120,7 +120,7 @@ export const addTool = action({
     name: v.string(),
     description: v.string(),
     account: accountKind,
-    actions: choices,
+    actions: actionChoices,
     logInputs: v.optional(v.boolean()),
   },
   handler: async (ctx, args): Promise<{ slug: string; ownerHasAccess: boolean }> => {
@@ -146,11 +146,6 @@ export const addTool = action({
     });
   },
 });
-
-function* numbered(base: string, max: number) {
-  yield base.slice(0, max);
-  for (let count = 2; ; count += 1) yield `${base.slice(0, max - String(count).length)}${count}`;
-}
 
 async function freeSlug(ctx: QueryCtx, toolkit: string) {
   for (const slug of numbered(toolkit.toLowerCase().replace(/[^a-z0-9]/g, ''), MAX_SLUG)) {
@@ -210,7 +205,8 @@ export const saveTool = internalMutation({
     await insertActions(ctx, { toolId, slug, toolkit: app.toolkit, actions });
     await log(ctx, { kind: 'tool.added', actorId: person._id, toolId, detail: `Added ${app.name}` });
     const hasOwnAccount = app.account === 'personal';
-    return { slug, ownerHasAccess: await openForOwner(ctx, { actor: person, owner: person, toolId, hasOwnAccount }) };
+    const opening = { actor: person, owner: person, toolId, hasOwnAccount, level: 'change' } as const;
+    return { slug, ownerHasAccess: await openForOwner(ctx, opening) };
   },
 });
 
@@ -237,7 +233,7 @@ export const moreActions = action({
 });
 
 export const addActions = action({
-  args: { toolId: v.id('tools'), actions: choices, logInputs: v.optional(v.boolean()) },
+  args: { toolId: v.id('tools'), actions: actionChoices, logInputs: v.optional(v.boolean()) },
   handler: async (ctx, { toolId, actions, logInputs }): Promise<void> => {
     const app = await ctx.runQuery(internal.cloud.appOf, { toolId });
     const described = await describeChoices(app, actions);

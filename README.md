@@ -80,13 +80,31 @@ Good to know before real use:
 
 ## Office tools
 
-An admin creates a connector under "Add a tool" and runs one command on a machine inside the network:
+Under "Add a tool", "Only in the office", "Connect a computer", an admin gets one command. Paste it into a terminal on a computer that stays on and can reach the tools. It needs Node.js 22 or newer, and nothing from this repository. It makes its own folder, `~/onsayso/<name of the computer>`.
+
+It asks there what to share:
+
+1. **Something with an address.** Paste the address you open in your browser, look at the answer, say which part changes. If the tool wants a password or key, it says where that is kept, then asks for it without showing it. This way AI apps can only look things up.
+2. **A program on this computer.** It lists the MCP servers that Claude, Cursor or VS Code already use there. One starts only after a yes that names it, and is shared only after a second yes.
+
+Everything else, such as changes or a body, is for a hand-written `connector.json` (below) or an MCP server. Then press "Add" in the browser. Nobody can use a tool until it is opened for them. Whoever has the tool can try its look-ups right on its page.
+
+The last choice in its menu always ends it. On a Mac it offers to keep running when the window closes. In its folder:
+
+| Command                 | What it does                                              |
+| ----------------------- | --------------------------------------------------------- |
+| `node onsayso.mjs`      | Starts it in this window, to share more or to turn it off |
+| `node onsayso.mjs stop` | Ends it and removes it from the background                |
+
+The background is a launchd agent, without admin rights. On Linux and Windows the window has to stay open. After sleep or a lost network it connects again by itself.
+
+That computer calls the app, never the other way round. What it may call is saved on that computer in `connector.json`, together with the keys, in a file only that user can read, and only that computer can change it. The app gets the names of the actions, one example for a look-up, and the answers. New and changed actions are off until someone picks them. A new command for a computer turns all its tools off until their owner, or an admin who did not make the command, turns them on again. Whoever became owner or admin less than a day ago cannot do that. The owners and admins are told, also those who stopped being one that day. An owner or admin can remove an office tool: everyone loses it, the record stays.
+
+You can also write the file by hand, see `examples/dock-console/connector.json`:
 
 ```bash
 CONNECTOR_KEY=... CONVEX_URL=... node connector/index.ts --config connector.json
 ```
-
-It only connects outward. The config file lists exactly which addresses it may call, and the app can only ask for those by name. See `examples/dock-console/connector.json`.
 
 A tool's own website can ask who may come in. Send the key from the tool's settings page as `Authorization: Bearer ...` to your Convex site address, the one that ends in `.convex.site`:
 

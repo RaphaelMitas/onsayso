@@ -6,10 +6,20 @@ import type { ActionConfig } from './config.ts';
 type Input = Record<string, unknown>;
 type Json = ActionConfig['body'];
 
-const MAX_DETAIL = 2000;
-const FIELD = /\{(\w+)\}/g;
-const UNCLEAR = 'It is not clear if this went through. Look there before you try again.';
+export const MAX_DETAIL = 2000;
+export const FIELD = /\{(\w+)\}/g;
+export const UNCLEAR = 'It is not clear if this went through. Look there before you try again.';
 const NEVER_ARRIVED = ['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'EHOSTUNREACH', 'ENETUNREACH'];
+const NOT_TRUSTED = [
+  'DEPTH_ZERO_SELF_SIGNED_CERT',
+  'SELF_SIGNED_CERT_IN_CHAIN',
+  'UNABLE_TO_VERIFY_LEAF_SIGNATURE',
+  'UNABLE_TO_GET_ISSUER_CERT_LOCALLY',
+  'CERT_HAS_EXPIRED',
+  'ERR_TLS_CERT_ALTNAME_INVALID',
+];
+const TRUST_IT =
+  'If your company has its own certificate, set NODE_EXTRA_CA_CERTS to that file before you start it again.';
 
 const asText = (value: unknown) =>
   value === undefined ? '' : typeof value === 'string' ? value : JSON.stringify(value);
@@ -46,7 +56,8 @@ export function fillBody(template: Json, input: Input): unknown {
 function secretHeaders(action: ActionConfig, env: Record<string, string | undefined>) {
   return Object.entries(action.headersFromEnv).map(([header, variable]): [string, string] => {
     const value = env[variable];
-    if (!value) throw new Error(`${variable} is missing on the connector.`);
+    if (!value) throw new Error(`${variable} is missing on the office computer.`);
+    if (!/^[\t\x20-\x7e\x80-\xff]+$/.test(value)) throw new Error(`${variable} has signs that cannot be sent.`);
     return [header, value];
   });
 }
@@ -68,15 +79,31 @@ export function requestFor(
   });
 }
 
-function neverArrived(error: unknown) {
-  if (!(error instanceof Error)) return false;
+function codeOf(error: unknown) {
+  if (!(error instanceof Error)) return '';
   const { cause } = error;
-  return typeof cause === 'object' && cause !== null && 'code' in cause && NEVER_ARRIVED.includes(String(cause.code));
+  return typeof cause === 'object' && cause !== null && 'code' in cause ? String(cause.code) : '';
 }
 
-export async function send(request: Request, level: ActionConfig['level']): Promise<Outcome> {
+export function neverSent(error: unknown) {
+  const code = codeOf(error);
+  if (NEVER_ARRIVED.includes(code))
+    return { problem: 'The office computer cannot reach the tool, so nothing happened.' };
+  if (!NOT_TRUSTED.includes(code)) return null;
+  return {
+    problem: 'The office computer does not trust the certificate of the tool, so nothing happened.',
+    detail: TRUST_IT,
+  };
+}
+
+export async function send(
+  request: Request,
+  level: ActionConfig['level'],
+  onAnswer: (response: Response) => void = () => {},
+): Promise<Outcome> {
   try {
     const response = await fetch(request);
+    onAnswer(response);
     const text = await response.text();
     if (response.ok) return { ok: true, text: clip(text) || 'Done.' };
     const { status } = response;
@@ -86,7 +113,8 @@ export async function send(request: Request, level: ActionConfig['level']): Prom
     if (level === 'look' || isRefusal) return { ok: false, problem, detail };
     return { ok: false, ended: 'unknown', problem: `${problem} ${UNCLEAR}`, detail };
   } catch (error) {
-    if (neverArrived(error)) return { ok: false, problem: 'The connector cannot reach the tool, so nothing happened.' };
+    const why = neverSent(error);
+    if (why) return { ok: false, ...why };
     if (level === 'look') return { ok: false, problem: 'The tool did not answer in time.' };
     return { ok: false, ended: 'unknown', problem: `The tool did not answer. ${UNCLEAR}` };
   }
