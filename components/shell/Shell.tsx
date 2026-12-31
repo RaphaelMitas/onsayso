@@ -9,6 +9,7 @@ import { useState } from 'react';
 import { leave } from '@/app/actions';
 import { api } from '@/convex/_generated/api';
 import { plural } from '@/convex/lib/describe';
+import { stopHere } from '@/lib/thisDevice';
 import { useIsWide } from '@/lib/useIsWide';
 import { PausedApps } from '../checks/PausedApps';
 import { useWaitingCount, WaitingProvider } from '../checks/Waiting';
@@ -150,7 +151,7 @@ function Account() {
         <div className="truncate font-medium">{me.name}</div>
         <div className="truncate text-xs text-soft">{me.team ?? me.email}</div>
       </div>
-      <form action={leave}>
+      <form action={leave} onSubmit={() => void stopHere()}>
         <IconButton label="Sign out" type="submit">
           <LeaveIcon />
         </IconButton>

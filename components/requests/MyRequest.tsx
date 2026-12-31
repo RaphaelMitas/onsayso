@@ -7,6 +7,7 @@ import { api } from '@/convex/_generated/api';
 import { focusTitle } from '@/lib/focusOnMount';
 import { useRun } from '@/lib/useRun';
 import { firstName } from '@/lib/words';
+import { TellMe } from '../devices/TellMe';
 import { useViewer } from '../shell/viewer';
 import { Button } from '../ui/Button';
 import { TextArea } from '../ui/Fields';
@@ -43,6 +44,7 @@ export function MyRequest({ request, onWithdrawn }: { request: RequestDetails; o
           </ul>
         </Section>
       )}
+      {!question?.isOpen && <TellMe>{`Get a message when ${deciderName(request)} answers.`}</TellMe>}
       <Problem>{problem}</Problem>
       <Button
         className="justify-self-start"

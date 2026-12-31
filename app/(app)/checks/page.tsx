@@ -5,6 +5,7 @@ import { useState } from 'react';
 import type { Check } from '@/components/checks/answers';
 import { answerTo } from '@/components/checks/answers';
 import { CheckDetails } from '@/components/checks/CheckDetails';
+import { TellMe } from '@/components/devices/TellMe';
 import { Button } from '@/components/ui/Button';
 import { ToolMark } from '@/components/ui/marks';
 import { Hint, Problem } from '@/components/ui/Message';
@@ -41,6 +42,7 @@ export default function ChecksPage() {
         </ul>
       )}
       <YesToAll key={shown.length} checks={waiting.filter(isKnown)} />
+      <TellMe>Get a message when an AI app needs your OK.</TellMe>
       {fresh.length > 0 && shown.length > 0 && (
         <Hint>
           <div className="flex flex-wrap items-center justify-between gap-3" role="status">

@@ -41,3 +41,10 @@ export function humanise(name: string) {
     .toLowerCase();
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
+
+export const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim();
+
+export function short(text: string, max: number) {
+  const letters = [...oneLine(text)];
+  return letters.length > max ? `${letters.slice(0, max - 1).join('')}…` : letters.join('');
+}

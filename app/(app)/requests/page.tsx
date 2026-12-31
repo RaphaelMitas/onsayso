@@ -3,6 +3,7 @@
 import { useQuery } from 'convex/react';
 import Link from 'next/link';
 import { useState } from 'react';
+import { TellMe } from '@/components/devices/TellMe';
 import { DecidedRow, MyRequestRow, MyWishRow } from '@/components/requests/OutcomeRow';
 import { RequestRow } from '@/components/requests/RequestRow';
 import { StandIn } from '@/components/requests/StandIn';
@@ -57,6 +58,9 @@ export default function RequestsPage() {
           {yours.length > 0 ? <WaitingList requests={yours} me={me.name} /> : <Empty>Nobody is waiting for you.</Empty>}
         </Section>
       )}
+      <TellMe>
+        {decides ? 'Get a message when someone needs your decision.' : 'Get a message when there is an answer.'}
+      </TellMe>
       {me.isAdmin && wishes.waiting.length > 0 && (
         <Section title="Wishes for new tools">
           <Rows>

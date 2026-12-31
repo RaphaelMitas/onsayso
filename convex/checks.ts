@@ -11,9 +11,11 @@ import { agentOf, endCall, recordCall, ruleOn, startCall } from './lib/gateway';
 import { appLink } from './lib/links';
 import { factsOf, inputProblem, labelOf, readInput } from './lib/input';
 import { exactInput, openPass } from './lib/passes';
+import { limits } from './lib/limits';
 import { nameOf } from './lib/present';
 import { refuse } from './lib/refuse';
 import { reasonsOf } from './lib/requestFacts';
+import { ring } from './lib/ring';
 import { requirePerson } from './lib/viewer';
 import schema from './schema';
 
@@ -37,6 +39,7 @@ type CheckCard = {
 };
 
 const CHECK_MS = 15 * 60_000;
+const TOGETHER_MS = 2 * 60_000;
 const MAX_WAITING = 20;
 const GONE = 'This check no longer exists.';
 
@@ -89,6 +92,11 @@ export async function openCheck(
     expiresAt,
   });
   await ctx.scheduler.runAt(expiresAt, internal.checks.expire, { checkId });
+  const person = await ctx.db.get('people', personId);
+  const cameWithOthers = waiting.some(({ _creationTime }) => Date.now() - _creationTime < TOGETHER_MS);
+  if (person && !cameWithOthers && (await limits.limit(ctx, 'checkRings', { key: personId })).ok) {
+    await ring(ctx, [person], { type: 'check', checkId }, { lastsMs: CHECK_MS });
+  }
   return { checkId, confirmLabel, message: await messageFor(ctx, { _id: checkId, personId }, confirmLabel) };
 }
 

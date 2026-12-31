@@ -2,6 +2,7 @@ import type { Infer } from 'convex/values';
 import { v } from 'convex/values';
 import { z } from 'zod';
 import { env } from '../_generated/server';
+import { oneLine } from './describe';
 import { appLink } from './links';
 import { callOutside } from './outside';
 
@@ -42,7 +43,7 @@ export async function sendMails(mails: Mail[]) {
     const body = {
       from: env.EMAIL_FROM,
       to: each.to,
-      subject: each.subject.replace(/\s+/g, ' ').trim(),
+      subject: oneLine(each.subject),
       html: html(each),
     };
     const reply = await callOutside(
