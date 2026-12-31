@@ -6,6 +6,7 @@ import type { ComponentProps } from 'react';
 import { useState } from 'react';
 import { leave } from '@/app/actions';
 import { api } from '@/convex/_generated/api';
+import { stopHere } from '@/lib/thisDevice';
 import { Button } from '../ui/Button';
 import { Dialog } from '../ui/Dialog';
 import { Personas } from './Personas';
@@ -47,7 +48,7 @@ function SwitchDialog({ personas, onClose }: ComponentProps<typeof Personas> & {
   return (
     <Dialog title="Who do you want to be?" onClose={onClose}>
       <Personas personas={personas} />
-      <form action={leave}>
+      <form action={leave} onSubmit={() => void stopHere()}>
         <Button type="submit" look="quiet" className="-ml-3 text-soft">
           Leave the demo
         </Button>

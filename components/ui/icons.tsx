@@ -104,3 +104,9 @@ export const PersonIcon = icon(
   </>,
 );
 export const PlayIcon = icon(<path d="M6.5 4.5v11l9-5.5-9-5.5Z" />);
+export const PhoneIcon = icon(
+  <>
+    <rect x="5.5" y="2.5" width="9" height="15" rx="2" />
+    <path d="M9 15h2" />
+  </>,
+);

@@ -37,6 +37,7 @@ const SAME_MOMENT_MS = 1000;
 const QUIET_MS = 20 * 60_000;
 const OLD_MS = 6 * 60 * 60_000;
 const tables = Object.keys(schema.tables) as (keyof typeof schema.tables)[];
+const KEPT: typeof tables = ['connectors', 'pushKeys'];
 
 function requireDemo() {
   if (!env.DEMO_JWKS) refuse('Demo mode is off.');
@@ -55,7 +56,7 @@ async function clear(ctx: MutationCtx) {
   for (const connector of await ctx.db.query('connectors').take(CLEAR_LIMIT)) {
     if (connector.name !== DEMO_OFFICE) await ctx.db.delete('connectors', connector._id);
   }
-  for (const table of tables.filter((name) => name !== 'connectors')) {
+  for (const table of tables.filter((name) => !KEPT.includes(name))) {
     const rows = await ctx.db.query(table).take(CLEAR_LIMIT);
     await Promise.all(rows.map((row) => ctx.db.delete(table, row._id)));
   }
