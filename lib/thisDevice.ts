@@ -13,6 +13,7 @@ const PATIENCE_MS = 45_000;
 const never = () => () => {};
 const listeners = new Set<() => void>();
 let endpointHere: string | null | undefined;
+let starting: Promise<PushSubscription> | null = null;
 
 function keep(endpoint: string | null) {
   endpointHere = endpoint;
@@ -75,9 +76,10 @@ async function subscribe(applicationServerKey: string) {
   await navigator.serviceWorker.register(WORKER);
   const { pushManager } = await navigator.serviceWorker.ready;
   await (await pushManager.getSubscription())?.unsubscribe();
-  return await pushManager
-    .subscribe({ userVisibleOnly: true, applicationServerKey })
-    .catch(() => Promise.reject(new ConvexError(NO_SERVICE)));
+  return await pushManager.subscribe({ userVisibleOnly: true, applicationServerKey }).catch(() => {
+    starting = null;
+    throw new ConvexError(NO_SERVICE);
+  });
 }
 
 const tooSlow = () =>
@@ -85,7 +87,10 @@ const tooSlow = () =>
 
 export async function startHere(loadKey: () => Promise<string>): Promise<Address> {
   if ((await Notification.requestPermission()) !== 'granted') throw new ConvexError(BLOCKED);
-  const subscription = await Promise.race([subscribe(await loadKey()), tooSlow()]);
+  const applicationServerKey = await loadKey();
+  starting ??= subscribe(applicationServerKey);
+  const subscription = await Promise.race([starting, tooSlow()]);
+  starting = null;
   const { p256dh = '', auth = '' } = subscription.toJSON().keys ?? {};
   keep(subscription.endpoint);
   return { endpoint: subscription.endpoint, p256dh, auth };
